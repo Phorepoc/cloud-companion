@@ -75,7 +75,7 @@ func Handler(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) ht
 	ff, _ := s.Browser.(*browser.Firefox)
 	a.browserRoutes(mux, ff)
 	a.pairRoutes(mux)
-	(&smsAPI{a: a, st: s.Store, hub: s.Hub}).routes(mux)
+	(&smsAPI{a: a, st: s.Store, hub: s.Hub, srv: s}).routes(mux)
 	if s.Chat != nil {
 		ca := &chatAPI{a: a, st: s.Store, hub: s.Chat}
 		if m != nil {

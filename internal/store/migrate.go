@@ -143,6 +143,11 @@ var migrations = []migration{
 			`CREATE TABLE IF NOT EXISTS chat_deliver(conn VARCHAR(64) NOT NULL, login VARCHAR(64) NOT NULL, PRIMARY KEY(conn, login))`,
 		},
 	}},
+	{version: 7, name: "nodes: what each device allows other devices to run on it (caps) and the data it syncs (topics), as it last announced", stmts: map[Dialect][]string{
+		SQLite:   {`CREATE TABLE IF NOT EXISTS device_nodes(dev TEXT PRIMARY KEY, caps TEXT, sync TEXT, info TEXT, updated INTEGER)`},
+		Postgres: {`CREATE TABLE IF NOT EXISTS device_nodes(dev TEXT PRIMARY KEY, caps TEXT, sync TEXT, info TEXT, updated BIGINT)`},
+		MySQL:    {`CREATE TABLE IF NOT EXISTS device_nodes(dev VARCHAR(64) PRIMARY KEY, caps TEXT, sync TEXT, info TEXT, updated BIGINT)`},
+	}},
 }
 
 // SchemaVersion is the newest migration this build knows.

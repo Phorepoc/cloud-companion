@@ -34,6 +34,7 @@ type Server struct {
 	Sender  MailSender     // connected mail accounts that can relay outgoing mail; nil when there are none
 	Chat    *chat.Hub      // the chat connections and their routing (docs/messaging.md)
 	reg     registry
+	cmds    cmdTable
 	fails   authFails
 }
 

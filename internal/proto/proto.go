@@ -631,3 +631,66 @@ type SMSSyncRes struct {
 	Pending  []SMSPending `cbor:"pending,omitempty"`
 	Err      string       `cbor:"err,omitempty"`
 }
+
+// Nodes and events (2026-11-25, the Etesian phone): a device is a client that syncs data AND a node others may use. After
+// hello it announces what it allows: Caps are commands other devices may run on it (e.g. "sms.send", "media.play"), Sync the
+// data topics it wants pushed as events ("sms", "chat", "contacts", ...). The device's own settings decide both; the server
+// only routes what was announced, and the device still refuses anything it did not allow.
+const (
+	TNode     = "node"     // C->S  announce caps and sync topics (again whenever the user changes them)
+	TNodes    = "nodes"    // C->S  the devices and what each allows
+	TNodeList = "nodelist" // S->C
+	TEvent    = "event"    // S->C  something changed in a topic the device syncs
+	TCmd      = "cmd"      // C->S run a command on another device (To); S->C the command for this device (From)
+	TCmdRes   = "cmdres"   // C->S the result of a command run here; S->C the result of one this device asked for
+)
+
+type Node struct {
+	T    string            `cbor:"t"`
+	Caps []string          `cbor:"caps"`
+	Sync []string          `cbor:"sync"`
+	Info map[string]string `cbor:"info,omitempty"` // model, os, battery...: shown to other devices
+}
+
+type NodeInfo struct {
+	Dev    string            `cbor:"dev"`
+	Name   string            `cbor:"name"`
+	Online bool              `cbor:"online"`
+	Self   bool              `cbor:"self,omitempty"`
+	Caps   []string          `cbor:"caps"`
+	Sync   []string          `cbor:"sync"`
+	Info   map[string]string `cbor:"info,omitempty"`
+	Seen   int64             `cbor:"seen,omitempty"`
+}
+
+type NodeList struct {
+	T    string     `cbor:"t"`
+	List []NodeInfo `cbor:"list"`
+}
+
+// Push (frame "event"): Topic is the sync topic ("sms"), Kind what happened ("pending", "new", "read"...), Data its details.
+type Push struct {
+	T     string         `cbor:"t"`
+	Topic string         `cbor:"topic"`
+	Kind  string         `cbor:"kind"`
+	Data  map[string]any `cbor:"data,omitempty"`
+}
+
+// Cmd: sent by a device with ID (its own, to match the result) and To; delivered with the server's ID and From.
+type Cmd struct {
+	T        string         `cbor:"t"`
+	ID       int            `cbor:"id"`
+	To       string         `cbor:"to,omitempty"`
+	From     string         `cbor:"from,omitempty"`
+	FromName string         `cbor:"from_name,omitempty"`
+	Cap      string         `cbor:"cap"`
+	Args     map[string]any `cbor:"args,omitempty"`
+}
+
+type CmdRes struct {
+	T    string         `cbor:"t"`
+	ID   int            `cbor:"id"`
+	OK   bool           `cbor:"ok"`
+	Err  string         `cbor:"err,omitempty"`
+	Data map[string]any `cbor:"data,omitempty"`
+}

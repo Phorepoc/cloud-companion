@@ -67,6 +67,7 @@ type session struct {
 	pubMu   sync.Mutex
 	pub     []proto.TabInfo // the tab list as last sent to this device
 	opts    tiles.Options   // the per-device byte budget
+	nd      nodeState       // what the device announced (node.go)
 	loaded  bool
 
 	tabs   map[int]*tab
@@ -226,6 +227,14 @@ func (s *session) dispatch(ctx context.Context, t string, raw []byte) error {
 		return s.hubRequest(raw)
 	case proto.TSMS:
 		return s.smsSync(raw)
+	case proto.TNode:
+		return s.node(raw)
+	case proto.TNodes:
+		return s.nodes()
+	case proto.TCmd:
+		return s.cmd(raw)
+	case proto.TCmdRes:
+		return s.cmdRes(raw)
 	case proto.TTab:
 		return s.tabAction(ctx, raw)
 	case proto.TOpen:

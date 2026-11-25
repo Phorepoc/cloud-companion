@@ -34,6 +34,9 @@ func (s *session) smsSync(raw []byte) error {
 		return s.c.send(res)
 	}
 	res.Accepted = n
+	if n > 0 { // other devices that show SMS (the web app, another phone) fetch the new ones now
+		s.srv.Publish("", "sms", "new", map[string]any{"dev": s.dev, "count": n})
+	}
 	for _, a := range in.Acks {
 		st.SMSAck(s.dev, a.OutID, a.ID, a.Status, a.Error) // an unknown id is ignored: the phone must not stall on it
 	}

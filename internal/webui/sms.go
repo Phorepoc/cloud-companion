@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/phorepoc/cloud-companion/internal/davhub"
+	"github.com/phorepoc/cloud-companion/internal/server"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
@@ -38,6 +39,7 @@ type smsAPI struct {
 	a   *auth
 	st  *store.Store
 	hub *davhub.Client
+	srv *server.Server // pushes SMS events to devices that sync them; nil in tests that need none
 	mu  sync.Mutex
 	nm  map[string]string // number key -> hub contact name
 	nmT time.Time
@@ -131,6 +133,9 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 		for _, m := range s.st.SMSPending(dev) {
 			pend = append(pend, map[string]any{"out_id": m.ID, "number": m.Number, "body": m.Body})
 		}
+		if n > 0 && s.srv != nil {
+			s.srv.Publish("", "sms", "new", map[string]any{"count": n})
+		}
 		reply(w, 200, map[string]any{"accepted": n, "pending": pend})
 	})
 	mux.HandleFunc("/sms/conversations", func(w http.ResponseWriter, r *http.Request) {
@@ -171,7 +176,7 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 				known = true
 			}
 		}
-		if !known {
+		if !known && (s.srv == nil || !s.srv.Online(in.Device, "sms.send")) {
 			bad(w, 404, "that device does not sync SMS")
 			return
 		}
@@ -179,6 +184,9 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 		if err != nil {
 			bad(w, 400, err.Error())
 			return
+		}
+		if s.srv != nil { // the phone sends it now, not at its next sync
+			s.srv.Publish(in.Device, "sms", "pending", map[string]any{"id": id})
 		}
 		reply(w, 200, map[string]any{"id": id, "key": store.NumberKey(in.Number)}) // the conversation it went to, however the number was typed
 	})
