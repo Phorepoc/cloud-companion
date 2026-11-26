@@ -34,6 +34,13 @@ func (n *nodeState) has(list func(*nodeState) []string, v string) bool {
 	return slices.Contains(list(n), v)
 }
 
+// announced: the device sent a node frame (a device that never does, such as an old phone, keeps the older behaviour).
+func (n *nodeState) announced() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.set
+}
+
 func capsOf(n *nodeState) []string { return n.caps }
 func syncOf(n *nodeState) []string { return n.sync }
 
@@ -201,12 +208,14 @@ func (s *session) cmdRes(raw []byte) error {
 
 // Publish pushes an event to every connected device that syncs the topic (dev "" = every device; else that device only).
 // A device gets a topic's events when it announced the topic; "nodes" (devices changing what they allow) goes to everyone.
+// Publish sends an event to the devices that sync [topic], or allow it when [topic] is a command name (work for that
+// command, such as texts waiting to be sent for "sms.send").
 func (s *Server) Publish(dev, topic, kind string, data map[string]any) {
 	ev := proto.Push{T: proto.TEvent, Topic: topic, Kind: kind, Data: data}
 	s.reg.mu.Lock()
 	var out []*session
 	for _, ses := range s.reg.live {
-		if (dev == "" || ses.dev == dev) && (topic == "nodes" || ses.nd.has(syncOf, topic)) {
+		if (dev == "" || ses.dev == dev) && (topic == "nodes" || ses.nd.has(syncOf, topic) || ses.nd.has(capsOf, topic)) {
 			out = append(out, ses)
 		}
 	}

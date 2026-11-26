@@ -206,7 +206,7 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 			return
 		}
 		if s.srv != nil { // the phone sends it now, not at its next sync
-			s.srv.Publish(in.Device, "sms", "pending", map[string]any{"id": id})
+			s.srv.Publish(in.Device, "sms.send", "pending", map[string]any{"id": id})
 		}
 		reply(w, 200, map[string]any{"id": id, "key": store.NumberKey(in.Number)}) // the conversation it went to, however the number was typed
 	})

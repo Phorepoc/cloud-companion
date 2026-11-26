@@ -260,3 +260,25 @@ func TestSMSHistoryAndReadEverywhere(t *testing.T) {
 		t.Fatal("reading again is not news")
 	}
 }
+
+func TestSMSOnlyWhatThePhoneAllows(t *testing.T) {
+	r := newNodeRig(t)
+	phone, pIO := r.device("Phone", false)
+	send(t, phone, proto.TNode, proto.Node{T: proto.TNode, Caps: []string{"sms.send"}})
+	r.srv.Store.SMSQueue(phone.dev, "+49 171 1234567", "from the web")
+	n := count[proto.Push](pIO)
+	r.srv.Publish(phone.dev, "sms.send", "pending", nil)
+	if count[proto.Push](pIO) != n+1 {
+		t.Fatal("a phone that sends texts hears of queued ones without syncing SMS")
+	}
+	send(t, phone, proto.TSMS, proto.SMSSync{T: proto.TSMS, Messages: []proto.SMSMsg{{ID: "x", Number: "1234", Dir: "in", Body: "private", TS: 1}}})
+	res := last[proto.SMSSyncRes](t, pIO)
+	if res.Accepted != 0 || len(res.Pending) != 1 {
+		t.Fatalf("texts kept although SMS sync is off, or the queue not handed out: %+v", res)
+	}
+	send(t, phone, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"sms"}})
+	send(t, phone, proto.TSMS, proto.SMSSync{T: proto.TSMS})
+	if res := last[proto.SMSSyncRes](t, pIO); len(res.Pending) != 0 {
+		t.Fatal("sending switched off: nothing handed out")
+	}
+}

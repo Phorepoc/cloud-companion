@@ -24,6 +24,15 @@ func (s *session) smsSync(raw []byte) error {
 		return s.c.send(res)
 	}
 	st := s.srv.Store
+	// A node shares only what its user switched on: texts and read state when it syncs "sms", the outbound queue when it
+	// allows "sms.send". A device that never announced itself (an old phone) keeps doing both.
+	syncs, sends := true, true
+	if s.nd.announced() {
+		syncs, sends = s.nd.has(syncOf, "sms"), s.nd.has(capsOf, "sms.send")
+	}
+	if !syncs {
+		in.Messages, in.Read = nil, nil
+	}
 	batch := make([]storeSMS, 0, len(in.Messages))
 	for _, m := range in.Messages {
 		batch = append(batch, storeSMS{DevMsgID: m.ID, Number: m.Number, Dir: m.Dir, Body: m.Body, TS: m.TS, Status: m.Status, Unread: m.Unread})
@@ -49,6 +58,9 @@ func (s *session) smsSync(raw []byte) error {
 		st.SMSAck(s.dev, a.OutID, a.ID, a.Status, a.Error) // an unknown id is ignored: the phone must not stall on it
 	}
 	for _, m := range st.SMSPending(s.dev) {
+		if !sends {
+			break
+		}
 		res.Pending = append(res.Pending, proto.SMSPending{OutID: m.ID, Number: m.Number, Body: m.Body})
 	}
 	return s.c.send(res)
