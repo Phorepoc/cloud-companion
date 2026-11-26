@@ -601,6 +601,7 @@ type SMSMsg struct {
 	Body   string `cbor:"body"`
 	TS     int64  `cbor:"ts"`
 	Status string `cbor:"status,omitempty"`
+	Unread bool   `cbor:"unread,omitempty"` // received and not read on the phone yet
 }
 
 // SMSAck reports on a queued outbound message the phone was asked to send (OutID = the hub's id from SMSPending).
@@ -616,6 +617,7 @@ type SMSSync struct {
 	ID       int      `cbor:"id"`
 	Messages []SMSMsg `cbor:"messages,omitempty"`
 	Acks     []SMSAck `cbor:"acks,omitempty"`
+	Read     []string `cbor:"read,omitempty"` // the phone's ids of received messages read there since the last sync
 }
 
 type SMSPending struct {
@@ -693,4 +695,37 @@ type CmdRes struct {
 	OK   bool           `cbor:"ok"`
 	Err  string         `cbor:"err,omitempty"`
 	Data map[string]any `cbor:"data,omitempty"`
+}
+
+// SMS history (2026-11-25): a phone that syncs SMS pages through every stored message, to restore them (a new phone).
+const (
+	TSMSHistory    = "smshistory"    // C->S  {id, after, limit}
+	TSMSHistoryRes = "smshistoryres" // S->C  {id, messages, next (0 at the end)}
+)
+
+type SMSHistory struct {
+	T     string `cbor:"t"`
+	ID    int    `cbor:"id"`
+	After int64  `cbor:"after"`
+	Limit int    `cbor:"limit"`
+}
+
+type SMSStored struct {
+	Seq    int64  `cbor:"seq"` // the server's id: page with it
+	Dev    string `cbor:"dev"` // the phone that has it
+	ID     string `cbor:"id"`  // that phone's own id for it
+	Number string `cbor:"number"`
+	Dir    string `cbor:"dir"`
+	Body   string `cbor:"body"`
+	TS     int64  `cbor:"ts"`
+	Status string `cbor:"status"`
+	Unread bool   `cbor:"unread,omitempty"`
+}
+
+type SMSHistoryRes struct {
+	T        string      `cbor:"t"`
+	ID       int         `cbor:"id"`
+	Messages []SMSStored `cbor:"messages"`
+	Next     int64       `cbor:"next"`
+	Err      string      `cbor:"err,omitempty"`
 }

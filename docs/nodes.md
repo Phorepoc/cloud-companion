@@ -44,3 +44,13 @@ Send `node` after `hello`, and again whenever the user changes what is allowed. 
 | Command | Args | Result data |
 |---|---|---|
 | `sms.send` | the device lets SMS be sent through it (`POST /sms/send` also accepts a device that is online with it) | — |
+
+## SMS: read state and history
+
+- A received message carries `unread` when the phone uploads it (`sms` frame, or REST `/sms/sync`).
+- Read on the phone: the next `sms` frame lists the phone's ids in `read`. Read on the web: `POST /sms/read {key}`.
+  Either way every device that syncs `sms` gets `event{topic:"sms", kind:"read", data:{key}}`, once per conversation
+  that changed.
+- `smshistory{id, after, limit}` → `smshistoryres{id, messages, next}` pages through every stored message (any phone's,
+  queued outbound ones left out), so a new phone gets its texts back. Only for a device that announced `sms` in its
+  `sync` list, which its user switched on on that device.

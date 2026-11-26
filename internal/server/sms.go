@@ -26,7 +26,7 @@ func (s *session) smsSync(raw []byte) error {
 	st := s.srv.Store
 	batch := make([]storeSMS, 0, len(in.Messages))
 	for _, m := range in.Messages {
-		batch = append(batch, storeSMS{DevMsgID: m.ID, Number: m.Number, Dir: m.Dir, Body: m.Body, TS: m.TS, Status: m.Status})
+		batch = append(batch, storeSMS{DevMsgID: m.ID, Number: m.Number, Dir: m.Dir, Body: m.Body, TS: m.TS, Status: m.Status, Unread: m.Unread})
 	}
 	n, err := st.SMSUpload(s.dev, batch)
 	if err != nil {
@@ -37,11 +37,43 @@ func (s *session) smsSync(raw []byte) error {
 	if n > 0 { // other devices that show SMS (the web app, another phone) fetch the new ones now
 		s.srv.Publish("", "sms", "new", map[string]any{"dev": s.dev, "count": n})
 	}
+	if len(in.Read) > 500 {
+		in.Read = in.Read[:500]
+	}
+	if keys, _ := st.SMSReadByIDs(s.dev, in.Read); len(keys) > 0 { // read on the phone: read everywhere
+		for _, k := range keys {
+			s.srv.Publish("", "sms", "read", map[string]any{"key": k})
+		}
+	}
 	for _, a := range in.Acks {
 		st.SMSAck(s.dev, a.OutID, a.ID, a.Status, a.Error) // an unknown id is ignored: the phone must not stall on it
 	}
 	for _, m := range st.SMSPending(s.dev) {
 		res.Pending = append(res.Pending, proto.SMSPending{OutID: m.ID, Number: m.Number, Body: m.Body})
+	}
+	return s.c.send(res)
+}
+
+// smsHistory: a phone that syncs SMS (it announced the topic, so its user switched it on) restores the stored messages.
+func (s *session) smsHistory(raw []byte) error {
+	var in proto.SMSHistory
+	if err := proto.Decode(raw, &in); err != nil {
+		return err
+	}
+	res := proto.SMSHistoryRes{T: proto.TSMSHistoryRes, ID: in.ID, Messages: []proto.SMSStored{}}
+	if !s.nd.has(syncOf, "sms") {
+		res.Err = "this device does not sync SMS"
+		return s.c.send(res)
+	}
+	if in.Limit <= 0 || in.Limit > 500 {
+		in.Limit = 500
+	}
+	ms := s.srv.Store.SMSHistory(in.After, in.Limit)
+	for _, m := range ms {
+		res.Messages = append(res.Messages, proto.SMSStored{Seq: m.ID, Dev: m.Device, ID: m.DevMsgID, Number: m.Number, Dir: m.Dir, Body: m.Body, TS: m.TS, Status: m.Status, Unread: m.Unread})
+	}
+	if len(ms) == in.Limit {
+		res.Next = ms[len(ms)-1].ID
 	}
 	return s.c.send(res)
 }

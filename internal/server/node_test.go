@@ -103,6 +103,10 @@ func (s *session) dispatchNode(typ string, raw []byte) error {
 		return s.cmd(raw)
 	case proto.TCmdRes:
 		return s.cmdRes(raw)
+	case proto.TSMS:
+		return s.smsSync(raw)
+	case proto.TSMSHistory:
+		return s.smsHistory(raw)
 	}
 	return nil
 }
@@ -216,5 +220,43 @@ func TestPublishOnlyToSyncedTopics(t *testing.T) {
 	}
 	if !r.srv.Online(a.dev, "") || r.srv.Online(a.dev, "sms.send") {
 		t.Fatal("online, but sms.send not allowed")
+	}
+}
+
+func TestSMSHistoryAndReadEverywhere(t *testing.T) {
+	r := newNodeRig(t)
+	phone, pIO := r.device("Phone", false)
+	web, wIO := r.device("Web", true)
+	send(t, phone, proto.TSMSHistory, proto.SMSHistory{T: proto.TSMSHistory, ID: 1})
+	if res := last[proto.SMSHistoryRes](t, pIO); res.Err == "" {
+		t.Fatal("history for a device that does not sync SMS")
+	}
+	send(t, phone, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"sms"}})
+	send(t, web, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"sms"}})
+	send(t, phone, proto.TSMS, proto.SMSSync{T: proto.TSMS, Messages: []proto.SMSMsg{
+		{ID: "a", Number: "+49 171 1234567", Dir: "in", Body: "one", TS: 1, Unread: true},
+		{ID: "b", Number: "+49 171 1234567", Dir: "in", Body: "two", TS: 2, Unread: true},
+		{ID: "c", Number: "+49 171 1234567", Dir: "out", Body: "three", TS: 3},
+	}})
+	send(t, phone, proto.TSMSHistory, proto.SMSHistory{T: proto.TSMSHistory, ID: 2, Limit: 2})
+	p1 := last[proto.SMSHistoryRes](t, pIO)
+	if p1.ID != 2 || len(p1.Messages) != 2 || p1.Next == 0 || !p1.Messages[0].Unread || p1.Messages[0].Body != "one" {
+		t.Fatalf("page 1 %+v", p1)
+	}
+	send(t, phone, proto.TSMSHistory, proto.SMSHistory{T: proto.TSMSHistory, ID: 3, After: p1.Next, Limit: 2})
+	if p2 := last[proto.SMSHistoryRes](t, pIO); len(p2.Messages) != 1 || p2.Next != 0 || p2.Messages[0].Dir != "out" {
+		t.Fatalf("page 2 %+v", p2)
+	}
+	before := count[proto.Push](wIO)
+	send(t, phone, proto.TSMS, proto.SMSSync{T: proto.TSMS, Read: []string{"a", "b"}})
+	if count[proto.Push](wIO) != before+1 {
+		t.Fatal("read on the phone: the other devices are told once per conversation")
+	}
+	if len(r.srv.Store.SMSUnread()) != 0 {
+		t.Fatal("still unread")
+	}
+	send(t, phone, proto.TSMS, proto.SMSSync{T: proto.TSMS, Read: []string{"a"}})
+	if count[proto.Push](wIO) != before+1 {
+		t.Fatal("reading again is not news")
 	}
 }

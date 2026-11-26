@@ -227,6 +227,8 @@ func (s *session) dispatch(ctx context.Context, t string, raw []byte) error {
 		return s.hubRequest(raw)
 	case proto.TSMS:
 		return s.smsSync(raw)
+	case proto.TSMSHistory:
+		return s.smsHistory(raw)
 	case proto.TNode:
 		return s.node(raw)
 	case proto.TNodes:

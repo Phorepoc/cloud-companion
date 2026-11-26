@@ -26,6 +26,7 @@ type SMS struct {
 	TS       int64  `json:"ts"`
 	Status   string `json:"status"` // received | queued | sent | delivered | failed
 	Error    string `json:"error,omitempty"`
+	Unread   bool   `json:"unread,omitempty"` // received and not read on any device yet
 }
 
 // NumberKey reduces a phone number for matching: the last 9 digits (+49 171 ... equals 0171 ...); shorter numbers (short codes) stay whole.
@@ -62,8 +63,12 @@ func (s *Store) SMSUpload(device string, msgs []SMS) (int, error) {
 		if st == "" {
 			st = map[string]string{"in": "received", "out": "sent"}[m.Dir]
 		}
-		res, err := tx.Exec(`INSERT OR IGNORE INTO sms(device,dev_msg_id,number,key,dir,body,ts,status) VALUES(?,?,?,?,?,?,?,?)`,
-			device, m.DevMsgID, m.Number, NumberKey(m.Number), m.Dir, m.Body, m.TS, st)
+		unread := 0
+		if m.Dir == "in" && m.Unread {
+			unread = 1
+		}
+		res, err := tx.Exec(`INSERT OR IGNORE INTO sms(device,dev_msg_id,number,key,dir,body,ts,status,unread) VALUES(?,?,?,?,?,?,?,?,?)`,
+			device, m.DevMsgID, m.Number, NumberKey(m.Number), m.Dir, m.Body, m.TS, st, unread)
 		if err != nil {
 			return 0, err
 		}
@@ -213,6 +218,75 @@ func (s *Store) SMSThread(key string, limit int) []SMS {
 	for rows.Next() {
 		var m SMS
 		if rows.Scan(&m.ID, &m.Device, &m.DevMsgID, &m.Number, &m.Key, &m.Dir, &m.Body, &m.TS, &m.Status, &m.Error) == nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// SMSRead marks every received message of a conversation read (on whichever device it was read); returns whether any was
+// unread, so the other devices are told only when something changed.
+func (s *Store) SMSRead(key string) (bool, error) {
+	res, err := s.db.Exec(`UPDATE sms SET unread=0 WHERE key=? AND unread=1`, key)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// SMSReadByIDs marks a device's own messages read (it read them on the phone); returns the conversations that changed.
+func (s *Store) SMSReadByIDs(device string, ids []string) ([]string, error) {
+	keys := map[string]bool{}
+	for _, id := range ids {
+		var k string
+		if s.db.QueryRow(`SELECT key FROM sms WHERE device=? AND dev_msg_id=? AND unread=1`, device, id).Scan(&k) != nil {
+			continue
+		}
+		if _, err := s.db.Exec(`UPDATE sms SET unread=0 WHERE device=? AND dev_msg_id=?`, device, id); err != nil {
+			return nil, err
+		}
+		keys[k] = true
+	}
+	out := make([]string, 0, len(keys))
+	for k := range keys {
+		out = append(out, k)
+	}
+	return out, nil
+}
+
+// SMSUnread counts the unread received messages per conversation.
+func (s *Store) SMSUnread() map[string]int {
+	out := map[string]int{}
+	rows, err := s.db.Query(`SELECT key, COUNT(*) FROM sms WHERE unread=1 GROUP BY key`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		var n int
+		if rows.Scan(&k, &n) == nil {
+			out[k] = n
+		}
+	}
+	return out
+}
+
+// SMSHistory pages through every stored message (any phone's), oldest first, after the server id [after]: what a phone
+// that syncs SMS restores (a new phone gets its texts back). Queued outbound messages not sent yet are left out.
+func (s *Store) SMSHistory(after int64, limit int) []SMS {
+	rows, err := s.db.Query(`SELECT id,device,COALESCE(dev_msg_id,''),number,key,dir,COALESCE(body,''),COALESCE(ts,0),COALESCE(status,''),COALESCE(error,''),COALESCE(unread,0) FROM sms WHERE id>? AND status!='queued' ORDER BY id LIMIT ?`, after, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []SMS{}
+	for rows.Next() {
+		var m SMS
+		var u int
+		if rows.Scan(&m.ID, &m.Device, &m.DevMsgID, &m.Number, &m.Key, &m.Dir, &m.Body, &m.TS, &m.Status, &m.Error, &u) == nil {
+			m.Unread = u == 1
 			out = append(out, m)
 		}
 	}

@@ -104,6 +104,7 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 			Messages []struct {
 				ID, Number, Dir, Body, Status string
 				TS                            int64
+				Unread                        bool
 			}
 			Acks []struct {
 				OutID             int64 `json:"out_id"`
@@ -119,7 +120,7 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 		}
 		batch := make([]store.SMS, 0, len(in.Messages))
 		for _, m := range in.Messages {
-			batch = append(batch, store.SMS{DevMsgID: m.ID, Number: m.Number, Dir: m.Dir, Body: m.Body, TS: m.TS, Status: m.Status})
+			batch = append(batch, store.SMS{DevMsgID: m.ID, Number: m.Number, Dir: m.Dir, Body: m.Body, TS: m.TS, Status: m.Status, Unread: m.Unread})
 		}
 		n, err := s.st.SMSUpload(dev, batch)
 		if err != nil {
@@ -143,13 +144,32 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 			bad(w, 403, "sign in as the owner")
 			return
 		}
-		cs, names := s.st.SMSConversations(), s.names()
+		cs, names, unread := s.st.SMSConversations(), s.names(), s.st.SMSUnread()
 		out := make([]map[string]any, 0, len(cs))
 		for _, c := range cs {
 			out = append(out, map[string]any{"key": c.Key, "number": c.Number, "name": names[c.Key], "last": c.Last, "last_ts": c.LastTS, "last_dir": c.LastDir,
-				"count": c.Count, "devices": strings.Split(c.Devices, ","), "last_failed": c.LastFail})
+				"count": c.Count, "devices": strings.Split(c.Devices, ","), "last_failed": c.LastFail, "unread": unread[c.Key]})
 		}
 		replySeen(w, r, map[string]any{"conversations": out, "devices": s.st.SMSDevices()})
+	})
+	// POST /sms/read {key}: the owner read a conversation on the web; every received message in it is read, everywhere.
+	mux.HandleFunc("/sms/read", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Key string }
+		if r.Method != http.MethodPost || !s.a.adminDevice(r) || !readJSON(w, r, &in) {
+			if r.Method == http.MethodPost && !s.a.adminDevice(r) {
+				bad(w, 403, "sign in as the owner")
+			}
+			return
+		}
+		changed, err := s.st.SMSRead(in.Key)
+		if err != nil {
+			bad(w, 500, "could not mark it read")
+			return
+		}
+		if changed && s.srv != nil {
+			s.srv.Publish("", "sms", "read", map[string]any{"key": in.Key})
+		}
+		reply(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/sms/thread", func(w http.ResponseWriter, r *http.Request) {
 		if !s.a.adminDevice(r) {

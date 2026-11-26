@@ -148,6 +148,11 @@ var migrations = []migration{
 		Postgres: {`CREATE TABLE IF NOT EXISTS device_nodes(dev TEXT PRIMARY KEY, caps TEXT, sync TEXT, info TEXT, updated BIGINT)`},
 		MySQL:    {`CREATE TABLE IF NOT EXISTS device_nodes(dev VARCHAR(64) PRIMARY KEY, caps TEXT, sync TEXT, info TEXT, updated BIGINT)`},
 	}},
+	{version: 8, name: "sms read state: a received message is unread until read on any device", stmts: map[Dialect][]string{
+		SQLite:   {`ALTER TABLE sms ADD COLUMN unread INTEGER DEFAULT 0`},
+		Postgres: {`ALTER TABLE sms ADD COLUMN unread BIGINT DEFAULT 0`},
+		MySQL:    {`ALTER TABLE sms ADD COLUMN unread BIGINT DEFAULT 0`},
+	}},
 }
 
 // SchemaVersion is the newest migration this build knows.
