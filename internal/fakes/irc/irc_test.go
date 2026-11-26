@@ -6,8 +6,8 @@
 package irc
 
 import (
-	"context"
 	"bufio"
+	"context"
 	"crypto/tls"
 	"net"
 	"strings"

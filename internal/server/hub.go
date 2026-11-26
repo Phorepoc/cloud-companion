@@ -109,5 +109,15 @@ func (s *session) hubRequest(raw []byte) error {
 		return fail(err)
 	}
 	res.OK = true
-	return s.c.send(res)
+	if err := s.c.send(res); err != nil {
+		return err
+	}
+	// the other devices that keep the address book or the calendar in step (a phone) fetch the change now
+	switch h.Op {
+	case "contacts.save", "contacts.delete":
+		s.srv.publishExcept(s, "contacts", "changed", nil)
+	case "events.save", "events.delete":
+		s.srv.publishExcept(s, "calendar", "changed", nil)
+	}
+	return nil
 }

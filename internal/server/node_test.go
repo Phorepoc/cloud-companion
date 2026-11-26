@@ -5,13 +5,16 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/phorepoc/cloud-companion/internal/chat"
+	"github.com/phorepoc/cloud-companion/internal/davhub"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -344,5 +347,54 @@ func TestChatHistoryForNodes(t *testing.T) {
 	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 7, Op: "read", Conn: c.Conn, Peer: c.Peer})
 	if count[proto.Push](wIO) != wb+1 {
 		t.Fatal("reading again is not news")
+	}
+}
+
+// A contact or event saved or deleted on one device is pushed to the devices that sync the address book or the calendar
+// (the phone fetches it), not to the one that made the change, and not to devices that do not sync it.
+func TestHubChangesArePushed(t *testing.T) {
+	r := newNodeRig(t)
+	var puts []string
+	fh := fakeHub(&puts)
+	defer fh.Close()
+	r.srv.Hub = &davhub.Client{URL: fh.URL, Owner: "owner@hub.lan", Token: "tok", HTTP: http.DefaultClient}
+	phone, pIO := r.device("Phone", false)
+	web, wIO := r.device("Web", true)
+	other, oIO := r.device("Tablet", false)
+	send(t, phone, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"contacts", "calendar"}})
+	send(t, web, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"contacts", "calendar"}})
+	send(t, other, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"sms"}})
+	topics := func(f *syncIO) (out []string) {
+		for _, v := range f.frames() {
+			if p, ok := v.(proto.Push); ok && p.Topic != "nodes" {
+				out = append(out, p.Topic+"/"+p.Kind)
+			}
+		}
+		return
+	}
+	hubReq := func(s *session, h proto.Hub) {
+		t.Helper()
+		h.T = proto.THub
+		raw, _ := proto.Marshal(h)
+		if err := s.hubRequest(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hubReq(web, proto.Hub{ID: 1, Op: "contacts.save", Contact: &proto.Contact{Name: "Ada Lovelace"}})
+	hubReq(web, proto.Hub{ID: 2, Op: "events.save", Event: &proto.Event{Title: "Stand-up", Start: "2026-12-01T09:00:00Z"}})
+	hubReq(web, proto.Hub{ID: 3, Op: "contacts.list"})
+	if got := fmt.Sprint(topics(pIO)); got != "[contacts/changed calendar/changed]" {
+		t.Fatalf("phone heard %s", got)
+	}
+	if len(topics(wIO)) != 0 || len(topics(oIO)) != 0 {
+		t.Fatalf("the writer or a device not syncing heard it: %v %v", topics(wIO), topics(oIO))
+	}
+	hubReq(phone, proto.Hub{ID: 4, Op: "contacts.delete", Href: "/dav/card/owner@hub.lan/default/a1.vcf"})
+	if got := fmt.Sprint(topics(wIO)); got != "[contacts/changed]" {
+		t.Fatalf("web heard %s", got)
+	}
+	hubReq(web, proto.Hub{ID: 5, Op: "events.save"}) // refused: no event
+	if len(topics(pIO)) != 2 {
+		t.Fatal("a refused change was pushed")
 	}
 }

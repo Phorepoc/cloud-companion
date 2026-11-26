@@ -18,6 +18,7 @@ import (
 
 	"github.com/phorepoc/cloud-companion/internal/fakes"
 	// each fake registers itself
+	_ "github.com/phorepoc/cloud-companion/internal/fakes/hub"
 	_ "github.com/phorepoc/cloud-companion/internal/fakes/immich"
 	_ "github.com/phorepoc/cloud-companion/internal/fakes/irc"
 	_ "github.com/phorepoc/cloud-companion/internal/fakes/matrix"

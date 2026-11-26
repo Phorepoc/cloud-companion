@@ -40,6 +40,8 @@ Send `node` after `hello`, and again whenever the user changes what is allowed. 
 | `sms` | `pending` | `id` | an SMS was queued for this phone to send (sync now) |
 | `sms` | `new` | `count`, `dev` | a phone uploaded new messages |
 | `nodes` | `changed` | `dev` | a device announced what it allows |
+| `contacts` | `changed` | — | a device saved or deleted a contact (`hub` frames); devices keeping the address book in step fetch it |
+| `calendar` | `changed` | — | the same for an event |
 
 | Command | Args | Result data |
 |---|---|---|

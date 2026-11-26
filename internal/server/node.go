@@ -211,11 +211,20 @@ func (s *session) cmdRes(raw []byte) error {
 // Publish sends an event to the devices that sync [topic], or allow it when [topic] is a command name (work for that
 // command, such as texts waiting to be sent for "sms.send").
 func (s *Server) Publish(dev, topic, kind string, data map[string]any) {
+	s.publish(dev, nil, topic, kind, data)
+}
+
+// publishExcept is Publish to every device but the session that made the change (it has it already).
+func (s *Server) publishExcept(skip *session, topic, kind string, data map[string]any) {
+	s.publish("", skip, topic, kind, data)
+}
+
+func (s *Server) publish(dev string, skip *session, topic, kind string, data map[string]any) {
 	ev := proto.Push{T: proto.TEvent, Topic: topic, Kind: kind, Data: data}
 	s.reg.mu.Lock()
 	var out []*session
 	for _, ses := range s.reg.live {
-		if (dev == "" || ses.dev == dev) && (topic == "nodes" || ses.nd.has(syncOf, topic) || ses.nd.has(capsOf, topic)) {
+		if ses != skip && (dev == "" || ses.dev == dev) && (topic == "nodes" || ses.nd.has(syncOf, topic) || ses.nd.has(capsOf, topic)) {
 			out = append(out, ses)
 		}
 	}
