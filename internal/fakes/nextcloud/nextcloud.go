@@ -18,6 +18,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -25,7 +26,14 @@ import (
 )
 
 func init() {
-	fakes.Register(fakes.Fake{Name: "nextcloud", Run: func(ctx context.Context) error { return Serve(ctx, ":80") }})
+	// port 80 in the suites' containers; FAKES_NEXTCLOUD_PORT elsewhere (the phone's device tests run unprivileged)
+	fakes.Register(fakes.Fake{Name: "nextcloud", Run: func(ctx context.Context) error {
+		port := os.Getenv("FAKES_NEXTCLOUD_PORT")
+		if port == "" {
+			port = "80"
+		}
+		return Serve(ctx, fakes.Addr(port))
+	}})
 }
 
 // seaPNG is a 2x2 PNG, the photo remotefiles.sh put into ann's folder.
