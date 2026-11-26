@@ -161,6 +161,12 @@ func TestSMSSync(t *testing.T) {
 	if code, _ := admin.call(t, "POST", "/sms/send", map[string]any{"device": "nobody", "number": "0171 1112233", "body": "x"}); code != 404 {
 		t.Fatalf("send to an unknown device: %d", code)
 	}
+	// a phone that announced what it allows (a node) without sms.send is not handed texts to send
+	st.SaveNode(store.NodeState{Dev: phone.id, Sync: []string{"sms"}})
+	if code, _ := admin.call(t, "POST", "/sms/send", map[string]any{"device": phone.id, "number": "0171 1112233", "body": "x"}); code != 403 {
+		t.Fatalf("send through a phone that does not allow it: %d", code)
+	}
+	st.SaveNode(store.NodeState{Dev: phone.id, Sync: []string{"sms"}, Caps: []string{"sms.send"}})
 	_, r = admin.call(t, "POST", "/sms/send", map[string]any{"device": phone.id, "number": "0171 1112233", "body": "hello from the web"})
 	outID := r["id"].(float64)
 	_, r2 := admin.call(t, "POST", "/sms/send", map[string]any{"device": phone.id, "number": "0171 9990000", "body": "will fail"})

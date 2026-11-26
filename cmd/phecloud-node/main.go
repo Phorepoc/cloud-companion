@@ -8,17 +8,25 @@
 //	phecloud-node -url ws://host:8080/ws cmd -to <dev> -cap device.ring -args '{"seconds":5}'
 //	phecloud-node -url ws://host:8080/ws listen -sync sms,chat -n 1 -timeout 30s
 //	phecloud-node -url ws://host:8080/ws send '{"t":"sms","messages":[]}' -reply smsres
+//	phecloud-node -url ws://host:8080/ws rest POST /sms/send '{"device":"<dev>","number":"+491711234567","body":"hi"}'
+//
+// rest signs a REST call as this device (v2, as the web app does): with an admin pairing code it reaches the owner's routes.
 package main
 
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,6 +126,42 @@ func main() {
 		}
 		must(l.write(f))
 		print(waitFor(l, *reply, -1))
+	case "rest":
+		if len(args) < 2 {
+			fail(errors.New("rest METHOD PATH [JSON]"))
+		}
+		body := ""
+		if len(args) > 2 {
+			body = args[2]
+		}
+		var st state
+		b, _ := os.ReadFile(*stf)
+		json.Unmarshal(b, &st)
+		base := strings.TrimSuffix(strings.Replace(strings.Replace(*url, "wss://", "https://", 1), "ws://", "http://", 1), "/ws")
+		req, err := http.NewRequestWithContext(ctx, args[0], base+args[1], strings.NewReader(body))
+		must(err)
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		nb := make([]byte, 16)
+		rand.Read(nb)
+		nonce, bh := hex.EncodeToString(nb), sha256.Sum256([]byte(body))
+		ts := strconv.FormatInt(time.Now().Unix(), 10)
+		target := req.URL.EscapedPath()
+		if req.URL.RawQuery != "" {
+			target += "?" + req.URL.RawQuery
+		}
+		pre := "v2." + st.Dev + "." + ts + "." + nonce + "." + hex.EncodeToString(bh[:])
+		m := hmac.New(sha256.New, st.Key)
+		m.Write([]byte(pre + "." + args[0] + " " + target))
+		req.Header.Set("X-Phe-Auth", pre+"."+hex.EncodeToString(m.Sum(nil)))
+		res, err := http.DefaultClient.Do(req)
+		must(err)
+		out, _ := io.ReadAll(res.Body)
+		fmt.Println(strings.TrimSpace(string(out)))
+		if res.StatusCode >= 300 {
+			os.Exit(1)
+		}
 	default:
 		fail(errors.New("unknown action " + flag.Arg(0)))
 	}

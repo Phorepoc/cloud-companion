@@ -25,6 +25,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -199,6 +200,13 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 		if !known && (s.srv == nil || !s.srv.Online(in.Device, "sms.send")) {
 			bad(w, 404, "that device does not sync SMS")
 			return
+		}
+		// a node says what it allows: one that does not allow sms.send is never handed texts to send
+		if ns, _ := s.st.Nodes(); ns != nil {
+			if n, ok := ns[in.Device]; ok && !slices.Contains(n.Caps, "sms.send") {
+				bad(w, 403, "that phone does not allow sending texts through it")
+				return
+			}
 		}
 		id, err := s.st.SMSQueue(in.Device, in.Number, in.Body)
 		if err != nil {
