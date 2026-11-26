@@ -99,6 +99,7 @@ func Handler(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) ht
 		filesDir = filepath.Join(envOr("PHECLOUD_TLSDIR", "/data"), "files")
 	}
 	fa := newFilesAPI(a, s.Store, filesDir)
+	fa.live = s
 	if m != nil {
 		fa.secret = m.Secret // the folders of other services (Nextcloud, WebDAV, Seafile accounts)
 	}

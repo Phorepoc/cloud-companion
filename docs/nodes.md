@@ -42,6 +42,8 @@ Send `node` after `hello`, and again whenever the user changes what is allowed. 
 | `nodes` | `changed` | `dev` | a device announced what it allows |
 | `contacts` | `changed` | — | a device saved or deleted a contact (`hub` frames); devices keeping the address book in step fetch it |
 | `calendar` | `changed` | — | the same for an event |
+| `media.play` | `play` | `from`, `paths`, `index` | music sent to this device (`POST /phe/music/cast` while it is connected and allows it): play it now |
+| `media.play` | `control` | `from`, `op` | `POST /phe/music/control`: `pause`, `resume`, `next`, `prev` or `stop` what it plays |
 
 | Command | Args | Result data |
 |---|---|---|

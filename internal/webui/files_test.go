@@ -132,3 +132,65 @@ func TestFilesAPI(t *testing.T) {
 		t.Fatal("delete")
 	}
 }
+
+type fakeLive struct {
+	online map[string]bool
+	sent   []string
+}
+
+func (f *fakeLive) Online(dev, cap string) bool { return cap == "media.play" && f.online[dev] }
+func (f *fakeLive) Publish(dev, topic, kind string, data map[string]any) {
+	b, _ := json.Marshal(data)
+	f.sent = append(f.sent, dev+" "+topic+"/"+kind+" "+string(b))
+}
+
+// Music sent to a device that is connected and allows media.play reaches it at once, and can be paused or skipped from
+// here; a device that is not connected picks it up later, and cannot be controlled.
+func TestMusicLiveCastAndControl(t *testing.T) {
+	st := store.OpenTest(t)
+	mux := http.NewServeMux()
+	fa := newFilesAPI(newAuth(st), st, t.TempDir())
+	live := &fakeLive{online: map[string]bool{}}
+	fa.live = live
+	fa.routes(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	mk := func() *fakeDevice {
+		id, key, err := st.NewDevice("d", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &fakeDevice{id, key, srv}
+	}
+	web, phone, away := mk(), mk(), mk()
+	if _, err := fa.fs.Save("Music", "a.mp3", strings.NewReader("x")); err != nil {
+		t.Fatal(err)
+	}
+	live.online[phone.id] = true
+	code, j := web.call(t, "POST", "/phe/music/cast", map[string]any{"device": phone.id, "paths": []string{"Music/a.mp3"}, "index": 0})
+	if code != 200 || j["live"] != true || len(live.sent) != 1 || live.sent[0] != phone.id+` media.play/play {"from":"`+web.id+`","index":0,"paths":["Music/a.mp3"]}` {
+		t.Fatalf("live cast: %d %v %v", code, j, live.sent)
+	}
+	if _, j := phone.call(t, "GET", "/phe/music/remote", nil); j["cast"] != nil {
+		t.Fatal("a live cast is not queued as well")
+	}
+	if code, _ := web.call(t, "POST", "/phe/music/control", map[string]any{"device": phone.id, "op": "pause"}); code != 200 ||
+		live.sent[1] != phone.id+` media.play/control {"from":"`+web.id+`","op":"pause"}` {
+		t.Fatalf("control: %d %v", code, live.sent)
+	}
+	if code, _ := web.call(t, "POST", "/phe/music/control", map[string]any{"device": phone.id, "op": "format"}); code != 400 {
+		t.Fatal("an unknown op")
+	}
+	if code, _ := web.call(t, "POST", "/phe/music/control", map[string]any{"device": away.id, "op": "pause"}); code != 409 {
+		t.Fatal("a device not connected cannot be controlled")
+	}
+	if code, j := web.call(t, "POST", "/phe/music/cast", map[string]any{"device": away.id, "paths": []string{"Music/a.mp3"}, "index": 0}); code != 200 || j["live"] == true {
+		t.Fatalf("queued cast: %d %v", code, j)
+	}
+	if _, j := away.call(t, "GET", "/phe/music/remote", nil); j["cast"] == nil {
+		t.Fatal("the device not connected picks it up later")
+	}
+	if len(live.sent) != 2 {
+		t.Fatalf("nothing more pushed: %v", live.sent)
+	}
+}

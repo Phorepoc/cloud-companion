@@ -143,7 +143,19 @@ type filesAPI struct {
 	sources  map[string]openSource // by account id
 	ncLogins map[string]*ncLogin
 	ph       photosState
+	// live reaches devices connected over /ws: music sent to a phone that allows media.play plays at once, and is
+	// controlled from here (nil: casts are only queued for GET /phe/music/remote)
+	live livePusher
 }
+
+// livePusher is the part of server.Server the music routes use.
+type livePusher interface {
+	Online(dev, cap string) bool
+	Publish(dev, topic, kind string, data map[string]any)
+}
+
+// mediaOps are what POST /phe/music/control may ask of the device playing.
+var mediaOps = map[string]bool{"pause": true, "resume": true, "next": true, "prev": true, "stop": true}
 
 type openSource struct {
 	key string // the configuration and secret it was opened with: a change opens it again
@@ -534,9 +546,35 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 				return
 			}
 		}
+		// a device connected now that allows it plays at once (event media.play/play); else it picks the music up when it asks
+		if f.live != nil && f.live.Online(in.Device, "media.play") {
+			f.live.Publish(in.Device, "media.play", "play", map[string]any{"from": from, "paths": in.Paths, "index": in.Index})
+			reply(w, 200, map[string]any{"ok": true, "live": true})
+			return
+		}
 		f.mu.Lock()
 		f.casts[in.Device] = cast{From: from, Paths: in.Paths, Index: in.Index, At: time.Now()}
 		f.mu.Unlock()
+		reply(w, 200, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("POST /phe/music/control", func(w http.ResponseWriter, r *http.Request) {
+		from, ok := f.dev(w, r)
+		if !ok {
+			return
+		}
+		var in struct{ Device, Op string }
+		if !readJSON(w, r, &in) {
+			return
+		}
+		if !mediaOps[in.Op] {
+			bad(w, 400, "pause, resume, next, prev or stop")
+			return
+		}
+		if f.live == nil || !f.live.Online(in.Device, "media.play") {
+			bad(w, 409, "That device is not connected, or does not let music be played on it.")
+			return
+		}
+		f.live.Publish(in.Device, "media.play", "control", map[string]any{"from": from, "op": in.Op})
 		reply(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("GET /phe/music/remote", func(w http.ResponseWriter, r *http.Request) {
