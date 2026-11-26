@@ -70,8 +70,9 @@ func TestFeedsSyncForDevices(t *testing.T) {
 	defer up.Close()
 	st := store.OpenTest(t)
 	mux := http.NewServeMux()
-	(&feedsAPI{a: newAuth(st), st: st, f: feeds.New()}).routes(mux)
-	(&prefsAPI{a: newAuth(st), st: st}).routes(mux)
+	pushed := &fakePush{}
+	(&feedsAPI{a: newAuth(st), st: st, f: feeds.New(), live: pushed}).routes(mux)
+	(&prefsAPI{a: newAuth(st), st: st, live: pushed}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	mk := func(admin bool) *fakeDevice {
@@ -123,5 +124,20 @@ func TestFeedsSyncForDevices(t *testing.T) {
 	}
 	if code, _ := phone.call(t, "POST", "/phe/feeds/add", map[string]any{"url": "ftp://x"}); code != 400 {
 		t.Fatal("not a web address")
+	}
+	// each change told the other devices, never the one that made it: marks (4 by the phone, 1 browser pref, 1 refused),
+	// adds (owner once, the twice-added skipped; phone once), the remove
+	want := []string{"not " + phone.id, "not " + phone.id, "not " + phone.id, "not " + phone.id, "not " + owner.id,
+		"not " + owner.id, "not " + phone.id, "not " + phone.id}
+	if fmt.Sprint(pushed.to) != fmt.Sprint(want) {
+		t.Fatalf("pushed %v, want %v", pushed.to, want)
+	}
+}
+
+type fakePush struct{ to []string }
+
+func (f *fakePush) PublishOthers(dev, topic, kind string, data map[string]any) {
+	if topic == "feeds" && kind == "changed" {
+		f.to = append(f.to, "not "+dev)
 	}
 }

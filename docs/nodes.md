@@ -44,6 +44,7 @@ Send `node` after `hello`, and again whenever the user changes what is allowed. 
 | `calendar` | `changed` | — | the same for an event |
 | `media.play` | `play` | `from`, `paths`, `index` | music sent to this device (`POST /phe/music/cast` while it is connected and allows it): play it now |
 | `media.play` | `control` | `from`, `op` | `POST /phe/music/control`: `pause`, `resume`, `next`, `prev` or `stop` what it plays |
+| `feeds` | `changed` | — | the feeds or the read and starred marks changed on another device (`/phe/feeds/...`, or `feeds.read` read in a browser): fetch them |
 
 | Command | Args | Result data |
 |---|---|---|

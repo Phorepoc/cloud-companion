@@ -214,6 +214,22 @@ func (s *Server) Publish(dev, topic, kind string, data map[string]any) {
 	s.publish(dev, nil, topic, kind, data)
 }
 
+// PublishOthers is Publish to every device but [dev] (a REST call's own device: it made the change).
+func (s *Server) PublishOthers(dev, topic, kind string, data map[string]any) {
+	ev := proto.Push{T: proto.TEvent, Topic: topic, Kind: kind, Data: data}
+	s.reg.mu.Lock()
+	var out []*session
+	for _, ses := range s.reg.live {
+		if ses.dev != dev && ses.nd.has(syncOf, topic) {
+			out = append(out, ses)
+		}
+	}
+	s.reg.mu.Unlock()
+	for _, ses := range out {
+		ses.c.send(ev)
+	}
+}
+
 // publishExcept is Publish to every device but the session that made the change (it has it already).
 func (s *Server) publishExcept(skip *session, topic, kind string, data map[string]any) {
 	s.publish("", skip, topic, kind, data)

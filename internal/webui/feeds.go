@@ -37,6 +37,16 @@ type feedsAPI struct {
 	a  *auth
 	st *store.Store
 	f  *feeds.Service
+	// live tells the other devices that sync feeds (a phone's Feeds) of a change: feeds/changed (nil in tests)
+	live interface {
+		PublishOthers(dev, topic, kind string, data map[string]any)
+	}
+}
+
+func (fa *feedsAPI) changed(dev string) {
+	if fa.live != nil {
+		fa.live.PublishOthers(dev, "feeds", "changed", nil)
+	}
 }
 
 const (
@@ -103,7 +113,8 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"feeds": list, "posts": res.Posts, "errors": res.Errors})
 	})
 	mux.HandleFunc("POST /phe/feeds", func(w http.ResponseWriter, r *http.Request) {
-		if !fa.a.adminDevice(r) {
+		dev, admin, v2, ok := fa.a.signed(r) // once: a v2 signature is good once
+		if !ok || !admin || !v2 {
 			bad(w, 403, "sign in as the owner")
 			return
 		}
@@ -152,10 +163,11 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 			bad(w, 500, "could not save the feeds")
 			return
 		}
+		fa.changed(dev)
 		reply(w, 200, map[string]any{"feeds": out})
 	})
 	mux.HandleFunc("POST /phe/feeds/add", func(w http.ResponseWriter, r *http.Request) {
-		_, admin, ok := fa.a.signedDevice(r)
+		dev, admin, ok := fa.a.signedDevice(r)
 		if !ok {
 			bad(w, 403, "pair this device first")
 			return
@@ -202,10 +214,12 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 			bad(w, 500, "could not save the feeds")
 			return
 		}
+		fa.changed(dev)
 		reply(w, 200, map[string]any{"feeds": list})
 	})
 	mux.HandleFunc("POST /phe/feeds/remove", func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := fa.a.signedDevice(r); !ok {
+		dev, _, ok := fa.a.signedDevice(r)
+		if !ok {
 			bad(w, 403, "pair this device first")
 			return
 		}
@@ -221,6 +235,7 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 			bad(w, 500, "could not save the feeds")
 			return
 		}
+		fa.changed(dev)
 		reply(w, 200, map[string]any{"feeds": list})
 	})
 	mux.HandleFunc("GET /phe/feeds/state", func(w http.ResponseWriter, r *http.Request) {
@@ -233,7 +248,8 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"read": fa.ids(readSetting), "starred": fa.ids(starredSetting)})
 	})
 	mux.HandleFunc("POST /phe/feeds/mark", func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := fa.a.signedDevice(r); !ok {
+		dev, _, ok := fa.a.signedDevice(r)
+		if !ok {
 			bad(w, 403, "pair this device first")
 			return
 		}
@@ -268,6 +284,7 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 			bad(w, 500, "could not save the marks")
 			return
 		}
+		fa.changed(dev)
 		reply(w, 200, map[string]any{"ok": true})
 	})
 }

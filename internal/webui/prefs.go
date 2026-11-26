@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -20,6 +21,10 @@ import (
 type prefsAPI struct {
 	a  *auth
 	st *store.Store
+	// feeds read in a browser (feeds.read): the phones that sync feeds hear of it (nil in tests)
+	live interface {
+		PublishOthers(dev, topic, kind string, data map[string]any)
+	}
 }
 
 const (
@@ -43,7 +48,8 @@ func (pa *prefsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"prefs": p})
 	})
 	mux.HandleFunc("PUT /phe/prefs/{key}", func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := pa.a.signedDevice(r); !ok {
+		dev, _, ok := pa.a.signedDevice(r)
+		if !ok {
 			bad(w, 403, "pair this device first")
 			return
 		}
@@ -60,6 +66,9 @@ func (pa *prefsAPI) routes(mux *http.ServeMux) {
 		if err := pa.st.SetSetting(prefsPrefix+key, in.Value); err != nil {
 			bad(w, 500, err.Error())
 			return
+		}
+		if strings.HasPrefix(key, "feeds.") && pa.live != nil {
+			pa.live.PublishOthers(dev, "feeds", "changed", nil)
 		}
 		reply(w, 200, map[string]any{})
 	})
