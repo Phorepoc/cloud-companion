@@ -9,9 +9,14 @@ package fakes
 
 import (
 	"context"
+	"os"
 	"sort"
 	"sync"
 )
+
+// Addr is where a fake listens on port: every interface, as in the suites' containers, or FAKES_HOST alone (127.0.0.1 for the
+// phone's device tests, which open nothing on the network).
+func Addr(port string) string { return os.Getenv("FAKES_HOST") + ":" + port }
 
 // A Fake is one service: Run serves it until ctx ends.
 type Fake struct {

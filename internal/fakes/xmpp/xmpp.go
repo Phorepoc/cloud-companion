@@ -33,7 +33,7 @@ const domain = "localhost"
 
 func init() {
 	fakes.Register(fakes.Fake{Name: "xmpp", Run: func(ctx context.Context) error {
-		ln, err := net.Listen("tcp", ":5222")
+		ln, err := net.Listen("tcp", fakes.Addr("5222"))
 		if err != nil {
 			return err
 		}

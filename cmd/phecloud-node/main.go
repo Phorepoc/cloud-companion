@@ -115,6 +115,7 @@ func main() {
 	case "send":
 		fs := flag.NewFlagSet("send", flag.ExitOnError)
 		reply := fs.String("reply", "", "the answer's frame type")
+		sy := fs.String("sync", "", "topics to announce first (a chat frame is answered only for a node that syncs chat)")
 		fs.Parse(args[min(1, len(args)):])
 		if len(args) < 1 {
 			fail(errors.New("send FRAME"))
@@ -124,7 +125,10 @@ func main() {
 		if _, ok := f["id"]; !ok {
 			f["id"] = 1
 		}
-		must(l.write(f))
+		if *sy != "" {
+			must(l.write(proto.Node{T: proto.TNode, Sync: split(*sy)}))
+		}
+		must(l.write(whole(f)))
 		print(waitFor(l, *reply, -1))
 	case "rest":
 		if len(args) < 2 {
@@ -285,4 +289,24 @@ func must(err error) {
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "phecloud-node:", err)
 	os.Exit(1)
+}
+
+// whole turns JSON's numbers that are whole back into integers: the frames' ids, limits and cursors are ints, and CBOR keeps a float a
+// float.
+func whole(v any) any {
+	switch x := v.(type) {
+	case float64:
+		if x == float64(int64(x)) {
+			return int64(x)
+		}
+	case map[string]any:
+		for k, e := range x {
+			x[k] = whole(e)
+		}
+	case []any:
+		for i, e := range x {
+			x[i] = whole(e)
+		}
+	}
+	return v
 }

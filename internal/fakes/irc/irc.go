@@ -4,7 +4,8 @@
 // Package irc is a fake IRC server for web/test/irc.sh, in place of Ergo: TLS on 6697 (a certificate made at start; the suite
 // accepts any) and plain on 6667. It does what internal/irc needs: CAP negotiation (server-time, message-tags, sasl), SASL PLAIN
 // against the registered accounts (none, as on the suite's fresh Ergo, so any password is refused with 904), NICK/USER registration
-// (a taken nick gets 433), JOIN, PING and QUIT. Messages are taken and dropped.
+// (a taken nick gets 433), JOIN, PING and QUIT. A PRIVMSG to a nick goes to that nick's client, as on a real network (401 if no one
+// has it); to a channel it is dropped.
 package irc
 
 import (
@@ -36,11 +37,11 @@ func init() {
 		if err != nil {
 			return err
 		}
-		plain, err := net.Listen("tcp", ":6667")
+		plain, err := net.Listen("tcp", fakes.Addr("6667"))
 		if err != nil {
 			return err
 		}
-		secure, err := tls.Listen("tcp", ":6697", tc)
+		secure, err := tls.Listen("tcp", fakes.Addr("6697"), tc)
 		if err != nil {
 			return err
 		}
@@ -63,13 +64,13 @@ func TLSConfig() (*tls.Config, error) {
 	return tc, err
 }
 
-// Server is the network: the nicks in use.
+// Server is the network: the nicks in use and whose they are.
 type Server struct {
 	mu    sync.Mutex
-	nicks map[string]bool
+	nicks map[string]*client
 }
 
-func New() *Server { return &Server{nicks: map[string]bool{}} }
+func New() *Server { return &Server{nicks: map[string]*client{}} }
 
 // Serve answers the clients on ln until ctx ends.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
@@ -103,9 +104,12 @@ type client struct {
 	capping    bool // CAP LS came: registration waits for CAP END
 	saslMech   bool // AUTHENTICATE PLAIN came: the next AUTHENTICATE is the response
 	registered bool
+	mu         sync.Mutex // one writer at a time
 }
 
 func (cl *client) send(format string, a ...any) {
+	cl.mu.Lock() // its own replies and lines relayed from other clients' goroutines
+	defer cl.mu.Unlock()
 	fmt.Fprintf(cl.c, format+"\r\n", a...)
 }
 
@@ -194,6 +198,18 @@ func (cl *client) handle(m ircmsg.Message) bool {
 				cl.send(":%s 366 %s %s :End of NAMES list", server, cl.nick, ch)
 			}
 		}
+	case "PRIVMSG", "NOTICE":
+		if !cl.registered || strings.HasPrefix(p(0), "#") {
+			break
+		}
+		cl.s.mu.Lock()
+		to := cl.s.nicks[strings.ToLower(p(0))]
+		cl.s.mu.Unlock()
+		if to == nil {
+			cl.num("401", p(0)+" :No such nick/channel")
+			break
+		}
+		to.send(":%s!%s@fake %s %s :%s", cl.nick, cl.user, m.Command, p(0), p(1))
 	case "QUIT":
 		cl.send("ERROR :Quit: %s", p(0))
 		return false
@@ -207,9 +223,9 @@ func (cl *client) register() {
 		return
 	}
 	cl.s.mu.Lock()
-	taken := cl.s.nicks[strings.ToLower(cl.nick)]
+	_, taken := cl.s.nicks[strings.ToLower(cl.nick)]
 	if !taken {
-		cl.s.nicks[strings.ToLower(cl.nick)] = true
+		cl.s.nicks[strings.ToLower(cl.nick)] = cl
 	}
 	cl.s.mu.Unlock()
 	if taken {
