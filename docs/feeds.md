@@ -9,6 +9,18 @@ Code: `internal/feeds` (reading and merging), `internal/webui/feeds.go` (the lis
 with feed readers), the **Feeds** page of the web app (`web/src/pages/FeedsPage.vue`). Tests: `internal/webui/feeds_test.go`,
 `internal/webui/feedshare_test.go`, `web/test/feeds.ts` (`sh web/test/feeds.sh`).
 
+## Paired devices
+
+Any paired device (an Etesian phone through its Cloud Companion account) keeps the read and starred marks in step and can
+add or remove single feeds; the marks are the web app's own, so a post read on the phone is read in every browser.
+
+    GET  /phe/feeds/state    {read, starred}: post ids
+    POST /phe/feeds/mark     {op: read | unread | star | unstar, ids}
+    POST /phe/feeds/add      {url, title?}: read first; a device that is not the owner's admin may not add an address on this network
+    POST /phe/feeds/remove   {url}
+
+`PHECLOUD_FEEDS_ALLOW_PRIVATE=1` lifts the network rule, for test servers whose feeds run on localhost; never set it on a real server.
+
 ## Sharing with feed readers
 The owner can share the feeds with feed readers that are not paired devices: Feeds on an Etesian phone, FreshRSS, a desktop reader.
 Sharing works the way catalogues do. It is **off** until the owner turns it on, under **Share** on the Feeds page, and is then:
