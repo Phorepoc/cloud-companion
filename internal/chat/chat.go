@@ -54,6 +54,7 @@ type optioner interface{ Options() []Option }
 type Hub struct {
 	St     *store.Store
 	notify []func() // the fronts, told when a message landed in the inbox (they deliver at once instead of at their next tick)
+	listen []func(kind, conn, peer string)
 
 	mu    sync.RWMutex
 	conns map[string]Conn
@@ -169,8 +170,25 @@ func (h *Hub) Send(ctx context.Context, from, addr, body string) error {
 	if err != nil {
 		return err
 	}
+	return h.send(ctx, c, from, peer, body, opt)
+}
+
+// SendTo answers in a conversation as the history names it (connection and peer), whatever the rules say now.
+func (h *Hub) SendTo(ctx context.Context, from, conn, peer, body string) error {
+	c := h.conn(conn)
+	if c == nil {
+		return ErrUnavailable
+	}
+	return h.send(ctx, c, from, peer, body, "")
+}
+
+func (h *Hub) send(ctx context.Context, c Conn, from, peer, body, opt string) error {
 	if err := c.Send(ctx, from, peer, body, opt); err != nil {
 		return err
+	}
+	if c.ID() != "sip" && c.ID() != "sms" { // the history of conversations (SMS keeps its own, devices are not chats)
+		h.St.ChatLog(store.ChatLine{Conn: c.ID(), Peer: peer, Dir: "out", Body: body, Via: from})
+		h.changed(c.ID(), peer, "new")
 	}
 	if c.ID() == "sip" { // between your devices: the message is in the inbox already
 		h.notifyAll()
@@ -206,7 +224,30 @@ func (h *Hub) In(m store.ChatMessage) error {
 	if err := h.St.ChatIn(m); err != nil {
 		return err
 	}
+	if m.Conn != "sip" && m.Conn != "sms" {
+		h.St.ChatLog(store.ChatLine{Conn: m.Conn, Peer: m.Peer, PeerName: m.PeerName, Dir: "in", Body: m.Body, TS: m.TS})
+		h.changed(m.Conn, m.Peer, "new")
+	}
 	h.notifyAll()
+	return nil
+}
+
+// OnChange adds a listener for the conversation history: kind "new" (a message either way) or "read", for the
+// conversation (connection, peer). Call it before the hub is in use.
+func (h *Hub) OnChange(f func(kind, conn, peer string)) { h.listen = append(h.listen, f) }
+
+func (h *Hub) changed(conn, peer, kind string) {
+	for _, f := range h.listen {
+		f(kind, conn, peer)
+	}
+}
+
+// Read marks a conversation read, everywhere.
+func (h *Hub) Read(conn, peer string) error {
+	if ch, err := h.St.ChatRead(conn, peer); err != nil || !ch {
+		return err
+	}
+	h.changed(conn, peer, "read")
 	return nil
 }
 

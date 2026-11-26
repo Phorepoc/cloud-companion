@@ -159,6 +159,7 @@ func main() {
 		hub := chat.NewHub(st) // the chat connections (docs/messaging.md): the web app's routing page and the SIP front use it
 		go hub.Run(context.Background(), 3*time.Second)
 		srv := &server.Server{Store: st, Browser: br, Log: log, Hub: davhub.FromEnv(), Chat: hub}
+		srv.WatchChat() // devices that sync chat hear of new messages and reads
 		if pl := os.Getenv("PHECLOUD_PLAIN_LISTEN"); pl != "" {
 			// DEVELOPMENT ONLY: an unencrypted listener for the C client's host test (no TLS stack there).
 			pln, err := net.Listen("tcp", pl)

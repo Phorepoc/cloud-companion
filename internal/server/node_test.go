@@ -4,12 +4,14 @@
 package server
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -107,6 +109,8 @@ func (s *session) dispatchNode(typ string, raw []byte) error {
 		return s.smsSync(raw)
 	case proto.TSMSHistory:
 		return s.smsHistory(raw)
+	case proto.TChat:
+		return s.chat(raw)
 	}
 	return nil
 }
@@ -280,5 +284,65 @@ func TestSMSOnlyWhatThePhoneAllows(t *testing.T) {
 	send(t, phone, proto.TSMS, proto.SMSSync{T: proto.TSMS})
 	if res := last[proto.SMSSyncRes](t, pIO); len(res.Pending) != 0 {
 		t.Fatal("sending switched off: nothing handed out")
+	}
+}
+
+// fakeConn is a chat connection that records what is sent (no network).
+type fakeConn struct{ sent []string }
+
+func (*fakeConn) ID() string    { return "signal:me" }
+func (*fakeConn) Label() string { return "Signal" }
+func (f *fakeConn) Send(_ context.Context, from, peer, body, _ string) error {
+	f.sent = append(f.sent, from+">"+peer+":"+body)
+	return nil
+}
+
+func TestChatHistoryForNodes(t *testing.T) {
+	r := newNodeRig(t)
+	r.srv.Chat = chat.NewHub(r.srv.Store)
+	fc := &fakeConn{}
+	r.srv.Chat.Add(fc)
+	r.srv.WatchChat()
+	phone, pIO := r.device("Phone", false)
+	web, wIO := r.device("Web", true)
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 1, Op: "list"})
+	if res := last[proto.ChatRes](t, pIO); res.Err == "" {
+		t.Fatal("history for a device that does not sync chat")
+	}
+	send(t, phone, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"chat"}})
+	send(t, web, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"chat"}})
+	before := count[proto.Push](pIO)
+	r.srv.Chat.In(store.ChatMessage{Conn: "signal:me", Peer: "+491711234567", PeerName: "Bob", Body: "hi there"})
+	r.srv.Chat.In(store.ChatMessage{Conn: "sms", Peer: "+491711234567", Body: "an sms is not a chat"})
+	if count[proto.Push](pIO) != before+1 {
+		t.Fatal("a chat message is pushed once; SMS has its own history")
+	}
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 2, Op: "list"})
+	l := last[proto.ChatRes](t, pIO)
+	if l.ID != 2 || len(l.Convs) != 1 || l.Convs[0].Name != "Bob" || l.Convs[0].Unread != 1 || l.Convs[0].Label != "Signal" || l.Convs[0].Address == "" {
+		t.Fatalf("list %+v", l)
+	}
+	c := l.Convs[0]
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 3, Op: "send", Conn: c.Conn, Peer: c.Peer, Body: "hello Bob"})
+	if res := last[proto.ChatRes](t, pIO); res.Err != "" || len(fc.sent) != 1 || fc.sent[0] != "Phone>+491711234567:hello Bob" {
+		t.Fatalf("send %+v %v", res, fc.sent)
+	}
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 4, Op: "thread", Conn: c.Conn, Peer: c.Peer})
+	th := last[proto.ChatRes](t, pIO)
+	if len(th.Messages) != 2 || th.Messages[0].Dir != "in" || !th.Messages[0].Unread || th.Messages[1].Dir != "out" || th.Messages[1].Body != "hello Bob" {
+		t.Fatalf("thread %+v", th)
+	}
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 5, Op: "thread", Conn: c.Conn, Peer: c.Peer, After: th.Messages[0].Seq})
+	if more := last[proto.ChatRes](t, pIO); len(more.Messages) != 1 {
+		t.Fatalf("after %+v", more)
+	}
+	wb := count[proto.Push](wIO)
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 6, Op: "read", Conn: c.Conn, Peer: c.Peer})
+	if count[proto.Push](wIO) != wb+1 {
+		t.Fatal("read on the phone: the others are told")
+	}
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 7, Op: "read", Conn: c.Conn, Peer: c.Peer})
+	if count[proto.Push](wIO) != wb+1 {
+		t.Fatal("reading again is not news")
 	}
 }

@@ -729,3 +729,51 @@ type SMSHistoryRes struct {
 	Next     int64       `cbor:"next"`
 	Err      string      `cbor:"err,omitempty"`
 }
+
+// Chat history (2026-11-26): a device that syncs "chat" reads and writes the conversations of every chat connection
+// (Matrix, XMPP, Signal, Telegram, IRC, Nextcloud Talk, SIP services) as one list; events chat/new and chat/read follow.
+const (
+	TChat    = "chat"    // C->S  {id, op: list | thread | send | read, conn, peer, body, after, limit}
+	TChatRes = "chatres" // S->C  {id, convs | messages, err}
+)
+
+type Chat struct {
+	T     string `cbor:"t"`
+	ID    int    `cbor:"id"`
+	Op    string `cbor:"op"`
+	Conn  string `cbor:"conn,omitempty"`
+	Peer  string `cbor:"peer,omitempty"`
+	Body  string `cbor:"body,omitempty"`
+	After int64  `cbor:"after,omitempty"`
+	Limit int    `cbor:"limit,omitempty"`
+}
+
+type ChatConv struct {
+	Conn    string `cbor:"conn"`
+	Label   string `cbor:"label"`   // the connection, as the web app names it ("Signal", "Matrix: work")
+	Peer    string `cbor:"peer"`    // the conversation on that connection
+	Name    string `cbor:"name"`    // who, as the network names them ("" = the peer)
+	Address string `cbor:"address"` // how a device writes to them through the rules
+	Last    string `cbor:"last"`
+	LastDir string `cbor:"last_dir"`
+	TS      int64  `cbor:"ts"`
+	Seq     int64  `cbor:"seq"` // the newest message's id
+	Unread  int    `cbor:"unread"`
+}
+
+type ChatMsg struct {
+	Seq    int64  `cbor:"seq"`
+	Dir    string `cbor:"dir"`
+	Body   string `cbor:"body"`
+	TS     int64  `cbor:"ts"`
+	Name   string `cbor:"name,omitempty"`
+	Unread bool   `cbor:"unread,omitempty"`
+}
+
+type ChatRes struct {
+	T        string     `cbor:"t"`
+	ID       int        `cbor:"id"`
+	Convs    []ChatConv `cbor:"convs,omitempty"`
+	Messages []ChatMsg  `cbor:"messages,omitempty"`
+	Err      string     `cbor:"err,omitempty"`
+}

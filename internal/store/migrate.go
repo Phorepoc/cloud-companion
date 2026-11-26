@@ -153,6 +153,14 @@ var migrations = []migration{
 		Postgres: {`ALTER TABLE sms ADD COLUMN unread BIGINT DEFAULT 0`},
 		MySQL:    {`ALTER TABLE sms ADD COLUMN unread BIGINT DEFAULT 0`},
 	}},
+	{version: 9, name: "chat history: every conversation on every connection, both ways, with read state", stmts: map[Dialect][]string{
+		SQLite: {`CREATE TABLE IF NOT EXISTS chat_log(id INTEGER PRIMARY KEY AUTOINCREMENT, conn TEXT NOT NULL, peer TEXT NOT NULL, peer_name TEXT, dir TEXT NOT NULL, body TEXT, ts INTEGER, unread INTEGER DEFAULT 0, via TEXT)`,
+			`CREATE INDEX IF NOT EXISTS chat_log_peer ON chat_log(conn, peer, id)`},
+		Postgres: {`CREATE TABLE IF NOT EXISTS chat_log(id BIGSERIAL PRIMARY KEY, conn TEXT NOT NULL, peer TEXT NOT NULL, peer_name TEXT, dir TEXT NOT NULL, body TEXT, ts BIGINT, unread BIGINT DEFAULT 0, via TEXT)`,
+			`CREATE INDEX IF NOT EXISTS chat_log_peer ON chat_log(conn, peer, id)`},
+		MySQL: {`CREATE TABLE IF NOT EXISTS chat_log(id BIGINT AUTO_INCREMENT PRIMARY KEY, conn VARCHAR(64) NOT NULL, peer VARCHAR(255) NOT NULL, peer_name VARCHAR(255), dir VARCHAR(8) NOT NULL, body LONGTEXT, ts BIGINT, unread BIGINT DEFAULT 0, via VARCHAR(255))`,
+			`CREATE INDEX chat_log_peer ON chat_log(conn, peer, id)`},
+	}},
 }
 
 // SchemaVersion is the newest migration this build knows.

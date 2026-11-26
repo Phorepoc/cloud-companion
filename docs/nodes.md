@@ -54,3 +54,18 @@ Send `node` after `hello`, and again whenever the user changes what is allowed. 
 - `smshistory{id, after, limit}` → `smshistoryres{id, messages, next}` pages through every stored message (any phone's,
   queued outbound ones left out), so a new phone gets its texts back. Only for a device that announced `sms` in its
   `sync` list, which its user switched on on that device.
+
+## Chat history
+
+Every message on a chat connection (Matrix, XMPP, Signal, Telegram, IRC, Nextcloud Talk, SIP services), both ways, is kept
+in `chat_log` with read state. SMS keeps its own history, and messages between your own devices are not chats. A device that
+syncs `chat` uses one frame, `chat{id, op, …}` → `chatres{id, convs | messages, err}`:
+
+| op | gives | answer |
+|---|---|---|
+| `list` | | every conversation, newest first: `conn`, `label`, `peer`, `name`, `address` (how to write to it through the rules), `last`, `ts`, `seq`, `unread` |
+| `thread` | `conn`, `peer`, `after`, `limit` | its messages after `seq` [after], oldest first |
+| `send` | `conn`, `peer`, `body` | sent on that connection, whatever the rules say now; kept in the history |
+| `read` | `conn`, `peer` | read everywhere |
+
+Events: `chat/new` and `chat/read` with `{conn, peer, address}`.
