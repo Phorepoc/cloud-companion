@@ -22,7 +22,7 @@ docker network create phepa >/dev/null
 docker run -d --name phe-redroid-t --network phepa --privileged --cpus 2 --memory 3g ${REDROID_IMAGE:-etesian-redroid:24.0} \
     androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=1 >/dev/null
 docker run -d --name phe-dockerproxy-t --network phepa --cpus 0.25 --memory 64m -e CONTAINERS=1 -e POST=1 -e ALLOW_START=1 -e ALLOW_STOP=1 -v /var/run/docker.sock:/var/run/docker.sock:ro tecnativa/docker-socket-proxy:0.3.0 >/dev/null
-docker build -q -f cmd/pheandroid/Dockerfile -t phe-android-bridge:dev . >/dev/null
+docker build -q --secret id=github_packages_token,env=GITHUB_PACKAGES_TOKEN -f cmd/pheandroid/Dockerfile -t phe-android-bridge:dev . >/dev/null
 docker run -d --name phe-android-t --network phepa --cpus 1 --memory 256m -e PHE_ANDROID_SECRET=testsecret -e PHE_ANDROID_SERIAL=phe-redroid-t:5555 \
     -e PHE_ANDROID_DOCKER=http://phe-dockerproxy-t:2375 -e PHE_ANDROID_CONTAINER=phe-redroid-t -e PHE_ANDROID_PARK_AFTER=${PARK_AFTER:-30s} \
     -v "$JAR":/scrcpy-server.jar:ro phe-android-bridge:dev >/dev/null

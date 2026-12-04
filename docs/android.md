@@ -56,8 +56,8 @@ Cloud Companion does not include the following components.
 - **Sound.** Select **Sound** to turn on sound; browsers play sound only after a click. Sound requires Android 11 or later.
 - **Clipboard.** **Paste to phone** (or Ctrl+V) sends your text to Android and pastes it. **Copy from phone** (or Ctrl+C,
   Ctrl+X) copies the selected text in Android to your computer.
-- **Install apps.** **Install apps** accepts an APK file of up to 512 MB, or an F-Droid package name such as
-  `org.fossify.notes`, which the server downloads from f-droid.org. Apps available only for ARM cannot be installed.
+- **Install apps.** **Install an APK file** accepts an APK file of up to 512 MB. **Install from F-Droid** asks for a package
+  name such as `org.fossify.notes`, which the server downloads from f-droid.org. Apps available only for ARM cannot be installed.
 - **Reconnect.** Restarts the stream. Only one viewer can be connected at a time. A new viewer takes over the stream, and
   the previous page shows a message.
 

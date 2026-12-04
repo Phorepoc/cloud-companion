@@ -165,6 +165,8 @@ await page.setInputFiles('#apk', process.env.APK || '/t/markor.apk')
 await page.waitForFunction(() => /installed|failed/.test((document.getElementById('msg')?.textContent ?? '')), null, { timeout: 120000 })
 console.log('upload:', await page.textContent('#msg'))
 results.apkUpload = ((await page.textContent('#msg')) ?? '').includes('installed.')
+await page.click('#fdBtn')   // the F-Droid field opens in the title bar
+await page.screenshot({ path: OUT + '/android-6-install.png' })
 await page.fill('#pkg', 'org.fossify.notes'); await page.click('#fd')
 await page.waitForFunction(() => /org.fossify.notes from F-Droid: (installed|failed)/.test((document.getElementById('msg')?.textContent ?? '')), null, { timeout: 180000 })
 console.log('f-droid:', await page.textContent('#msg'))

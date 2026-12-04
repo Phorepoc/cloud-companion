@@ -4,6 +4,7 @@
 // desktop widths in light and dark, input through the page, rotation (the frame follows), the app's own controls, reconnect. Screenshots: OUT/androidapp-*.png
 import { chromium } from 'playwright'
 import { tool, view, shownTitle } from './chrome.ts'
+import { looks } from './looks.ts'
 import assert from 'node:assert/strict'
 import fs from 'fs'
 
@@ -125,20 +126,21 @@ await shapeIs(true, 'desktop again')
 g = await layout('desktop again'); assert(g.fw > g.fh)
 await shots('3-desktop-again')
 
-// the controls: sound toggles, install dialog, APK upload through the app, reconnect
+// the controls: sound toggles, installing from the title bar (an APK through the app, F-Droid's prompt), reconnect
 await tool(page, 'Sound off')
 await tool(page, 'Sound on') // the action is named for what it shows: it now reads Sound on
-await tool(page, 'Install apps'); await page.waitForSelector('[data-test=android-install-dialog]')
-await page.setInputFiles('[data-test=android-apk]', '/t/markor.apk')
-// while it installs, neither install button takes a second tap
-await page.waitForFunction(() => /Installing/.test(document.querySelector('[data-test=android-install-note]')?.textContent ?? ''), null, { timeout: 10000 })
-assert(await page.locator('[data-test=android-apk-pick]').isDisabled(), 'Install an APK file waits')
-assert(await page.locator('[data-test=android-fdroid]').isDisabled(), 'Install from F-Droid waits')
-await page.waitForFunction(() => /installed|failed/.test((document.querySelector('[data-test=android-install-note]')?.textContent ?? '')), null, { timeout: 120000 })
-const inst = (await page.textContent('[data-test=android-install-note]')) ?? ''
+// Install an APK file opens the device's file picker on the page's own input
+const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tool(page, 'Install an APK file')])
+await chooser.setFiles('/t/markor.apk')
+await page.waitForFunction(() => /Installing/.test(document.querySelector('[data-test=android-note]')?.textContent ?? ''), null, { timeout: 10000 })
+await page.waitForFunction(() => /installed|failed/.test((document.querySelector('[data-test=android-note]')?.textContent ?? '')), null, { timeout: 120000 })
+const inst = (await page.textContent('[data-test=android-note]')) ?? ''
 console.log('install through the app:', inst.trim())
 assert(inst.includes('installed. Success'))
-await page.screenshot({ path: `${OUT}/androidapp-5-install-dialog.png` })
+// Install from F-Droid asks for the package name in a small prompt; Cancel leaves it
+await tool(page, 'Install from F-Droid'); await page.waitForSelector('[data-test=android-pkg]')
+await page.fill('[data-test=android-pkg]', 'org.fossify.notes'); await looks(page, 'android-fdroid')
+await page.screenshot({ path: `${OUT}/androidapp-5-install-fdroid.png` })
 await page.keyboard.press('Escape'); await page.waitForTimeout(400)
 await tool(page, 'Reconnect')
 await page.waitForFunction(() => document.querySelector('[data-test=android-state]')?.textContent?.includes('Connected'), null, { timeout: 60000 })

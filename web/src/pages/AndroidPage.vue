@@ -30,18 +30,19 @@
       <p v-if="configured && (note || statsText)" class="ph-line ph-small" aria-live="polite" data-test="android-note">{{ note || statsText }}</p>
     </div>
 
-    <q-dialog v-model="installOpen">
-      <q-card class="ph-dialog" data-test="android-install-dialog">
+    <!-- installing: two title-bar tools; the APK file comes from the device's file picker, F-Droid asks for the package name -->
+    <input ref="file" type="file" accept=".apk,application/vnd.android.package-archive" hidden data-test="android-apk" @change="pickApk" />
+    <q-dialog v-model="fdOpen">
+      <q-card class="ph-dialog" data-test="android-fdroid-dialog">
         <q-card-section class="ph-form">
-          <h2 class="ph-h3">Install apps</h2>
-          <p class="ph-muted">Apps run on your server and keep running when you close this page. Only apps that include x86_64 code install.</p>
-          <input ref="file" type="file" accept=".apk,application/vnd.android.package-archive" hidden data-test="android-apk" @change="pickApk" />
-          <q-btn outline color="primary" no-caps icon="sym_o_upload_file" label="Install an APK file" :loading="installing" :disable="installing" data-test="android-apk-pick" @click="file?.click()" />
-          <q-input v-model="pkg" outlined dense label="F-Droid package name" hint="For example org.fossify.notes" autocomplete="off" data-test="android-pkg" @keyup.enter="fdroid" />
-          <q-btn unelevated color="primary" no-caps icon="sym_o_download" label="Install from F-Droid" :loading="installing" :disable="!pkg.trim() || installing" data-test="android-fdroid" @click="fdroid" />
-          <p class="ph-small" aria-live="polite" data-test="android-install-note">{{ note }}</p>
+          <h2 class="ph-h3">Install from F-Droid</h2>
+          <q-input v-model="pkg" outlined autofocus label="Package name" hint="For example org.fossify.notes. Only apps with x86_64 code install."
+                   autocomplete="off" data-test="android-pkg" @keyup.enter="fdOpen = false; fdroid()" />
         </q-card-section>
-        <q-card-actions align="right"><q-btn flat no-caps label="Close" @click="installOpen = false" /></q-card-actions>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" @click="fdOpen = false" />
+          <q-btn unelevated no-caps color="primary" label="Install" :disable="!pkg.trim()" data-test="android-fdroid" @click="fdOpen = false; fdroid()" />
+        </q-card-actions>
       </q-card>
     </q-dialog>
   </q-page>
@@ -60,7 +61,7 @@ const $q = useQuasar()
 const narrow = computed(() => $q.screen.lt.sm)
 const cv = ref<HTMLCanvasElement | null>(null), file = ref<HTMLInputElement | null>(null), stage = ref<HTMLElement | null>(null)
 const configured = ref(false), loaded = ref(false), busy = ref(false), problem = ref(''), conn = ref<StreamState>('idle'), connMsg = ref('')
-const w = ref(360), h = ref(640), note = ref(''), stats = ref<StreamStats | null>(null), sound = ref(false), installOpen = ref(false), pkg = ref('')
+const w = ref(360), h = ref(640), note = ref(''), stats = ref<StreamStats | null>(null), sound = ref(false), pkg = ref(''), fdOpen = ref(false)
 const stream = shallowRef(new AndroidStream(document.createElement('canvas'), { base: '/android/' })) // replaced once the canvas exists
 
 // ---- the two Android modes ----
@@ -87,7 +88,7 @@ const chrome = useChrome(() => ({
   tools: configured.value ? [
     { icon: 'back', label: 'Back' }, { icon: 'home', label: 'Home' }, { icon: 'window', label: 'Recent apps' },
     { icon: 'speaker', label: sound.value ? 'Sound on' : 'Sound off' },
-    { icon: 'share', label: 'Copy from phone' }, { icon: 'attach', label: 'Paste to phone' }, { icon: 'bag', label: 'Install apps' }, { icon: 'refresh', label: 'Reconnect' },
+    { icon: 'share', label: 'Copy from phone' }, { icon: 'attach', label: 'Paste to phone' }, { icon: 'folder', label: 'Install an APK file' }, { icon: 'bag', label: 'Install from F-Droid' }, { icon: 'refresh', label: 'Reconnect' },
   ] : [],
 }))
 chrome.on('view', (v) => { const m = v ? MODES[v] : undefined; if (m) setMode(m) })
@@ -99,7 +100,8 @@ chrome.on('tool', (l) => {
     case 'Sound on': case 'Sound off': toggleSound(); break
     case 'Copy from phone': stream.value.copyFromPhone(); break
     case 'Paste to phone': stream.value.pasteToPhone(); break
-    case 'Install apps': installOpen.value = true; break
+    case 'Install an APK file': file.value?.click(); break
+    case 'Install from F-Droid': fdOpen.value = true; break
     case 'Reconnect': connect(); break
   }
 })
@@ -166,6 +168,8 @@ onBeforeUnmount(() => { ro?.disconnect(); stream.value.dispose() })
 </script>
 
 <style scoped>
+.ph-dialog { width: min(92vw, 420px); }
+.ph-dialog h2 { margin-bottom: var(--ph-s2); }
 /* the screen fills the content area; no padding, no heading row, the controls are in the title bar */
 .ph-android { display: flex; flex-direction: column; padding: 0; }
 .ph-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
