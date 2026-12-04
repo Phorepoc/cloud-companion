@@ -1,43 +1,55 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Feeds
 
-Feeds is the owner's list of RSS and Atom feeds. The server reads them (most feeds can't be read straight from a browser) and
-shows their posts, newest first, on the **Feeds** page, in the Feeds widget and in Events. Any paired device can read the posts;
-only the owner adds and removes feeds. Read and unread marks follow you between browsers.
+Feeds is the owner's list of RSS and Atom feeds. The server fetches the feeds, because most feeds cannot be read directly
+from a browser, and shows their posts, newest first, on the **Feeds** page, in the Feeds widget and in Events. Any paired
+device can read the posts, but only the owner can add and remove feeds. Read and unread marks are shared across browsers.
 
-## Paired devices
-A paired device, such as an Etesian phone with a Cloud Companion account, keeps read and starred marks in step with the web app
-and can add or remove feeds. A post read on the phone is read in every browser.
+## Use Feeds on a paired device
 
-    GET  /phe/feeds/state    {read, starred}: post ids
-    POST /phe/feeds/mark     {op: read | unread | star | unstar, ids}
-    POST /phe/feeds/add      {url, title?}
-    POST /phe/feeds/remove   {url}
+A paired device, such as an Etesian phone with a Cloud Companion account, keeps read and starred marks in sync with the web
+app and can add or remove feeds. A post you read on the phone is marked as read in every browser.
 
-Only the owner's admin devices may add a feed whose address is on your own network.
+Only the owner's admin devices can add a feed whose address is on your own network.
 
-## Sharing with feed readers
-You can share your feeds with readers that aren't paired devices: Feeds on an Etesian phone, FreshRSS, a desktop reader. Sharing
-is **off** until you turn it on under **Share** on the Feeds page. Then it is either:
+| Method and path | Description |
+|---|---|
+| `GET /phe/feeds/state` | Returns `{read, starred}`, each a list of post IDs. |
+| `POST /phe/feeds/mark` | Changes marks. Body: `{op, ids}`, where `op` is `read`, `unread`, `star` or `unstar`. |
+| `POST /phe/feeds/add` | Adds a feed. Body: `{url, title?}`. |
+| `POST /phe/feeds/remove` | Removes a feed. Body: `{url}`. |
 
-- **public**: anyone with the address can read the feeds; or
-- **private**: the address contains a secret token. **New token** makes a new one, and the old addresses stop working at once.
+## Share feeds with feed readers
 
-Each share has three addresses (`.../feeds/<token>/...` when private):
+You can share your feeds with readers that are not paired devices, such as Feeds on an Etesian phone, FreshRSS or a desktop
+reader. Sharing is off by default.
 
-| Address | What it is |
-| --- | --- |
-| `https://you.example.org/feeds/index.json` | the feeds and their posts as JSON (`{title, feeds, posts, errors}`), for Feeds on an Etesian phone |
-| `https://you.example.org/feeds/opml` | the list as OPML, to import into any reader |
-| `https://you.example.org/feeds/atom.xml` | the posts of all feeds as one Atom feed |
+1. On the **Feeds** page, open **Share**.
+2. Choose one of the following:
+   - **Public.** Anyone with the address can read the feeds.
+   - **Private.** The address contains a secret token. To replace the token, select **New token**; the old addresses stop
+     working immediately.
 
-A reader can also use the plain address with the header `Authorization: Bearer <token>`. A wrong token looks like a missing page,
-and too many wrong tries from one address are blocked. The addresses use `PHECLOUD_PUBLIC_URL`, or else the address your browser
-used (behind a reverse proxy, set `PHECLOUD_TRUSTED_PROXIES`; see [reverse-proxy.md](reverse-proxy.md)).
+Each share has three addresses. For a private share, the addresses have the form `.../feeds/<token>/...`.
 
-Only the feed list and the posts are shared. Read marks, devices and everything else stay private.
+| Address | Contents |
+|---|---|
+| `https://you.example.org/feeds/index.json` | The feeds and their posts as JSON (`{title, feeds, posts, errors}`), for Feeds on an Etesian phone. |
+| `https://you.example.org/feeds/opml` | The feed list as OPML, for import into any reader. |
+| `https://you.example.org/feeds/atom.xml` | The posts of all feeds as a single Atom feed. |
 
-Owner API (admin devices, signed like the other `/phe` calls):
+A reader can also use the address without the token and send the header `Authorization: Bearer <token>`. A wrong token
+returns the same response as a missing page, and repeated wrong attempts from one address are blocked. The addresses are
+based on `PHECLOUD_PUBLIC_URL` or, if it is not set, on the address your browser used. Behind a reverse proxy, set
+`PHECLOUD_TRUSTED_PROXIES` (see [Reverse proxy](reverse-proxy.md)).
 
-    GET  /phe/feeds/share    {mode, addresses}
-    POST /phe/feeds/share    {mode?: "off" | "public" | "private", rotate_token?}
+Only the feed list and the posts are shared. Read marks, devices and all other data remain private.
+
+### API reference
+
+These calls are available to the owner's admin devices and are signed like the other `/phe` calls.
+
+| Method and path | Description |
+|---|---|
+| `GET /phe/feeds/share` | Returns `{mode, addresses}`. |
+| `POST /phe/feeds/share` | Changes sharing. Body: `{mode?, rotate_token?}`, where `mode` is `off`, `public` or `private`. |

@@ -1,80 +1,79 @@
 # Use Cloud Companion from a Phorepoc phone
 
-The Phorepoc browser can use Cloud Companion as its engine. Your server's Firefox loads each page and sends it to the
-phone as pictures over one secure connection. Scrolling happens on the phone; taps and typing go back to the server.
-Modern sites, sign-ins and cookies work, because they run on your server.
+The Phorepoc browser can use Cloud Companion as its engine. Firefox on your server loads each page and sends it to the
+phone as images over a single secure connection. The phone scrolls locally and sends taps and text to the server. Modern
+sites, sign-ins and cookies work because they run on your server.
 
-You need:
+## Before you begin
 
-- a Cloud Companion server with the browser add-on turned on (see [browser.md](browser.md));
-- the **Cloud Companion** engine package installed on the phone next to the Phorepoc browser.
+- Turn on Browser on your Cloud Companion server. See [Browser](browser.md).
+- Install the **Cloud Companion** engine package on the phone, alongside the Phorepoc browser.
 
-## 1. Open the phone port
+## Open the phone port
 
-Phones connect on TCP port **7400**, which only accepts paired devices over TLS 1.3. Open it in the server's firewall.
-If you can, keep it on a VPN or your home network rather than the open internet.
+Phones connect on TCP port 7400, which accepts only paired devices over TLS 1.3.
 
-## 2. Make a pairing code
+1. Open port 7400 in the server's firewall.
+2. Where possible, make the port reachable only through a VPN or your home network, not the open internet.
 
-```
-docker exec phe-cloud phecloud paircode
-```
+## Pair the phone
 
-This prints two things:
+1. On the server, create a pairing code:
 
-- the **server certificate fingerprint**: 64 characters that identify your server;
-- a **pairing code** such as `ABCD-EF12`. It works once, within 10 minutes.
+   ```
+   docker exec phe-cloud phecloud paircode
+   ```
 
-Keep this window open.
+   The command prints the **server certificate fingerprint** (64 characters that identify your server) and a **pairing
+   code** such as `ABCD-EF12`. The code works once and expires after 10 minutes. Keep this output open.
+2. On the phone, open the browser and select the **Cloud Companion** engine. If it is the only engine installed, it is
+   already selected.
+3. Load any address, or `phecloud:setup`, to open the setup screen.
+4. Tap **Server** and enter your server's address as `host` or `host:port`. The default port is 7400.
+5. Tap **Pairing code** and enter the code from step 1.
+6. Tap **Pair**. The phone shows **Trust this server?** and the fingerprint on four lines.
+7. Compare the fingerprint with the one from step 1:
+   - If every character matches, tap **Trust**.
+   - If it does not match, tap **Cancel**. Either the address is wrong or a different machine is responding.
 
-## 3. Pair the phone
-
-1. Open the browser and choose the **Cloud Companion** engine. If it is the only engine installed, it is already chosen.
-2. Load any address, or `phecloud:setup`. The setup screen asks for:
-   - **Server**: your server's address, as `host` or `host:port` (the port is 7400 unless you changed it);
-   - **Pairing code**: the code from step 2.
-
-   Tap a field to type, then tap **Pair**.
-3. The phone shows **Trust this server?** with a fingerprint in four lines. Compare it with the one from step 2. If every
-   character matches, tap **Trust**. If not, tap **Cancel**: you typed the wrong address, or another machine is answering.
-
-The phone saves its settings in `C:\data\phecloud.ini` and opens your page. From now on it connects without a code, and
-refuses any server whose certificate doesn't match.
+The phone saves its settings in `C:\data\phecloud.ini` and opens your page. It then connects without a code and refuses
+any server whose certificate does not match.
 
 To pair again, load `phecloud:setup` or delete `C:\data\phecloud.ini`.
 
-### Pairing without the setup screen
+### Pair without the setup screen
 
-Write `C:\data\phecloud.ini` yourself:
+1. Create a pairing code on the server, as described above.
+2. Create `C:\data\phecloud.ini` on the phone with the following content:
 
-```
-host=your.server.example
-port=7400
-pin=<the 64-character fingerprint from step 2>
-code=<a fresh pairing code>
-name=My phone
-```
+   ```
+   host=your.server.example
+   port=7400
+   pin=<the 64-character fingerprint from step 1>
+   code=<a fresh pairing code>
+   name=My phone
+   ```
 
-The first connection pairs the phone, adds its device key to the file and removes the code.
+On the first connection, the phone pairs, adds its device key to the file and removes the code.
 
-## What you can do
+## Use the browser
 
-- Visit any site, sign in, fill in forms, follow links, go back and forward.
-- Answer page dialogs and password prompts.
-- Keep two pages open at once.
-- Files a page downloads are saved to **Files → Downloads** on your server, not on the phone.
+- Visit any site, sign in, fill in forms, follow links, and go back and forward.
+- Respond to page dialogs and password prompts.
+- Keep two pages open at the same time.
+- Downloaded files are saved to **Files → Downloads** on your server, not on the phone.
 
-Zoom and find in page aren't available on the phone.
+Zoom and find in page are not available on the phone.
 
-## Managing your phones
+## Manage your phones
 
-`docker exec phe-cloud phecloud devices` lists paired devices, and `phecloud revoke <id>` signs one out at once. The web
-app has the same list under **Devices**.
+`docker exec phe-cloud phecloud devices` lists paired devices, and `phecloud revoke <id>` signs a device out
+immediately. The web app shows the same list in **Devices**.
 
-## If it doesn't connect
+## Troubleshooting
 
-- **"Cannot reach the phecloud server"**: the address or port is wrong, or a firewall blocks port 7400. From another
-  computer, try `openssl s_client -connect host:7400`.
-- **"The server certificate does not match the pinned fingerprint"**: the server's certificate changed, for example after
-  a fresh install. Pair again and compare the new fingerprint.
-- **"Pairing or authentication failed"**: the code was already used, ran out, or was mistyped. Make a new one.
+| Message | Cause and solution |
+|---|---|
+| **Cannot reach the phecloud server** | The address or port is wrong, or a firewall blocks port 7400. To test the connection from another computer, run `openssl s_client -connect host:7400`. |
+| **The server certificate does not match the pinned fingerprint** | The server's certificate has changed, for example after a reinstallation. Pair again and compare the new fingerprint. |
+| **Pairing or authentication failed** | The code was already used, has expired or was entered incorrectly. Create a new code. |

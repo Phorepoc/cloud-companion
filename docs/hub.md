@@ -1,119 +1,148 @@
-# Hub: mail, calendar and contacts for old phones
+# Hub
 
-The hub gives old phones mail, contacts and a calendar. It runs as the `hub` compose profile, next to Cloud Companion, with these
-containers:
+The hub provides mail, contacts and calendars for older phones. It runs as the `hub` Docker Compose profile alongside Cloud
+Companion and consists of the following containers:
 
-| Container | What it does | Licence |
+| Container | Description | Licence |
 |---|---|---|
-| `phe-stalwart` | Stalwart: mail (IMAP, SMTP), calendar (CalDAV), contacts (CardDAV), JMAP, web admin | AGPL-3.0 |
-| `phe-zpush` | Z-Push: Exchange ActiveSync for phones with "Mail for Exchange", backed by Stalwart | AGPL-3.0 |
-| `phe-caddy` | HTTPS in front (the `tls` profile) | Apache-2.0 |
-| `phe-legacytls` | optional older-TLS listener for old phones (the `hub-legacy` profile) | BSD-2-Clause |
+| `phe-stalwart` | Stalwart: mail (IMAP, SMTP), calendars (CalDAV), contacts (CardDAV), JMAP and web administration. | AGPL-3.0 |
+| `phe-zpush` | Z-Push: Exchange ActiveSync for phones with Mail for Exchange, backed by Stalwart. | AGPL-3.0 |
+| `phe-caddy` | HTTPS front end (the `tls` profile). | Apache-2.0 |
+| `phe-legacytls` | Optional listener that accepts older TLS versions for older phones (the `hub-legacy` profile). | BSD-2-Clause |
 
-Stalwart and Z-Push run unmodified in their own containers. Cloud Companion talks to them only over the network.
+Stalwart and Z-Push run unmodified in their own containers. Cloud Companion communicates with them only over the network.
 
-## Set up
+## Set up the hub
 
-```
-sh deploy/hub/hub-init.sh                     # HUB_DOMAIN=hub.lan HUB_OWNER=owner by default (HUB_DOMAIN falls back to PHECLOUD_DOMAIN)
-docker compose --profile hub up -d            # for later starts
-```
+1. Run the setup script:
 
-`hub-init.sh`:
+   ```
+   sh deploy/hub/hub-init.sh
+   ```
 
-1. writes `deploy/hub/.env.hub` (readable by you only) with random secrets, and starts Stalwart;
-2. finishes Stalwart's first-time setup (host name and mail domain) and saves the admin login in `.env.hub`;
-3. creates the **owner account** (`owner@<domain>`, random password in `.env.hub`);
-4. creates an API key for Cloud Companion and writes it to `deploy/hub/.env.phecloud`, so Cloud Companion never needs the owner
-   password;
-5. builds and starts Z-Push.
+   Defaults: `HUB_DOMAIN=hub.lan` and `HUB_OWNER=owner`. If `HUB_DOMAIN` is not set, `PHECLOUD_DOMAIN` is used.
 
-If it stops half way, run `docker compose --profile hub down -v`, delete `deploy/hub/.env.*`, and run it again.
+2. For all later starts, run:
 
-## A password for each phone
-Give every phone its own app password. You can revoke one without touching the others.
+   ```
+   docker compose --profile hub up -d
+   ```
+
+The setup script does the following:
+
+1. Writes `deploy/hub/.env.hub`, readable only by you, with random secrets, and starts Stalwart.
+2. Completes Stalwart's initial setup (host name and mail domain) and saves the administrator login in `.env.hub`.
+3. Creates the owner account, `owner@<domain>`, with a random password stored in `.env.hub`.
+4. Creates an API key for Cloud Companion and writes it to `deploy/hub/.env.phecloud`, so that Cloud Companion never needs the
+   owner password.
+5. Builds and starts Z-Push.
+
+If the script stops before it finishes, run `docker compose --profile hub down -v`, delete `deploy/hub/.env.*`, and run the
+script again.
+
+## Create an app password for each phone
+
+Give each phone its own app password, so that you can revoke one without affecting the others.
 
 ```
 docker exec phe-cloud phecloud hub apppw add "old phone" [days]   # prints the user and password once
 docker exec phe-cloud phecloud hub apppw list
-docker exec phe-cloud phecloud hub apppw revoke <id>              # that phone can no longer sign in
+docker exec phe-cloud phecloud hub apppw revoke <id>              # the phone can no longer sign in
 docker exec phe-cloud phecloud hub status
 ```
 
-App passwords look like `app_...` and are 43 characters long. Stalwart picks them, so you type one into the phone once. Revoking
-takes effect at once for mail, contacts, calendar and ActiveSync. It does not wipe the phone.
+App passwords start with `app_` and are 43 characters long. Stalwart generates them, and you enter each one on its phone
+once. Revoking an app password takes effect immediately for mail, contacts, calendars and ActiveSync. It does not erase data
+on the phone.
 
 ## Addresses
-Everything sits behind Caddy on one name:
+
+All services are available through Caddy under one name. To start the hub with Caddy, run:
 
 ```
 CADDYFILE=./deploy/hub/Caddyfile.hub PHECLOUD_DOMAIN=<lan name or ip> docker compose --profile hub --profile tls up -d
 ```
 
-- **At home (LAN)**: Caddy uses its own certificate authority (`tls internal`). Get its root certificate with
+- **On your local network**, Caddy uses its own certificate authority (`tls internal`). To get its root certificate, run
   `docker exec phe-caddy cat /data/caddy/pki/authorities/local/root.crt`.
-- **On the internet**: remove `tls internal` and set `PHECLOUD_DOMAIN` to a domain name. Caddy gets a Let's Encrypt certificate.
+- **On the internet**, remove `tls internal` and set `PHECLOUD_DOMAIN` to a domain name. Caddy obtains a Let's Encrypt
+  certificate.
 
-| Path | Goes to |
+| Path | Destination |
 |---|---|
 | `/Microsoft-Server-ActiveSync` | Z-Push |
-| `/.well-known/caldav`, `/.well-known/carddav` | Stalwart (redirects to `/dav/cal`, `/dav/card`) |
-| `/dav/cal/<user>/default/`, `/dav/card/<user>/default/` | Stalwart; `<user>` is like `owner%40hub.lan` |
+| `/.well-known/caldav`, `/.well-known/carddav` | Stalwart, which redirects to `/dav/cal` and `/dav/card` |
+| `/dav/cal/<user>/default/`, `/dav/card/<user>/default/` | Stalwart. `<user>` has the form `owner%40hub.lan`. |
 | `/jmap`, `/.well-known/jmap`, `/admin`, `/api`, `/auth`, `/oauth` and the OAuth discovery paths | Stalwart |
-| everything else | the Cloud Companion web app |
+| All other paths | The Cloud Companion web app |
 
-Because `/auth` goes to Stalwart, Cloud Companion's passkey sign-in lives under `/passkey/`. For passkeys behind the hub's Caddy,
-set `PHECLOUD_TRUSTED_PROXIES` to Caddy's address ([reverse-proxy.md](reverse-proxy.md)) and browse by domain name, not IP.
+Because `/auth` is routed to Stalwart, Cloud Companion's passkey sign-in uses `/passkey/`. To use passkeys behind the hub's
+Caddy, set `PHECLOUD_TRUSTED_PROXIES` to Caddy's address (see [Reverse proxy](reverse-proxy.md)), and open the web app by
+domain name, not by IP address.
 
-Desktop mail apps can use IMAPS (993) and SMTPS (465): uncomment the `ports` line in `docker-compose.hub.yml`. Mail from the
-internet (port 25, MX records) is not set up.
+Desktop mail apps can use IMAPS (port 993) and SMTPS (port 465) after you uncomment the `ports` line in
+`docker-compose.hub.yml`. Incoming mail from the internet (port 25 and MX records) is not configured.
 
-## Old phones and TLS
-Caddy accepts only modern TLS (1.2 and 1.3). Old phones, such as Symbian ones, only speak TLS 1.0, so they can't connect to it.
-You have two choices:
+## Connect older phones
 
-1. **Plain HTTP through a tunnel (simplest).** If the phone reaches the server through a WireGuard tunnel, the tunnel already
-   encrypts. Set `PHECLOUD_EAS_PLAIN_BIND` to the server's tunnel address; Z-Push then answers on port 8081. On the phone, turn
-   SSL off and use port 8081. **Never** bind this to your home network or the internet.
-2. **The legacy TLS listener.** Start it with `docker compose --profile hub --profile hub-legacy up -d`. It listens on port 8443
-   (`PHECLOUD_LEGACY_TLS_PORT`), accepts TLS 1.0 to 1.2, and passes on ActiveSync only. Use it on your home network or in a tunnel,
-   not on the internet. Install its certificate authority on the phone from `https://<host>:8443/ca.cer` (or `/ca.crt`).
+Caddy accepts only TLS 1.2 and 1.3. Older phones, such as Symbian phones, support only TLS 1.0 and cannot connect to it. Use
+one of the following methods:
 
-## Phone settings (Mail for Exchange)
-Set the account up by hand. Field names vary a little between phones.
+- **Plain HTTP through a tunnel.** If the phone reaches the server through a WireGuard tunnel, the tunnel provides the
+  encryption. Set `PHECLOUD_EAS_PLAIN_BIND` to the server's tunnel address; Z-Push then answers on port 8081. On the phone,
+  turn SSL off and use port 8081. Never bind this listener to your home network or the internet.
+- **The legacy TLS listener.** Start it with `docker compose --profile hub --profile hub-legacy up -d`. It listens on port
+  8443 (set by `PHECLOUD_LEGACY_TLS_PORT`), accepts TLS 1.0 to 1.2, and forwards ActiveSync only. Use it on your home network
+  or through a tunnel, not on the internet. Install its certificate authority on the phone from `https://<host>:8443/ca.cer`
+  or `https://<host>:8443/ca.crt`.
 
-| Setting | Plain HTTP in a tunnel | Legacy TLS listener | Modern phones (Caddy) |
+### Phone settings (Mail for Exchange)
+
+Set up the account manually. Field names vary slightly between phones.
+
+| Setting | Plain HTTP through a tunnel | Legacy TLS listener | Current phones (Caddy) |
 |---|---|---|---|
-| Server | the server's tunnel address | host name or LAN address | `hub.lan` or your domain |
+| Server | The server's tunnel address | Host name or local network address | `hub.lan` or your domain |
 | Port | `8081` | `8443` | `443` |
-| Secure connection (SSL) | off | on (certificate authority installed) | on |
-| Domain | empty | empty | empty |
-| User name | `owner@hub.lan` (the full address) | same | same |
-| Password | the app password from `hub apppw add` | same | same |
-| Sync | contacts, calendar, tasks, mail; push on | same | same |
+| Secure connection (SSL) | Off | On, with the certificate authority installed | On |
+| Domain | Empty | Empty | Empty |
+| User name | `owner@hub.lan` (the full address) | Same | Same |
+| Password | The app password from `hub apppw add` | Same | Same |
+| Sync | Contacts, calendar, tasks and mail, with push on | Same | Same |
 
 ## Backup and restore
-`phecloud hub backup <dir>` writes one folder, `hub-backup-<time>/`, with:
 
-| File | What |
+### Back up
+
+`phecloud hub backup <dir>` writes one folder, `hub-backup-<time>/`, with the following files:
+
+| File | Contents |
 |---|---|
-| `stalwart-data.tgz`, `stalwart-etc.tgz` | mail, contacts, calendars, accounts and settings. Stalwart stops for a few seconds while they are saved. |
-| `phecloud.db` | Cloud Companion's database (devices, settings, and more), saved while it keeps running |
-| `tls.crt`, `tls.key` | the server certificate (phones check its fingerprint) |
-| `manifest.json` | what's in the backup, with a checksum for each file |
+| `stalwart-data.tgz`, `stalwart-etc.tgz` | Mail, contacts, calendars, accounts and settings. Stalwart stops for a few seconds while they are saved. |
+| `phecloud.db` | The Cloud Companion database, including devices and settings. Cloud Companion keeps running while it is saved. |
+| `tls.crt`, `tls.key` | The server certificate, whose fingerprint phones check. |
+| `manifest.json` | A list of the backup's contents, with a checksum for each file. |
 
-The folder holds your keys and secrets. Keep it on a disk you trust, or encrypt it before it leaves the machine.
+The backup folder contains your keys and secrets. Store it on a trusted disk, or encrypt it before it leaves the server.
 
-The command uses `docker` (containers `phe-stalwart` and `phe-cloud`; change them with `PHE_STALWART`, `PHE_CLOUD`). On a host
-without Go, use the helper image:
+The command uses `docker` and the containers `phe-stalwart` and `phe-cloud`. To use other container names, set `PHE_STALWART`
+and `PHE_CLOUD`. On a host without Go, use the helper image:
 
-    docker build -t phe-backup:dev -f deploy/hub/Dockerfile.backup .
-    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /srv/backups:/backup phe-backup:dev phecloud hub backup /backup
+```
+docker build -t phe-backup:dev -f deploy/hub/Dockerfile.backup .
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /srv/backups:/backup phe-backup:dev phecloud hub backup /backup
+```
 
-`phecloud hub restore <backup dir> [--prefix p-] [--force]` checks every file first and refuses a damaged backup. It then creates
-the volumes `<p->stalwart-data`, `<p->stalwart-etc` and `<p->phecloud-data` and fills them. It won't overwrite volumes that hold
-data unless you add `--force`. App passwords and the API key are part of the backup, so phones keep working.
+### Restore
 
-**Before an update**, save a copy of the database: `sh deploy/hub/snapshot.sh [backup-dir] [container]`. Each run writes a new
-file (`phehub-YYYYmmdd-HHMMSS.db`) and keeps the newest 10 (`KEEP=n` changes that). To restore one, stop Cloud Companion, copy the
-file over `phecloud.db` in its data volume, and start it again.
+`phecloud hub restore <backup dir> [--prefix p-] [--force]` checks every file first and refuses a damaged backup. It then
+creates the volumes `<p->stalwart-data`, `<p->stalwart-etc` and `<p->phecloud-data` and fills them. It does not overwrite
+volumes that contain data unless you add `--force`. App passwords and the API key are included in the backup, so phones
+continue to work after a restore.
+
+### Save a database snapshot before an update
+
+1. Before you update, run `sh deploy/hub/snapshot.sh [backup-dir] [container]`. Each run writes a new file,
+   `phehub-YYYYmmdd-HHMMSS.db`, and keeps the 10 newest files. To keep a different number, set `KEEP=n`.
+2. To restore a snapshot, stop Cloud Companion, copy the file over `phecloud.db` in its data volume, and start Cloud
+   Companion again.

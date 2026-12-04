@@ -26,216 +26,250 @@
 
 ---
 
-Cloud Companion is a small server you run yourself, so your devices can keep doing what you need them to, whatever their
-age. It's for one person: you, your devices and your accounts, on a machine you control.
+Cloud Companion is a self-hosted server for one person: your devices, your accounts and your data, on a machine you
+control. It gives any device, old or new, a browser, text messages, mail, calendar, contacts and Android through one
+server.
 
-It doesn't mind what you connect to it. A Nokia N9 or a Symbian phone that can't open today's websites, an
-Android phone, a laptop, or no phone at all: some people will only want their own cloud desktop in a browser tab, and
-that's a perfectly good way to use it. Old devices are where it helps the most, because they lost the most when the
-services they relied on moved on.
+You can connect a Nokia N9 or Symbian phone, an Android phone, a laptop, or use the web app on its own in a browser tab.
+Older devices benefit most, as many of the services they were built for have changed or closed.
 
-Cloud Companion is a [Phorepoc](https://github.com/Phorepoc) project, and one of the places where Phorepoc (the Symbian
-revival) and [Etesian](https://etesian-design.com) (the design language) meet: its web desktop wears the Etesian look,
-and Phorepoc OS phones get a few extras, like pairing and the Catalogue store. Neither is needed to use it.
+Cloud Companion is a [Phorepoc](https://github.com/Phorepoc) project. Its web desktop uses the
+[Etesian](https://etesian-design.com) design language, and Phorepoc OS phones gain extra features such as pairing and the
+Catalogue store. Neither Phorepoc nor Etesian is required.
 
-- **A browser in the cloud**, an optional add-on. Firefox runs on your server, and its page is shown in the web app or, for phones too old to run a
-  modern web page, sent to the phone through the phone link. You get tabs, bookmarks and history, zoom, downloads into your Files,
-  passkeys (answered by the device you are using), a shared clipboard and a "Desktop site" switch. Your sign-ins stay on your
-  server, and a page you open on one device is there on the next. See [docs/browser.md](docs/browser.md).
-- **A messaging gateway.** Your SIP or XMPP phone, or the web app, can reach SMS, Matrix, XMPP, IRC, Nextcloud Talk,
-  Signal and Telegram, and you decide which address goes where.
-- **A web app** you can install on any device, with a browser, your text messages (sent through your own phone), mail,
-  calendar and contacts in one place.
-- **Mail, calendar and contacts for old phones**, if you want them. An optional hub speaks Exchange ActiveSync, CalDAV
-  and CardDAV, so phones that understand any of those just work.
-- **Android in a browser tab**, also optional. An Android system runs on your server and streams to a web page, with
-  touch, keyboard, sound and clipboard.
+- **Browser in the cloud** (optional). Firefox runs on your server. The web app displays it, and phones that cannot run
+  modern web pages receive it through the phone link. Browser includes tabs, bookmarks, history, zoom, downloads to
+  Files, passkeys answered by the device you are using, a shared clipboard and a **Desktop site** switch. Your sign-ins
+  stay on your server, and a page you open on one device is available on the next. See [Browser](docs/browser.md).
+- **Messaging gateway.** SIP and XMPP phones and the web app can reach SMS, Matrix, XMPP, IRC, Nextcloud Talk, Signal and
+  Telegram. You decide which address is routed where.
+- **Web app.** An installable app for any device that brings together a browser, your text messages (sent through your
+  own phone), mail, calendar and contacts.
+- **Mail, calendar and contacts for older phones** (optional). An optional hub provides Exchange ActiveSync, CalDAV and
+  CardDAV, so phones that support any of these protocols work without extra software.
+- **Android in a browser tab** (optional). An Android system runs on your server and streams to a web page, with touch,
+  keyboard, sound and clipboard.
 
 <p align="center">
   <img src=".github/readme/browser.png" width="760" alt="The Browser page of Cloud Companion showing the Wikipedia article on the Nokia 701, with tabs, back and forward buttons and an address bar above it">
   <br><sub>The Browser page: Firefox on your own server, with the tabs and address bar of the web app.</sub>
 </p>
 
-This is an experimental service. The software works but it's young, so please read the security section before you put
-it on the internet. (You'll still see its working name, `phecloud`, on the server program, the Docker service and the
-`PHECLOUD_*` settings.)
+Cloud Companion is experimental software. Read [Security](#security) before you make it reachable from the internet. The
+server program, the Docker service and the `PHECLOUD_*` settings use the working name `phecloud`.
 
 ## Getting started
 
-All you need is Docker with the compose plugin, and a few GB of RAM.
+### Before you begin
+
+You need Docker with the Compose plugin and a few gigabytes of memory.
+
+### Install the server
+
+1. Download Cloud Companion and start it:
+
+   ```sh
+   git clone https://github.com/Phorepoc/cloud-companion && cd cloud-companion
+   docker compose pull
+   docker compose up -d
+   ```
+
+   The released images are pulled from `ghcr.io/phorepoc`. The compose files use the release that matches your
+   checkout. To use a different release, set `PHECLOUD_VERSION` to `latest` or to a version such as `vX.Y.Z`.
+2. Show the server log:
+
+   ```sh
+   docker logs phe-cloud
+   ```
+
+   A new server has no owner, so it prints a **first-start code** in a box:
+
+   ```
+   +----------------------------------------------------------------------------+
+   | FIRST START: this server has no owner yet.                                 |
+   | Open http://127.0.0.1:8080                                                 |
+   | and enter this code to register the first owner:                           |
+   |         HFRE-RHAX-K3MN                                                     |
+   +----------------------------------------------------------------------------+
+   ```
+3. Open <http://127.0.0.1:8080> and enter the code. This browser becomes your admin device.
+4. In **Settings → Security**, add a passkey and create a recovery code.
+
+The first-start code works once and does not expire. Until the server has an owner, each restart prints a new code. You
+can also enter the code on a phone while pairing it; that phone then becomes the admin device.
+
+To choose the code yourself, set `PHECLOUD_FIRST_OWNER_CODE` in `docker-compose.yml`. The code must have at least 12
+characters (letters, digits, `-` or `_`), with at least 6 different characters. If the value is too weak, the server
+ignores it and prints a generated code.
+
+### Update the server
+
+1. Run `git pull`.
+2. Run `docker compose pull && docker compose up -d`.
+
+### Build from source
+
+Run:
 
 ```sh
-git clone https://github.com/Phorepoc/cloud-companion && cd cloud-companion
-docker compose pull
-docker compose up -d
-docker logs phe-cloud
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-This pulls the released images from `ghcr.io/phorepoc`. The compose files use the release this checkout belongs to;
-set `PHECLOUD_VERSION` (`latest` or a `vX.Y.Z`) to pick another. To update: `git pull`, then
-`docker compose pull && docker compose up -d`.
+To include the Android bridge, also add `-f docker-compose.android.build.yml`. The build requires a GitHub token with only
+the `read:packages` scope in `GITHUB_PACKAGES_TOKEN`, because GitHub serves the Etesian design packages only to
+signed-in users. The token is passed as a build secret and is not stored in the image.
 
-To build from the checkout instead, run
-`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` (add
-`-f docker-compose.android.build.yml` for the Android bridge). Building needs a GitHub token with only `read:packages` in
-`GITHUB_PACKAGES_TOKEN`, because GitHub serves the Etesian design packages only to signed-in users. The token is used as
-a build secret and is not kept in the image.
+### Add admins and devices
 
-A brand-new server has no owner yet, so at start it prints a **first-start code** in its log, in a box like this:
+- **Add another admin device** (another browser or computer, or a replacement passkey): create an admin pairing code,
+  valid for 10 minutes, with `docker exec phe-cloud phecloud paircode --admin`.
+- **Pair a phone:** run `docker exec phe-cloud phecloud paircode` and enter the code on the phone. For Phorepoc OS phones,
+  see [Use Cloud Companion from a Phorepoc phone](docs/phorepoc-phone.md).
+- **Manage devices:** `phecloud devices` lists paired devices, and `phecloud revoke <id>` signs a device out.
 
-```
-+----------------------------------------------------------------------------+
-| FIRST START: this server has no owner yet.                                 |
-| Open http://127.0.0.1:8080                                                 |
-| and enter this code to register the first owner:                           |
-|         HFRE-RHAX-K3MN                                                     |
-+----------------------------------------------------------------------------+
-```
+## Connect from other computers
 
-Open <http://127.0.0.1:8080>, type the code in, and that browser becomes your admin device. In **Settings > Security** you
-can add a passkey and get a recovery code.
+By default, the web app listens only on 127.0.0.1 over HTTP. To use it from other computers, place it behind HTTPS,
+which passkeys also require.
 
-The code works once and has no time limit. Each restart prints a new one until the server has an owner; after that,
-no code is printed. A phone can use the code too: pairing the first device with it makes that phone the admin.
-
-Prefer to choose the code yourself? Set `PHECLOUD_FIRST_OWNER_CODE` in `docker-compose.yml`: at least 12 letters,
-digits, `-` or `_`, with at least 6 different characters. A weaker value is refused and a generated code is used instead.
-
-Later admins (another browser or computer, a replacement passkey) need an admin pairing code, valid for 10 minutes:
-`docker exec phe-cloud phecloud paircode --admin`.
-
-To add a phone, run `docker exec phe-cloud phecloud paircode` without `--admin` and enter the code on the phone. For a
-Phorepoc OS phone, [docs/phorepoc-phone.md](docs/phorepoc-phone.md) explains the steps. `phecloud devices` lists what's
-paired and `phecloud revoke <id>` signs one out.
-
-## Reaching it from other machines
-
-Out of the box the web app only listens on 127.0.0.1, over plain HTTP. To use it from anywhere else, put it behind
-HTTPS. Passkeys need that anyway.
-
-The simplest way is the bundled Caddy, if you have a domain name pointing at the server:
+If a domain name points to your server, use the bundled Caddy reverse proxy. It obtains a Let's Encrypt certificate
+automatically:
 
 ```sh
 CADDYFILE=./deploy/Caddyfile PHECLOUD_DOMAIN=cloud.example.org PHECLOUD_HTTPS_PORT=443 \
 PHECLOUD_TRUSTED_PROXIES=172.16.0.0/12 docker compose --profile tls up -d
 ```
 
-That gets a Let's Encrypt certificate by itself. Already have Traefik, nginx or a Cloudflare Tunnel? Point it at port
-8080 and set `PHECLOUD_TRUSTED_PROXIES` to its address. On a tailnet, `tailscale serve --https=443 http://127.0.0.1:8080`
-gives you a real certificate with no open ports at all. [docs/reverse-proxy.md](docs/reverse-proxy.md) covers each of
-these.
+To use an existing Traefik, nginx or Cloudflare Tunnel setup, point it at port 8080 and set `PHECLOUD_TRUSTED_PROXIES`
+to its address. On a tailnet, `tailscale serve --https=443 http://127.0.0.1:8080` provides a valid certificate without
+opening any ports. For details, see [Reverse proxy](docs/reverse-proxy.md).
 
-Phones connect on a separate port, 7400. It only allows TLS 1.3 and only paired devices, and it's open on all
-interfaces so your phones can reach it. `PHECLOUD_PHONE_BIND` narrows that down.
+Phones connect on a separate port, 7400. It accepts only TLS 1.3 connections from paired devices and listens on all
+interfaces. To restrict it to one address, set `PHECLOUD_PHONE_BIND`.
 
 ## Settings
 
-Everything is set through environment variables in `docker-compose.yml`. The ones you're most likely to change:
+You configure Cloud Companion with environment variables in `docker-compose.yml`. The most commonly changed settings are:
 
-| Variable | What it does |
+| Variable | Description |
 |---|---|
-| `PHECLOUD_DB` | where the data is kept. SQLite by default, or a `postgres://` or `mysql://` address ([docs/database.md](docs/database.md)) |
-| `PHECLOUD_TRUSTED_PROXIES` | your reverse proxy's address. Nobody is trusted by default |
-| `PHECLOUD_FIRST_OWNER_CODE` | your own first-start code for the very first owner, instead of the generated one in the log (see Getting started) |
-| `PHECLOUD_PUBLIC_URL` | the address people reach it at, needed for signing in with Google or Microsoft |
-| `PHECLOUD_OAUTH_*` | your own Google and Microsoft app registrations ([docs/connections.md](docs/connections.md)) |
-| `PHECLOUD_DLNA_LISTEN`, `PHECLOUD_DLNA_NAME` | turns on the DLNA media server for TVs and players on your home network, e.g. `:8200`, and the name they show ([docs/files.md](docs/files.md)) |
-| `PHECLOUD_ANDROID_SECRET` | turns on the Android stream ([docs/android.md](docs/android.md)) |
-| `PHECLOUD_CATALOGUE_DIR`, `PHECLOUD_CATALOGUE_MAX_FILE` | where uploaded and kept installation files live (default `/data/catalogue`) and the largest file in bytes ([docs/catalogue.md](docs/catalogue.md)) |
-| `PHECLOUD_FILES_DIR` | the Files section and the Music library: the owner's files, shared by every paired device (default `/data/files`); public share links are served at `/s/<token>` |
+| `PHECLOUD_DB` | Database: a SQLite file path, or a `postgres://` or `mysql://` address. Default: SQLite. See [Database](docs/database.md). |
+| `PHECLOUD_TRUSTED_PROXIES` | Address of your reverse proxy. Default: no proxy is trusted. |
+| `PHECLOUD_FIRST_OWNER_CODE` | Your own first-start code for the first owner, used instead of the generated code. See [Getting started](#getting-started). |
+| `PHECLOUD_PUBLIC_URL` | The address at which people reach the server. Required for signing in with Google or Microsoft. |
+| `PHECLOUD_OAUTH_*` | Your own Google and Microsoft app registrations. See [Connections](docs/connections.md). |
+| `PHECLOUD_DLNA_LISTEN`, `PHECLOUD_DLNA_NAME` | Turns on the DLNA media server for TVs and players on your home network (for example `:8200`), and sets the name they show. See [Files and photos](docs/files.md). |
+| `PHECLOUD_ANDROID_SECRET` | Turns on the Android stream. See [Android](docs/android.md). |
+| `PHECLOUD_CATALOGUE_DIR`, `PHECLOUD_CATALOGUE_MAX_FILE` | Folder for uploaded and kept installation files, and the largest file size in bytes. Default folder: `/data/catalogue`. See [Catalogue](docs/catalogue.md). |
+| `PHECLOUD_FILES_DIR` | Folder for Files and the Music library: the owner's files, shared by every paired device. Public share links are served at `/s/<token>`. Default: `/data/files`. |
 
-Your devices, keys and certificate live in the `phecloud-data` volume, so back it up. `phecloud snapshot` helps with
-that.
+Your devices, keys and certificate are stored in the `phecloud-data` volume. Back up this volume regularly;
+`phecloud snapshot` writes a copy of the database.
 
-## Your own software catalogue
+## Host a software catalogue
 
-Cloud Companion can host a software list for Catalogue, the store on a Phorepoc OS phone. In the web app, open
-**Catalogue**, make a catalogue (public, or private with a secret token in its address) and upload installation files
-(`.sisx`, `.apk`, `.exe`, `.deb`, `.AppImage`, `.zip` and more) with a name, version and description. It publishes them
-as an `index.json` in the same format as the official list. You can also add other lists as sources, give each a
-priority, and let the server keep copies of their files.
+Cloud Companion can host a software list for Catalogue, the store on Phorepoc OS phones.
 
-To use it on a phone, add the catalogue's address (the web app shows it) as a line in `c:\data\pheget\indexes.txt`.
-Set `PHECLOUD_PUBLIC_URL` so the addresses in the list are ones your phone can reach. [docs/catalogue.md](docs/catalogue.md)
-has the details.
+1. In the web app, open **Catalogue**.
+2. Create a catalogue. It can be public, or private with a secret token in its address.
+3. Upload installation files (such as `.sisx`, `.apk`, `.exe`, `.deb`, `.AppImage` and `.zip`) with a name, version and
+   description.
 
-## The mail hub
+Cloud Companion publishes the catalogue as an `index.json` file in the same format as the official list. You can also add
+other lists as sources, give each a priority, and have the server keep copies of their files.
+
+To use a catalogue on a phone, add its address (shown in the web app) as a line in `c:\data\pheget\indexes.txt`. Set
+`PHECLOUD_PUBLIC_URL` so that the addresses in the list are reachable from your phone. For details, see
+[Catalogue](docs/catalogue.md).
+
+## Set up the mail hub
+
+To set up the hub, run:
 
 ```sh
 sh deploy/hub/hub-init.sh
 docker compose --profile hub up -d
 ```
 
-This adds two more containers. [Stalwart](https://stalw.art) is a mail, calendar and contacts server, and
-[Z-Push](https://z-push.org) puts Exchange ActiveSync in front of it, which is what most old phones speak. Every device
-gets its own password that you can revoke (`phecloud hub apppw add`). Phones too old for modern TLS can use the tunnel,
-or an optional TLS 1.0 listener (`--profile hub-legacy`). [docs/hub.md](docs/hub.md) has the exact phone settings.
+The hub adds two containers: [Stalwart](https://stalw.art), a mail, calendar and contacts server, and
+[Z-Push](https://z-push.org), which provides Exchange ActiveSync, the protocol most older phones use. Each device has
+its own revocable password (`phecloud hub apppw add`). Phones that do not support modern TLS can use the tunnel or an
+optional TLS 1.0 listener (`--profile hub-legacy`). For phone settings, see [Hub](docs/hub.md).
 
 ## Messaging
 
-Cloud Companion passes messages between your devices and your services: SMS through your phones, SIP (your own
-Asterisk with `docker compose --profile asterisk`, or a provider), Matrix (encrypted), XMPP, IRC, Nextcloud Talk, Signal
-and Telegram. In **Connections → Messaging** you decide which address goes where. Phones with a SIP or XMPP (Jabber) client (the Nokia N9,
-Symbian, softphones) can sign in and chat through it: set `PHECLOUD_SIP_LISTEN=:5060` and/or `PHECLOUD_XMPP_LISTEN=:5222` and make
-a login per phone. [docs/messaging.md](docs/messaging.md) explains the rules and has the phone settings.
+Cloud Companion routes messages between your devices and your services: SMS through your phones, SIP (your own Asterisk
+with `docker compose --profile asterisk`, or a provider), Matrix with encryption, XMPP, IRC, Nextcloud Talk, Signal and
+Telegram. You choose which address is routed where in **Connections → Messaging**.
+
+Phones with a SIP or XMPP client, such as the Nokia N9, Symbian phones and softphones, can sign in and chat through
+Cloud Companion. Set `PHECLOUD_SIP_LISTEN=:5060`, `PHECLOUD_XMPP_LISTEN=:5222` or both, and create a login for each
+phone. For routing rules and phone settings, see [Messaging](docs/messaging.md).
 
 <p align="center">
   <img src=".github/readme/chats.png" width="760" alt="The Chats page: four conversations on the left, and on the right a text conversation about a barbecue with the message box below">
   <br><sub>Chats: your phone's text messages in the browser, sent through your own phone (demo messages).</sub>
 </p>
 
-## Your other clouds
+## Connect your other clouds
 
-Photos gathers your pictures in one timeline, newest first: your Immich library (its albums too) and any folder you mark with
-*Show in Photos*, on Cloud Companion or in another cloud. Your Immich albums also appear in Files, so every device can reach them.
+**Photos** shows your pictures in one timeline, newest first. It includes your Immich library and albums, and any folder
+you mark with **Show in Photos**, on Cloud Companion or in another cloud. Your Immich albums also appear in **Files**.
 
-Your files on Nextcloud, Seafile or any WebDAV server (a NAS, ownCloud, a hosting provider) show up in Files next to the ones kept
-on Cloud Companion, one folder per account. Add them in Connections; Nextcloud signs in with its own approval page, so your
-password never passes through here. They are read-only: open, play and download them on any device, and change them
-where they live.
+Files from Nextcloud, Seafile or any WebDAV server (such as a NAS, ownCloud or a hosting provider) appear in **Files**,
+one folder per account. You add these accounts in **Connections**. Nextcloud uses its own approval page, so your password
+is not sent to Cloud Companion. These folders are read-only: you can open, play and download files on any device, and you
+change them in the original service.
 
-Files also opens in file managers and phones that speak WebDAV (Dolphin, Nautilus, Windows, iOS Files, Symbian and N9 apps) at
-`/dav/` on this server, with a phone login. TVs, consoles and media players on your home network can play your music, videos
-and photos too, over DLNA, once you turn it on. [docs/files.md](docs/files.md) has the details.
+File managers and phones that support WebDAV (Dolphin, Nautilus, Windows, iOS Files, and Symbian and N9 apps) can open
+Files at `/dav/` on your server with a phone login. TVs, consoles and media players on your home network can play your
+music, videos and photos over DLNA after you turn it on. For details, see [Files and photos](docs/files.md).
 
 ## Security
 
-What the defaults do for you:
+Cloud Companion provides the following protections by default:
 
-- There are no default passwords. Device keys, the TLS certificate and the key that protects your stored account
-  passwords are all generated on first use, and pairing codes work once and expire after 10 minutes.
-- The web app only listens locally. The phone port only accepts TLS 1.3 from paired devices, and a device's key never
-  crosses the network after pairing.
-- The web app uses a strict content security policy, passkeys with a recovery code, rate limits on pairing and sign-in,
-  and signed requests for everything an admin can do.
-- The Android stream needs a short-lived ticket that only a signed-in admin can get. The Android container itself has
-  to run privileged, so keep it on an internal network.
+- There are no default passwords. Device keys, the TLS certificate and the key that encrypts your stored account
+  passwords are generated on first use. Pairing codes work once and expire after 10 minutes.
+- The web app listens only on the local machine. The phone port accepts only TLS 1.3 connections from paired devices,
+  and a device's key is never sent over the network after pairing.
+- The web app uses a strict Content Security Policy, passkeys with a recovery code, rate limits on pairing and sign-in,
+  and signed requests for all admin actions.
+- The Android stream requires a short-lived ticket that only a signed-in admin can obtain. The Android container must
+  run privileged, so keep it on an internal network.
 
-What's still up to you:
+You are responsible for the following:
 
-- Use HTTPS for anything that isn't on your own machine.
-- Keep `PHECLOUD_TRUSTED_PROXIES` limited to your actual proxy.
+- Use HTTPS for any access from other machines.
+- Set `PHECLOUD_TRUSTED_PROXIES` to your reverse proxy's address only.
 - Back up the data volume.
-- If you open the phone port to the internet, firewall it to your phones' networks if you can.
-- Check the licenses of the optional containers, listed in `NOTICE`.
+- If you expose the phone port to the internet, restrict it with a firewall to your phones' networks where possible.
+- Review the licences of the optional containers, listed in `NOTICE`.
 
-Please report vulnerabilities privately, as described in `SECURITY.md`.
+Report vulnerabilities privately, as described in `SECURITY.md`.
 
-## Working on it
+## Develop Cloud Companion
 
-`go test -tags goolm ./...` runs the server tests. Every Go build needs the `goolm` tag (or `GOFLAGS=-tags=goolm`),
-which builds Matrix encryption in pure Go. The browser tests are in `web/test/`, and `make -C client check` tests the
-phone-side code. `npm install` sets up the git hooks that lint commit messages and type-check the web app.
+| Folder | Contents |
+|---|---|
+| `cmd/phecloud` | The server |
+| `web/` | The web app |
+| `client/` | The phone-side code |
+| `deploy/` | The additional containers |
 
-The server is in `cmd/phecloud`, the web app in `web/`, the phone-side code in `client/` and the extra containers in
-`deploy/`. [docs/architecture.md](docs/architecture.md) explains how they fit together.
+For how these components work together, see [How Cloud Companion works](docs/architecture.md).
 
-## Thank you
+- `go test -tags goolm ./...` runs the server tests. Every Go build requires the `goolm` tag (or
+  `GOFLAGS=-tags=goolm`), which builds Matrix encryption in pure Go.
+- The browser tests are in `web/test/`.
+- `make -C client check` tests the phone-side code.
+- `npm install` installs the Git hooks that lint commit messages and type-check the web app.
 
-Cloud Companion is a small layer on top of a great deal of other people's work. Every message it routes, every mail it copies and
-every page it shows depends on the projects below, and on the people who write, review, maintain, package and document them,
-often in their own time and for years. We are deeply grateful to all of them: none of this would be possible without the work and
-care they have put into their projects. If Cloud Companion is useful to you, please consider supporting them too.
+## Acknowledgements
+
+Cloud Companion is built on the work of many other projects and of the people who write, review, maintain, package and
+document them. We are grateful to all of them. If Cloud Companion is useful to you, please consider supporting them as
+well.
 
 (`NOTICE` lists each one's licence.)
 

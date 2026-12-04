@@ -1,95 +1,107 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-# Your own app catalogue
+# App catalogue
 
-Catalogue is the app store on a Phorepoc phone. It reads the official list of apps,
-<https://phorepoc.github.io/index/index.json>. Cloud Companion can serve **your own list in the same format**. You add
-installation files, and it publishes a list (an `index.json`) with each file's size and checksum (SHA-256). It can also
-take in other lists, like the official one or a friend's, and keep copies of their files, so your phone downloads
-everything from one place.
+Catalogue is the app store on Phorepoc phones. It reads the official app list at
+<https://phorepoc.github.io/index/index.json>. Cloud Companion can publish your own list in the same format: you add
+installation files, and Cloud Companion publishes an `index.json` file with the size and SHA-256 checksum of each file. It
+can also import other lists, such as the official list or another person's catalogue, and store copies of their files, so
+that your phone downloads everything from one server.
 
-## Getting started
+## Create a catalogue
 
-1. Open **Catalogue** in the web app (owner only) and make a catalogue. Choose **public** (anyone with the address can read
-   it) or **private** (the address contains a secret token).
-2. **Add apps:** put the files in the library folder and press **Rescan**, or press **Upload a file**. The name, version,
-   vendor and icon are read from the file. Select entries and press **Publish**. Use the pencil to change any detail, like
-   the description.
-3. Copy the **address for Catalogue** shown under the catalogue:
-   `https://you.example.org/catalogue/<id>/index.json`, or `.../catalogue/<id>/<token>/index.json` for a private one. The
-   address uses `PHECLOUD_PUBLIC_URL` if set, else the address your browser used. Behind a reverse proxy, set
-   `PHECLOUD_TRUSTED_PROXIES` (see [reverse-proxy.md](reverse-proxy.md)).
-4. **Sources** (optional): add other lists by their `index.json` address. See [Other lists](#other-lists).
+1. In the web app, open **Catalogue**. This page is available to the owner only.
+2. Create a catalogue and choose **public** or **private**. A public catalogue can be read by anyone who has its address.
+   The address of a private catalogue contains a secret token.
+3. Add apps in one of these ways:
+   - Copy the files to the library folder and select **Rescan**.
+   - Select **Upload a file**.
 
-### On the phone
+   The name, version, vendor and icon are read from each file.
+4. Select the entries and select **Publish**. To change a detail such as the description, select the pencil icon.
+5. Copy the **address for Catalogue** shown under the catalogue. It has the form
+   `https://you.example.org/catalogue/<id>/index.json`, or `.../catalogue/<id>/<token>/index.json` for a private
+   catalogue.
+6. Optionally, add other lists as sources. See [Import other lists](#import-other-lists).
 
-Catalogue reads the official list plus every address in `c:\data\pheget\indexes.txt`, one per line (`#` starts a comment).
-Put your catalogue's address there. For a private catalogue, use the address with the token in it.
+The address uses `PHECLOUD_PUBLIC_URL` if it is set, and otherwise the address your browser used. Behind a reverse proxy,
+set `PHECLOUD_TRUSTED_PROXIES` (see [Configure a reverse proxy](reverse-proxy.md)).
 
-The phone checks the checksum of every download before installing it, and only shows apps built for its own processor.
-If the same app id is in the official list and yours, the phone shows the official one, so give your own apps their own
-ids.
+## Add the catalogue to a phone
 
-## The library
+Catalogue on the phone reads the official list and every address in `c:\data\pheget\indexes.txt`.
 
-All your installation files live in **one library folder**. Each catalogue publishes entries from it, and one file can be
-in several catalogues.
+1. Open `c:\data\pheget\indexes.txt` on the phone. The file contains one address per line; lines that start with `#` are
+   comments.
+2. Add your catalogue's address. For a private catalogue, use the address that contains the token.
 
-Put `.sis`, `.sisx` and `.apk` files there, in any subfolders. Other files (`.exe`, `.msi`, `.deb`, `.rpm`, `.zip` and so
-on) work too, but you type their details in yourself. Files and folders whose names start with a dot are ignored.
+The phone verifies the checksum of every download before installing it, and shows only apps built for its processor. If
+the official list and your catalogue contain the same app ID, the phone shows the official entry, so give your own apps
+unique IDs.
 
-The library is scanned at start, every 15 minutes, and when you press **Rescan**:
+## Manage the library
 
-- **New file:** a new entry, unpublished.
-- **Changed file:** its details are read again. A published entry stays published and serves the new file.
-- **Moved or renamed file:** still the same entry.
-- **Removed file:** the entry is unpublished everywhere at once and marked **File missing**. Delete the entry, or put the
-  file back and rescan. It is not published again on its own.
-- **Unreadable file:** listed with the reason. You can publish it after filling in its details by hand.
+All installation files are stored in one library folder. Each catalogue publishes entries from the library, and one file
+can belong to several catalogues.
+
+The library accepts `.sis`, `.sisx` and `.apk` files in any subfolder. Other files, such as `.exe`, `.msi`, `.deb`, `.rpm`
+and `.zip`, are accepted, but you enter their details manually. Files and folders whose names start with a dot are
+ignored.
+
+The library is scanned at start-up, every 15 minutes, and when you select **Rescan**. A scan handles files as follows:
+
+| File | Result |
+|---|---|
+| New | A new, unpublished entry is created. |
+| Changed | Its details are read again. A published entry remains published and serves the new file. |
+| Moved or renamed | The entry is kept. |
+| Removed | The entry is unpublished from every catalogue and marked **File missing**. Delete the entry, or restore the file and rescan. The entry is not published again automatically. |
+| Unreadable | The entry is listed with the reason. You can publish it after you enter its details manually. |
 
 **Upload a file** stores the file in the library's `uploads/` folder and scans it.
 
-### What is read from a file
+### Details read from files
 
-| file | what is read |
+| File type | Details read |
 |---|---|
-| SIS / SISX (Symbian 9) | name, vendor, version, app id (`uid-xxxxxxxx`), languages, target devices, processor, and the app icon |
-| APK | app id, version, name, minimum Android version, processors, and the icon (PNG icons only) |
-| anything else | the name from the file name, the platform from its extension; you enter the version |
+| SIS and SISX (Symbian 9) | Name, vendor, version, app ID (`uid-xxxxxxxx`), languages, target devices, processor and app icon. |
+| APK | App ID, version, name, minimum Android version, processors and icon (PNG icons only). |
+| Other | Name from the file name and platform from the extension. You enter the version. |
 
-The description is never read, because packages don't carry one: you write it. Nothing in a package is ever run or
-installed on the server.
+Packages do not contain a description, so you write it yourself. Cloud Companion never runs or installs package contents
+on the server.
 
-### Editing entries
+### Edit an entry
 
-You can change any detail of an entry: name, app id, version, summary, description, homepage, category, licence, authors,
-platform, processors, boards and icon. Your changes are kept apart from what was read, so a rescan never loses them.
+You can change an entry's name, app ID, version, summary, description, homepage, category, licence, authors, platform,
+processors, boards and icon. Your changes are stored separately from the details read from the file, so a rescan keeps
+them.
 
-When the file itself changes: if it's the same app, your changes stay, except the version, which is always read from the
-new file. If it's a different app (a different app id), your changes are dropped.
+When the file changes and contains the same app, your changes are kept, except the version, which is always read from the
+new file. When the file contains a different app ID, your changes are discarded.
 
-### Publishing
+### Publish an entry
 
-**Publish** and **Unpublish** act on the selected entries in the open catalogue. An entry needs an app id, a version and a
-name to be published. One catalogue can't publish the same app id and version twice.
+**Publish** and **Unpublish** apply to the selected entries in the open catalogue. To be published, an entry needs an app
+ID, a version and a name. A catalogue cannot publish the same app ID and version twice.
 
-Deleting an entry removes it from every catalogue. Tick "also delete the file" to remove the file too; otherwise the next
-scan finds it again.
+Deleting an entry removes it from every catalogue. To delete the file as well, select **also delete the file**; otherwise
+the next scan adds the file again.
 
 ## Settings
 
-| variable | default | what |
-|---|---|---|
-| `PHECLOUD_CATALOGUE_DIR` | `/data/catalogue` | where the catalogue's files are kept (inside the data volume, so back it up with the rest) |
-| `PHECLOUD_CATALOGUE_LIBRARY` | `<catalogue dir>/library` | the library folder inside the container |
-| `PHECLOUD_CATALOGUE_LIBRARY_DIR` | | a folder on the host for the compose file to mount as the library |
-| `PHECLOUD_CATALOGUE_SCAN_INTERVAL` | `900` | seconds between library scans; `0` scans only when you press Rescan |
-| `PHECLOUD_CATALOGUE_MAX_FILE` | 2 GiB | the largest file, in bytes |
+| Variable | Description |
+|---|---|
+| `PHECLOUD_CATALOGUE_DIR` | Folder for catalogue files, inside the data volume so it is backed up with your other data. Default: `/data/catalogue`. |
+| `PHECLOUD_CATALOGUE_LIBRARY` | Library folder inside the container. Default: `<catalogue dir>/library`. |
+| `PHECLOUD_CATALOGUE_LIBRARY_DIR` | Host folder that the compose file mounts as the library. |
+| `PHECLOUD_CATALOGUE_SCAN_INTERVAL` | Seconds between library scans. `0` scans only when you select **Rescan**. Default: `900`. |
+| `PHECLOUD_CATALOGUE_MAX_FILE` | Maximum file size, in bytes. Default: 2 GiB. |
 
-App ids must match `^[a-z0-9][a-z0-9.-]{1,62}$`. Private tokens are stored in the database as they are, not encrypted.
+App IDs must match `^[a-z0-9][a-z0-9.-]{1,62}$`. Private tokens are stored unencrypted in the database.
 
-## The published list
+## Published list format
 
-It's the same format as the official list:
+The published list uses the same format as the official list:
 
 ```json
 {"format": 1, "generated": "2026-10-28T12:00:00Z",
@@ -102,46 +114,57 @@ It's the same format as the official list:
                            "url": "https://.../catalogue/mine/files/<sha256>/my-app.sisx", "size": 12345, "sha256": "<64 hex>"}]} ]}
 ```
 
-A Symbian entry looks just like an official one, apart from `source.type`, which is `companion`.
+A Symbian entry is identical to an official entry, except that `source.type` is `companion`.
 
-### Other platforms
+### Apps for other platforms
 
-Two optional fields let a list carry apps for other systems. Phones ignore them.
+Two optional fields describe apps for other operating systems. Phones ignore them.
 
-- `platform` on an item: `symbian`, `android`, `windows`, `linux`, `macos`, `ios` or `other`. Missing means `symbian`.
-- `package` on a release: the file type, like `sisx`, `apk`, `exe`, `deb` or `zip`. Missing means `sis` or `sisx`.
+| Field | Description |
+|---|---|
+| `platform` (item) | `symbian`, `android`, `windows`, `linux`, `macos`, `ios` or `other`. Default: `symbian`. |
+| `package` (release) | The file type, such as `sisx`, `apk`, `exe`, `deb` or `zip`. Default: `sis` or `sisx`. |
 
-Both are guessed from the file name. For apps that aren't for Symbian, `compatibility.arch` holds names like `aarch64`,
-`x86_64` or `any`, so a phone never offers them.
+Both fields are derived from the file name. For apps that are not for Symbian, `compatibility.arch` contains values such as
+`aarch64`, `x86_64` or `any`, so phones never offer them.
 
-## Who can read a catalogue
+## Access control
 
-- **Public:** `GET /catalogue/<id>/index.json` and its files, with no sign-in.
-- **Private:** the same with the token in the address (`/catalogue/<id>/<token>/index.json`), or the token sent as
-  `Authorization: Bearer <token>`. Wrong addresses get "not found", so nobody can tell the catalogue exists. Wrong tokens
-  are limited to 8 a minute per address. **Make a new token** stops the old address at once. Use HTTPS outside your home
-  network, since the token is part of the address.
-- A file is only served if the catalogue lists it.
-- **Owner API** (`/phe/catalogue...`): owner devices only, signed like the other owner calls. The calls are listed at the
-  top of `internal/webui/catalogue.go`. Uploads are `multipart/form-data` to `/phe/catalogue/upload` with the fields
-  `catalogue, app_id, version, name, file`, plus optional `summary, description, category, license, homepage, authors,
-  platform, package, arch, boards, min_core, legacy, needs_platsec_hack, icon, screenshot`. An upload is published at once
-  (send `publish=0` to stop that).
+| Access | Description |
+|---|---|
+| Public catalogue | `GET /catalogue/<id>/index.json` and the listed files require no sign-in. |
+| Private catalogue | The token is required, either in the address (`/catalogue/<id>/<token>/index.json`) or as `Authorization: Bearer <token>`. |
+| Files | A file is served only if the catalogue lists it. |
+| Owner API | `/phe/catalogue...` accepts only owner devices, with requests signed like other owner requests. |
 
-## Other lists
+For a private catalogue, wrong addresses return "not found", so the catalogue's existence is not revealed. Wrong tokens are
+limited to 8 per minute per address. **Make a new token** invalidates the old address immediately. Because the token is
+part of the address, use HTTPS outside your home network.
 
-A source is any list in the same format: the official one, another Cloud Companion's catalogue (with its token in the
-address, or typed as the source's token), or anything compatible. Only the owner can add sources.
+The owner API calls are listed at the top of `internal/webui/catalogue.go`. To upload a file, send `multipart/form-data` to
+`/phe/catalogue/upload` with the fields `catalogue, app_id, version, name, file`, and optionally `summary, description,
+category, license, homepage, authors, platform, package, arch, boards, min_core, legacy, needs_platsec_hack, icon,
+screenshot`. Uploaded entries are published immediately; send `publish=0` to prevent this.
 
-**Syncing.** The server fetches each source on its catalogue's schedule (every 6 hours by default) or when you press
-**Sync now**. Broken items are skipped and counted. If a fetch fails, the last good copy is kept and the source shows the
-error.
+## Import other lists
 
-**When two lists have the same app.** Each list has a priority: your own entries have the catalogue's priority (100 by
-default), each source its own (50 by default). The **highest priority wins**, and the whole app comes from it. On a tie the
-newest release wins. Versions aren't compared, so a higher-priority list wins even with an older version. The page shows
-for each app which list won and why.
+A source is any list in the same format: the official list, another Cloud Companion catalogue, or any compatible list. For
+a private catalogue, include the token in the address or enter it as the source's token. Only the owner can add sources.
 
-**Keeping copies.** Turn on **Keep copies of its files here** for a source, or for a single app, and the server downloads
-its files when it syncs. A copy is kept only if its checksum matches the list; otherwise it is deleted and the source shows
-**mismatch**. Icons and screenshots aren't copied.
+### Synchronization
+
+The server fetches each source on its catalogue's schedule (default: every 6 hours) and when you select **Sync now**.
+Invalid items are skipped and counted. If a fetch fails, the last valid copy is kept and the source shows the error.
+
+### Priority
+
+Each list has a priority. Your own entries use the catalogue's priority (default: 100), and each source has its own
+priority (default: 50). When several lists contain the same app, the list with the highest priority provides the whole
+app. If priorities are equal, the newest release is used. Versions are not compared, so a list with higher priority is
+used even if its version is older. The page shows which list provides each app and why.
+
+### File copies
+
+To store a source's files on the server, turn on **Keep copies of its files here** for the source or for a single app. The
+server downloads the files during synchronization. A copy is kept only if its checksum matches the list; otherwise it is
+deleted and the source shows **mismatch**. Icons and screenshots are not copied.

@@ -1,55 +1,72 @@
 # Cloud Companion SMS for Android
 
-This Android app lets Cloud Companion send and receive text messages through your phone's SIM. It uploads your inbox and
-sent messages, sends the texts you wrote in the web app, and reports back whether each one was sent, delivered or failed.
-See [docs/sms.md](../docs/sms.md) for the server side.
+Cloud Companion SMS lets Cloud Companion send and receive text messages through your phone's SIM card. The app uploads
+your received and sent messages, sends the messages you write in the web app, and reports whether each message was sent,
+delivered or failed. For the server side, see [SMS](../docs/sms.md).
 
-It is written in Kotlin, uses no outside libraries, and is licensed AGPL-3.0-only.
+The app is written in Kotlin, has no third-party dependencies, and is licensed under AGPL-3.0-only.
 
-## What it does
+## Pair the app with a server
 
-- **Pairing.** Enter the server's address and a pairing code from `phecloud paircode`. Tap **Fetch fingerprint** and
-  compare the fingerprint it shows, digit by digit, with the one `paircode` printed. Then tap **Pair**. From then on, every
-  request is signed with the phone's own key, and the app only talks to a server whose certificate matches that
-  fingerprint. A plain `http://` address (debug builds only, for your own network or VPN) needs no fingerprint.
-- **Sync.** Every 15 minutes, when a text arrives, when a send report arrives, or when you tap **Sync now**. The first
-  sync takes the newest 500 messages from each box. Sending the same message twice does no harm.
-- **Works offline.** Messages wait on the phone until the server confirms it has them, so nothing is lost if the network
-  drops or the app is closed.
-- **Sending.** Texts queued in the web app are sent once each, long ones in parts.
-- **Do not sync list.** One number, short code or sender name per line (`BANK`, `22395`, `+49 171 5550100`). Numbers
-  match on their last nine digits. Messages from these senders are never uploaded.
+1. On the server, run `phecloud paircode`.
+2. In the app, enter the server address and the pairing code.
+3. Tap **Fetch fingerprint**, and compare the fingerprint shown, digit by digit, with the one printed by `paircode`.
+4. Tap **Pair**.
 
-## Limits
+After pairing, the app signs every request with the phone's own key and connects only to a server whose certificate
+matches the fingerprint. Plain `http://` addresses require no fingerprint; they are accepted only in debug builds and are
+intended for your own network or VPN.
 
-- Group messages and MMS aren't synced.
-- Texts the app sends don't appear in the phone's own messages app; the server keeps them.
-- The phone's key is stored encrypted with Android's key store. Restoring the app onto another phone leaves it unpaired.
-  To cut off a lost phone, run `phecloud revoke <id>` on the server.
-- Android's battery saving (Doze) can delay the 15-minute sync. An incoming text still syncs at once.
+## Behavior
 
-## Building
+| Function | Description |
+|---|---|
+| Synchronization | Runs every 15 minutes, when a message arrives, when a delivery report arrives, and when you tap **Sync now**. The first synchronization uploads the newest 500 messages from each folder. Uploading a message twice has no effect. |
+| Offline queue | Messages stay on the phone until the server confirms receipt, so none are lost if the network drops or the app closes. |
+| Sending | Messages queued in the web app are sent once each. Long messages are sent in parts. |
+| Do-not-sync list | One number, short code or sender name per line, for example `BANK`, `22395` or `+49 171 5550100`. Numbers match on their last nine digits. Messages from these senders are never uploaded. |
 
-You only need Docker; no Android SDK on your machine.
+## Limitations
 
-```
-docker build -t phe-android-build android/docker          # Android SDK 34, Gradle 8.7, JDK 17
-cd android
-docker run --rm -v phe-android-gradle:/opt/gradle-home -v "$PWD":/work phe-android-build gradle --no-daemon test
-docker run --rm -v phe-android-gradle:/opt/gradle-home -v "$PWD":/work phe-android-build gradle --no-daemon assembleDebug
-```
+- Group messages and MMS are not synchronized.
+- Messages sent by the app do not appear in the phone's messaging app; the server stores them.
+- The phone's key is encrypted with the Android Keystore. If you restore the app on another phone, it is not paired.
+  To revoke a lost phone, run `phecloud revoke <id>` on the server.
+- Android battery optimization (Doze) can delay the 15-minute synchronization. Incoming messages are still synchronized
+  immediately.
 
-The debug APK lands in `app/build/outputs/apk/debug/app-debug.apk`; install it with `adb install`. On Windows with Git
-Bash, add `MSYS_NO_PATHCONV=1` and use `$(pwd -W)` for `$PWD`.
+## Build the app
 
-The sync logic lives in `Core.kt` and is unit-tested in `app/src/test/`. The other files (`Android.kt`, `SyncJob.kt`,
-`MainActivity.kt`) only connect it to Android.
+The build runs in Docker and does not require a local Android SDK.
 
-### Release build
+1. Build the build image, which contains Android SDK 34, Gradle 8.7 and JDK 17:
+
+   ```
+   docker build -t phe-android-build android/docker
+   ```
+
+2. Run the unit tests and build the debug APK:
+
+   ```
+   cd android
+   docker run --rm -v phe-android-gradle:/opt/gradle-home -v "$PWD":/work phe-android-build gradle --no-daemon test
+   docker run --rm -v phe-android-gradle:/opt/gradle-home -v "$PWD":/work phe-android-build gradle --no-daemon assembleDebug
+   ```
+
+3. Install `app/build/outputs/apk/debug/app-debug.apk` with `adb install`.
+
+On Windows with Git Bash, set `MSYS_NO_PATHCONV=1` and use `$(pwd -W)` instead of `$PWD`.
+
+The synchronization logic is in `Core.kt`, with unit tests in `app/src/test/`. `Android.kt`, `SyncJob.kt` and
+`MainActivity.kt` connect this logic to the Android platform.
+
+### Build a release
 
 `assembleRelease` signs the APK with the key described in `android/keystore.properties` (`storeFile`, `storePassword`,
-`keyAlias`, `keyPassword`). Without that file you get an unsigned APK. Never commit the key: `keystore.properties`,
-`signing/` and `*.jks` are ignored by git. To make a key (inside the build image):
+`keyAlias`, `keyPassword`). Without this file, the build produces an unsigned APK. Git ignores `keystore.properties`,
+`signing/` and `*.jks`; never commit the key.
+
+To create a key and build a signed release, run these commands inside the build image:
 
 ```
 keytool -genkeypair -keystore signing/release.jks -storepass <pw> -keypass <pw> -alias phesms -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Cloud Companion SMS"
@@ -57,4 +74,4 @@ printf 'storeFile=signing/release.jks\nstorePassword=<pw>\nkeyAlias=phesms\nkeyP
 gradle --no-daemon assembleRelease
 ```
 
-Release builds refuse plain `http://` servers.
+Release builds reject plain `http://` server addresses.

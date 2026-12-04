@@ -24,9 +24,11 @@ The README and `docs/` are for the people who run Cloud Companion and connect de
   its API. Nothing else.
 - **Describe it as it is now.** No history ("used to", "replacing"), no dates, no plans ("not yet", "later"), no test
   runs, test machines or measurements, no notes on why something was decided. These go in commit messages.
-- **Keep it short and plain.** Short sentences, everyday words, the reader's own words for things ("your phone", not
-  "the client device"). One idea per paragraph; lists and tables where they help. Explain a term the first time, or
-  leave it out.
+- **Write like a product manual.** Follow the voice of Apple, Microsoft or Nokia user guides: professional, neutral and
+  precise. Address the reader as "you", in the present tense. Name sections after tasks ("Turn on Browser", "Pair a
+  phone"); write procedures as numbered steps; put settings and API calls in tables. Use the exact names of screens and
+  controls, in bold (**Settings → Features**). Use correct technical terms without over-explaining them, and leave out
+  filler and asides. `docs/browser.md` is the model.
 - **Screenshots match the current release.** Change or remove them in the same pull request that changes the screen.
 
 `scripts/check-docs.sh` checks the wording and that every image exists; it runs before each commit and in CI.

@@ -1,104 +1,129 @@
-# Connections: your mail, contacts and calendars
+# Connections
 
-Cloud Companion does not host your mail. Instead you connect the accounts you already have, and their mail, contacts and events
-are copied into the hub (the local store on your server, see [hub.md](hub.md)). Set them up in **Settings → Connections** in the
-web app (owner only).
+Cloud Companion does not host your mail. Instead, you connect the accounts you already have, and their mail, contacts and
+events are copied into the hub, the local store on your server (see [Hub](hub.md)). Only the owner can manage connections, in
+**Settings → Connections** in the web app.
 
-| Kind | What happens |
+| Account type | What is copied |
 |---|---|
-| Mail (IMAP + SMTP) | The folders you pick (default INBOX, the last 3 months) are copied into the hub, one hub folder per account and folder (`<account> / INBOX`). Read marks and dates are kept, and each message is copied once. Up to 300 messages per run, so a big mailbox fills in over a few runs. Mail you send goes out through **that account's own server**, and a copy goes into its **Sent** folder. |
-| Contacts (CardDAV) | One address book. New and changed cards are copied into the hub; cards deleted at the source are deleted from the hub copy. |
-| Calendar (CalDAV) | The same, for one calendar. |
-| Calendar link (ICS) | Any read-only `.ics` or `webcal://` link. Each sync writes its events into the hub calendar and removes events that left the feed. |
+| Mail (IMAP and SMTP) | The folders you choose. Default: INBOX, the last 3 months. Each account folder becomes a hub folder named `<account> / INBOX`. Read status and dates are kept, and each message is copied once. Up to 300 messages are copied per run, so a large mailbox fills in over several runs. Mail you send goes out through the account's own server, and a copy is saved in its **Sent** folder. |
+| Contacts (CardDAV) | One address book. New and changed cards are copied into the hub; cards deleted at the source are deleted from the hub. |
+| Calendar (CalDAV) | One calendar, copied in the same way as contacts. |
+| Calendar link (ICS) | Any read-only `.ics` or `webcal://` link. Each sync writes the events into the hub calendar and removes events that have left the feed. |
 
-Copying is one way: from the account to the hub. Accounts sync when added, when you press **Sync**, and every 15 minutes. The page
-shows the status, the last sync and the last error.
+Copying is one-way, from the account to the hub. Accounts sync when you add them, when you select **Sync**, and every 15
+minutes. The page shows each account's status, last sync and last error.
 
-Passwords and tokens are encrypted before they are stored, and never sent back to the browser. The key is `PHECLOUD_SECRET_KEY`
-(64 hex digits) or a random `connectors.key` next to the database. **Back up the key together with the database.** Use an app
-password where your provider offers one.
+Passwords and tokens are encrypted before they are stored and are never sent back to the browser. The encryption key is
+`PHECLOUD_SECRET_KEY` (64 hexadecimal digits) or, if that is not set, a random `connectors.key` file next to the database.
+Back up the key together with the database. Use an app password wherever your provider offers one.
 
-Removing an account stops the sync. What was already copied stays in the hub.
+When you remove an account, syncing stops. Data that was already copied stays in the hub.
 
-## Sending as an account
-When a mail account is connected, the mail composer has a **From** list: the hub address, or one of your accounts. Mail sent from an
-account goes out through that account's server, with a copy in its Sent folder. **Replies use the account the message came from.**
-If the account's server refuses (wrong login, bad recipient), the composer shows why.
+## Send mail from an account
 
-## Duplicate contacts
-**Look for duplicates** finds hub contacts that look the same: the same phone number (the last 9 digits, so +49 171 and 0171
-match), the same email, or the same name in any word order. For each pair:
+When a mail account is connected, the mail composer shows a **From** list with the hub address and each of your accounts.
+Mail sent from an account goes out through that account's server, with a copy in its **Sent** folder. Replies are sent from
+the account that received the original message. If the account's server refuses a message, for example because of a wrong
+login or an invalid recipient, the composer shows the reason.
 
-- **Keep A** or **Keep B** merges the other into it. Phones and emails are combined, empty fields filled, and notes joined.
+## Merge duplicate contacts
+
+**Look for duplicates** finds hub contacts that appear to be the same person: the same phone number (compared on the last 9
+digits, so +49 171 and 0171 match), the same email address, or the same name in any word order. For each pair, select one of
+the following:
+
+- **Keep A** or **Keep B** merges the other contact into the selected one. Phone numbers and email addresses are combined,
+  empty fields are filled, and notes are joined.
 - **Not the same** hides the pair.
 
-A merge changes only the hub. Your accounts (a phone, Google, Radicale) are never changed, and later syncs don't bring the merged
-contact back.
+A merge changes only the hub. Your accounts, such as a phone, Google or Radicale, are not changed, and later syncs do not
+bring the merged contact back.
 
-### Merging on the account itself
-If both entries come from the same contacts account, you can also pick **Merge on <account>**. This changes the account's own list,
-so the dialog first shows exactly what will happen: which entry is rewritten and what it gains, and which entry is deleted. If the
-entries changed on the device in the meantime, nothing is touched. For 10 minutes, **Undo** puts both original cards back.
+### Merge on the account
+
+If both contacts come from the same contacts account, you can also select **Merge on <account>**. This changes the
+account's own address book, so a dialog first shows exactly what will happen: which contact is rewritten, what it gains, and
+which contact is deleted. If either contact has changed on the device in the meantime, nothing is changed. For 10 minutes
+after the merge, **Undo** restores both original cards.
 
 ## Sign in with Google or Microsoft
-Gmail and Outlook no longer accept an ordinary password for mail; they want you to sign in through their own page (OAuth). <!-- docs-check: allow -->
-Cloud Companion does this with **your own app registration**: a client ID and secret you create at the provider. Set these
-variables and restart, and the Connections page shows **Sign in with Google** or **Sign in with Microsoft**:
 
-| Variable | Meaning |
+Gmail and Outlook no longer accept an ordinary password for mail; they require OAuth sign-in through their own page. <!-- docs-check: allow -->
+Cloud Companion uses your own app registration, a client ID and secret that you create at the provider. When you set the
+following variables and restart, **Settings → Connections** shows **Sign in with Google** or **Sign in with Microsoft**.
+
+| Variable | Description |
 |---|---|
-| `PHECLOUD_OAUTH_GOOGLE_ID`, `PHECLOUD_OAUTH_GOOGLE_SECRET` | your Google OAuth client |
-| `PHECLOUD_OAUTH_MS_ID`, `PHECLOUD_OAUTH_MS_SECRET`, `PHECLOUD_OAUTH_MS_TENANT` | your Microsoft app (tenant defaults to `common`: work, school and personal accounts) |
-| `PHECLOUD_PUBLIC_URL` | your public address, such as `https://cloud.example.org`. Behind a reverse proxy, set `PHECLOUD_TRUSTED_PROXIES` instead ([reverse-proxy.md](reverse-proxy.md)). |
+| `PHECLOUD_OAUTH_GOOGLE_ID`, `PHECLOUD_OAUTH_GOOGLE_SECRET` | Your Google OAuth client ID and secret. |
+| `PHECLOUD_OAUTH_MS_ID`, `PHECLOUD_OAUTH_MS_SECRET` | Your Microsoft app's client ID and secret. |
+| `PHECLOUD_OAUTH_MS_TENANT` | Microsoft tenant. `common` allows work, school and personal accounts. Default: `common`. |
+| `PHECLOUD_PUBLIC_URL` | Your public address, such as `https://cloud.example.org`. Behind a reverse proxy, set `PHECLOUD_TRUSTED_PROXIES` instead (see [Reverse proxy](reverse-proxy.md)). |
 
-The **redirect address** to register at the provider is `<public address>/phe/oauth/callback`, for example
-`https://cloud.example.org/phe/oauth/callback`. It must be a real domain name with https; an IP address won't work.
+The redirect address to register at the provider is `<public address>/phe/oauth/callback`, for example
+`https://cloud.example.org/phe/oauth/callback`. It must use HTTPS and a domain name; an IP address does not work.
 
-**At Google** (Google Cloud console):
+### Register an app at Google
 
-1. Make a project. Under *APIs & Services*, turn on the *Gmail API*, *CardDAV API* and *Google Calendar API* (the ones you want).
-2. Set up the *OAuth consent screen* (External) with the scopes `https://mail.google.com/`,
+1. In the Google Cloud console, create a project. Under **APIs & Services**, enable the APIs you need: **Gmail API**,
+   **CardDAV API** and **Google Calendar API**.
+2. Configure the **OAuth consent screen** as **External**, with the scopes `https://mail.google.com/`,
    `https://www.googleapis.com/auth/carddav` and `https://www.googleapis.com/auth/calendar`.
-3. *Credentials* → *Create credentials* → *OAuth client ID*, type *Web application*. Add the redirect address. Copy the ID and
-   secret.
+3. Select **Credentials → Create credentials → OAuth client ID**, and choose **Web application**.
+4. Add the redirect address, then copy the client ID and secret.
 
-For just your own account, keep the app in **Testing** and add yourself as a test user. Google then asks you to sign in again every
-7 days. A Google Workspace admin can mark the app *Internal*, which has no such limit.
+To use the app for your own account only, leave it in **Testing** and add yourself as a test user. Google then asks you to
+sign in again every 7 days. A Google Workspace administrator can mark the app as **Internal**, which removes this limit.
 
-**At Microsoft** (Microsoft Entra admin center):
+### Register an app at Microsoft
 
-1. *App registrations* → *New registration*. Add a redirect URI of type *Web* with the address above.
-2. *Certificates & secrets* → new client secret. Copy its *value*.
-3. *API permissions* → *Add a permission*:
-   - *APIs my organization uses* → *Office 365 Exchange Online* → *Delegated*: `IMAP.AccessAsUser.All` and `SMTP.Send`;
-   - *Microsoft Graph* → *Delegated*: `Contacts.Read`, `Calendars.Read` and `offline_access`.
+1. In the Microsoft Entra admin center, select **App registrations → New registration**. Add a redirect URI of type **Web**
+   with the redirect address.
+2. Select **Certificates & secrets**, create a client secret, and copy its value.
+3. Select **API permissions → Add a permission**, and add these delegated permissions:
+   - **APIs my organization uses → Office 365 Exchange Online**: `IMAP.AccessAsUser.All` and `SMTP.Send`.
+   - **Microsoft Graph**: `Contacts.Read`, `Calendars.Read` and `offline_access`.
 
-A Microsoft 365 mailbox must allow *Authenticated SMTP* to send. A company may need an admin to approve the app.
+To send mail, a Microsoft 365 mailbox must allow **Authenticated SMTP**. In a company, an administrator may need to approve
+the app.
 
-**What you get.** Pick Mail, Contacts and/or Calendar; each becomes a normal account on the page. Sign-ins renew themselves. If you
-revoke the app at the provider, or the sign-in expires, the account says "sign in again". Removing the account deletes its tokens
-(revoke the app at the provider too if you want it gone there).
+### Use the accounts
 
-Outlook contacts and calendar are copied one way, like other accounts. The calendar covers 30 days back to 180 days ahead.
-Repeating events show up as separate events in that window.
+When you sign in, choose **Mail**, **Contacts**, **Calendar** or any combination. Each becomes a normal account on the page.
+Sign-ins renew automatically. If you revoke the app at the provider, or the sign-in expires, the account shows **sign in
+again**. Removing the account deletes its tokens; to remove access at the provider as well, revoke the app there.
 
-## Proton Mail
-Proton has no ordinary mail access of its own. Use Proton's official **Mail Bridge** (paid Proton plans), running on a machine you
-control, and add it as a normal Mail account:
+Outlook contacts and calendars are copied one way, like other accounts. The calendar covers the period from 30 days before to
+180 days after the current date. Each occurrence of a repeating event appears as a separate event within that period.
 
-- **User and password**: use the ones the Bridge shows for each account (Bridge → account → Mailbox configuration), **not** your
-  Proton password.
-- **Address**: the Bridge listens only on its own machine (IMAP 1143, SMTP 1025). Cloud Companion runs in a container, so make the
-  Bridge reachable from it: for example through Docker's `host-gateway`, a small forwarder such as
-  `socat TCP-LISTEN:1143,fork,bind=<docker bridge ip> TCP:127.0.0.1:1143`, or the Bridge's command-line build (`bridge --cli`) in a
-  container on the same network. Security: STARTTLS, for incoming and outgoing.
-- **Certificate**: the Bridge has its own certificate. Press **Test** once: it fails and shows the certificate's fingerprint.
-  Check it against the one the Bridge shows (Settings → Export TLS certificates) and paste it into the **fingerprint** field.
-  From then on only that certificate is trusted.
+## Connect Proton Mail
 
-Proton Calendar, Contacts and Drive are not supported, because Proton offers no way for other apps to reach them.
+Proton Mail does not offer direct IMAP access. Use Proton Mail Bridge, which is available on paid Proton plans, on a
+computer you control, and add it as a normal mail account:
 
-## API
-For admin devices, signed like the other `/phe` calls:
-`GET/POST /phe/connections`, `POST /phe/connections/test|sync|remove`, `GET /phe/duplicates`,
-`POST /phe/duplicates/merge|dismiss`, `GET /phe/links?hub=<id>`.
+- **User and password.** Use the credentials that Bridge shows for each account (**Bridge → account → Mailbox
+  configuration**), not your Proton password.
+- **Address.** Bridge listens only on its own computer (IMAP on port 1143, SMTP on port 1025). Cloud Companion runs in a
+  container, so Bridge must be reachable from it. You can use Docker's `host-gateway`, a forwarder such as
+  `socat TCP-LISTEN:1143,fork,bind=<docker bridge ip> TCP:127.0.0.1:1143`, or the command-line version of Bridge
+  (`bridge --cli`) in a container on the same network. Set security to STARTTLS for both incoming and outgoing mail.
+- **Certificate.** Bridge uses its own certificate. Select **Test** once; the test fails and shows the certificate's
+  fingerprint. Compare it with the fingerprint shown in Bridge (**Settings → Export TLS certificates**), and paste it into
+  the **fingerprint** field. From then on, only that certificate is trusted.
+
+Proton Calendar, Contacts and Drive are not supported, because Proton offers no access to them for other apps.
+
+## API reference
+
+These calls are available to admin devices and are signed like the other `/phe` calls.
+
+| Method and path | Description |
+|---|---|
+| `GET /phe/connections`, `POST /phe/connections` | List the accounts with their status and last sync, without secrets. `POST` adds an account. Body: `{kind, provider, name, config, secret}`. The account is tested first, then stored and synced. |
+| `POST /phe/connections/test` | Test an account's settings. Body: `{kind, config, secret}`. Returns `{ok, detail}`. |
+| `POST /phe/connections/sync` | Sync an account now. Body: `{id}`. |
+| `POST /phe/connections/remove` | Remove an account. Body: `{id}`. |
+| `GET /phe/duplicates` | List possible duplicate contacts. |
+| `POST /phe/duplicates/merge` | Merge `drop` into `keep`, then delete `drop`. Body: `{keep, drop}`. |
+| `POST /phe/duplicates/dismiss` | Mark a pair as not the same person. Body: `{a, b}`. |
+| `GET /phe/links?hub=<id>` | List the account entries that a hub contact is linked to. |

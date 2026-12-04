@@ -1,76 +1,91 @@
 # Files and photos
 
-Cloud Companion can show the files and photos you keep in other services, next to its own. It can also share your files
-with other apps, and with TVs and media players at home.
+Cloud Companion displays files and photos from your other services alongside its own. It can also share your files with
+other apps over WebDAV, and with TVs and media players on your home network over DLNA.
 
-## Files from your other clouds
+## Add files from another cloud
 
-In **Connections → Add**, pick one of these:
+1. Open **Connections → Add**.
+2. Select one of the following and enter the details:
 
-- **Files: Nextcloud.** Type your Nextcloud's address and press **Sign in with Nextcloud**. Nextcloud opens in a new tab
-  and asks you to approve Cloud Companion. You can take that access back any time in Nextcloud → Settings → Security. You
-  can also paste an app password yourself, and sign in with your email address.
-- **Files: WebDAV.** The folder's address, a user name and a password. Works with any WebDAV server: a NAS, ownCloud,
-  Apache or nginx, a hosting provider.
-- **Files: Seafile.** Your Seafile's address, email and password. If you use two-step login, use a Web API token instead
-  (Seafile → Settings → Web API Auth Token). Each library shows as a folder. Encrypted libraries are left out.
+   | Connection | Details |
+   |---|---|
+   | **Files: Nextcloud** | Enter your Nextcloud address and select **Sign in with Nextcloud**. Nextcloud opens in a new tab and asks you to approve Cloud Companion. You can revoke this access in Nextcloud under **Settings → Security**. Alternatively, enter an app password yourself; you can sign in with your email address. |
+   | **Files: WebDAV** | Enter the folder address, a user name and a password. Works with any WebDAV server, such as a NAS, ownCloud, Apache, nginx or a hosting provider. |
+   | **Files: Seafile** | Enter your Seafile address, email address and password. If you use two-factor authentication, use a Web API token instead (Seafile → **Settings → Web API Auth Token**). Each library appears as a folder. Encrypted libraries are not shown. |
+3. Select **Accept a certificate that cannot be checked** only for your own server with a self-signed certificate.
 
-Tick **Accept a certificate that cannot be checked** only for your own server with a self-made certificate.
+Each account appears as a folder at the top of **Files**. You can open, play and download its files on any device; they
+are read directly from the service, and audio and video support seeking. These folders are read-only. Uploading,
+renaming, deleting and share links are available only for files stored in Cloud Companion.
 
-Each account shows as a folder at the top of **Files**. Its files open, play and download on any device, read straight
-from the service, and you can jump around in a video or song. These folders are read-only: uploading, renaming, deleting
-and share links work only in Cloud Companion's own files.
+### API for paired devices
 
-**API for paired devices:** `GET /phe/files` lists the accounts at the top, with `source` and `readonly`. Their paths
-start with `~<account id>/`. `POST /phe/files/ticket` gives a streaming link for a file.
+| Endpoint | Description |
+|---|---|
+| `GET /phe/files` | Lists the accounts at the top level, with `source` and `readonly`. Their paths start with `~<account id>/`. |
+| `POST /phe/files/ticket` | Returns a streaming link for a file. |
 
 ## Photos
 
-**Photos** shows your pictures and videos in one timeline, newest first and grouped by month, plus albums. It has two
-sources:
+**Photos** shows your pictures and videos in one timeline, newest first and grouped by month, and lists your albums.
+Photos is read-only and has two sources:
 
-- **Immich.** In **Connections → Add → Photos: Immich**, enter your Immich's address and an API key (Immich → Account
-  settings → API keys). The timeline and albums come from Immich. The albums also show as folders in Files.
-- **Photo folders.** In Files, a folder's menu has **Show in Photos** (owner only). Its photos and videos join the
-  timeline, including those in folders inside it (up to four levels deep, 5000 files), and the folder becomes an album.
-  The folder can be in Cloud Companion or in another service. **Photo folders** in Photos lists them and lets you remove
-  them.
+- **Immich.** Open **Connections → Add → Photos: Immich** and enter your Immich address and an API key (in Immich:
+  **Account settings → API keys**). The timeline and albums come from Immich. Albums also appear as folders in **Files**.
+- **Photo folders.** In **Files**, open a folder's menu and select **Show in Photos** (owner only). The photos and videos
+  in the folder, and in its subfolders up to four levels deep and up to 5000 files, are added to the timeline, and the
+  folder becomes an album. The folder can be in Cloud Companion or in another service. To view or remove photo folders,
+  open **Photo folders** in **Photos**.
 
-Photos is read-only.
+### API for paired devices
 
-**API for paired devices:** `GET /phe/photos` (the timeline, in pages with `before`), `GET /phe/photos/albums`,
-`GET /phe/photos/album?src=&id=`, and `GET /phe/photos/img?t=&src=&id=&size=thumb|preview` for the pictures, with the
-`ticket` from the listing as `t`.
+| Endpoint | Description |
+|---|---|
+| `GET /phe/photos` | The timeline, in pages. Use `before` to request the next page. |
+| `GET /phe/photos/albums` | The list of albums. |
+| `GET /phe/photos/album?src=&id=` | The contents of one album. |
+| `GET /phe/photos/img?t=&src=&id=&size=thumb\|preview` | A picture. Pass the `ticket` from the listing as `t`. |
 
-## Using your files in other apps (WebDAV)
+## Use your files in other apps (WebDAV)
 
-Cloud Companion is also a WebDAV server at `/dav/` on its web address. **Files → Use from other apps** shows the address.
-File managers and phones open it like a network drive: Dolphin and Nautilus (`davs://`), Windows (Map network drive),
-macOS (Connect to Server), iOS Files, rclone, and the WebDAV apps on Symbian and the N9.
+Cloud Companion is a WebDAV server at `/dav/` on its web address. To view the address, open **Files → Use from other
+apps**. File managers and phones open it as a network drive, including Dolphin and Nautilus (`davs://`), Windows (**Map
+network drive**), macOS (**Connect to Server**), iOS Files, rclone, and WebDAV apps on Symbian and the N9.
 
-Sign in with a phone login (**Connections → Messaging → Phone logins**). Use one login per device; it's the same one the
-device's SIP and XMPP apps use, so removing it shuts the device out of all three. After a wrong password, each further try
-waits a second longer.
+Sign in with a phone login (**Connections → Messaging → Phone logins**). Create one login per device. The device's SIP
+and XMPP apps use the same login, so removing it signs the device out of all three. After each wrong password, the next
+attempt is delayed by one more second.
 
-You can read and change your own files there. Each of your other services (Nextcloud, WebDAV, Seafile, Immich albums) is a
-read-only folder beside them; you can copy files from it into your own. Uploads have the same size limit as in Files.
+You can read and change your own files. Each connected service (Nextcloud, WebDAV, Seafile and Immich albums) appears as
+a read-only folder, from which you can copy files into your own. Uploads have the same size limit as in **Files**.
 
-## On TVs and media players (DLNA)
+## Play on TVs and media players (DLNA)
 
-Cloud Companion can be a DLNA media server. Smart TVs, game consoles, receivers, Kodi, VLC, BubbleUPnP and the media apps
-on the N9 and Symbian find it by themselves and play your music, videos and photos. It shares the folders in Files, yours
-and your other services', showing only music, videos and pictures.
+Cloud Companion can act as a DLNA media server. Smart TVs, game consoles, receivers, Kodi, VLC, BubbleUPnP and the media
+apps on the N9 and Symbian discover it automatically and play your music, videos and photos. It shares the folders in
+**Files**, including those from your other services, and shows only music, videos and pictures.
 
-DLNA has no passwords: anyone on your network can browse and play what it shares. So it's off until you turn it on:
+DLNA has no authentication: anyone on your network can browse and play the shared media. For this reason, DLNA is off by
+default.
 
-```yaml
-services:
-  phecloud:
-    network_mode: host          # players find servers by multicast, which needs the home network itself
-    environment:
-      PHECLOUD_DLNA_LISTEN: ":8200"
-      PHECLOUD_DLNA_NAME: "Living room cloud"   # the name TVs show; "Cloud Companion" when unset
-```
+### Turn on DLNA
 
-With `network_mode: host`, Cloud Companion uses the machine's ports directly, so remove any `ports:` entries. If the server
-can be reached from the internet, make sure port 8200 can't: keep it to your home network.
+1. In `docker-compose.yml`, add the following to the `phecloud` service:
+
+   ```yaml
+   services:
+     phecloud:
+       network_mode: host          # players find servers by multicast, which needs the home network itself
+       environment:
+         PHECLOUD_DLNA_LISTEN: ":8200"
+         PHECLOUD_DLNA_NAME: "Living room cloud"   # the name TVs show; "Cloud Companion" when unset
+   ```
+2. Remove any `ports:` entries from the service. With `network_mode: host`, Cloud Companion uses the host's ports
+   directly.
+3. If the server is reachable from the internet, block port 8200 from outside your home network.
+
+| Variable | Description |
+|---|---|
+| `PHECLOUD_DLNA_LISTEN` | Address on which the DLNA server listens, for example `:8200`. DLNA is off when unset. |
+| `PHECLOUD_DLNA_NAME` | Name that TVs and players display. Default: `Cloud Companion`. |

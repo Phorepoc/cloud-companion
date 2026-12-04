@@ -1,30 +1,40 @@
-# SMS through your own phones
+# SMS
 
-Each phone that syncs its text messages brings its own SIM to Cloud Companion. Your messages are kept on your server and shown in
-**Chats**, and a message you write there goes out through the phone you pick.
+Each phone that syncs its text messages makes its SIM available to Cloud Companion. Your messages are stored on your server
+and shown in **Chats**, and messages you write there are sent through the phone you choose.
 
-## Chats
-Conversations are listed by **number**. `+49 171 ...` and `0171 ...` are the same conversation, and messages from several phones
-join one thread. If a hub contact has that number, its name is shown.
+## Use Chats
 
-In a conversation, **Send from** picks the phone (by default one that already has the conversation). A message you send shows
-**waiting for the phone**, then **sent**, **delivered**, or **not sent** with the reason. **New** starts a conversation with any
-number. Short codes and names like `BANK` get conversations too.
+Conversations are listed by phone number. `+49 171 ...` and `0171 ...` belong to the same conversation, and messages from
+several phones are combined into one thread. If a hub contact has the number, the contact's name is shown.
 
-Reading and sending need the **owner** (an admin device). A phone's own key can't read other messages.
+- **Send from** selects the phone that sends your message. Default: a phone that already has the conversation.
+- A message you send shows **waiting for the phone**, then **sent**, **delivered**, or **not sent** with the reason.
+- **New** starts a conversation with any number. Short codes and sender names such as `BANK` also have conversations.
 
-## Device API (for the phone app)
-A phone pairs with a one-time code from `phecloud paircode`:
+Reading and sending messages requires the owner, that is, an admin device. A phone's own key cannot read other messages.
+
+## API reference for the phone app
+
+### Pair a phone
+
+A phone pairs with a one-time code created by `phecloud paircode`:
 
 ```
 POST /sms/pair {"code":"ABCD-EF12","name":"Pixel"} -> {"dev":"...","key":"<64 hex>"}
 ```
 
-Wrong codes are slowed down. After pairing, the phone signs each request with its key, in the header
-`X-Phe-Auth: <device id>.<unix time>.<hex HMAC-SHA256(key, "<id>.<time>.<METHOD> <path>")>`. The phone's clock may be off by up
-to a minute.
+Repeated wrong codes are slowed down. After pairing, the phone signs each request with its key in this header:
 
-One call does everything:
+```
+X-Phe-Auth: <device id>.<unix time>.<hex HMAC-SHA256(key, "<id>.<time>.<METHOD> <path>")>
+```
+
+The phone's clock may differ from the server's by up to one minute.
+
+### Sync messages
+
+A single call uploads messages, reports on sent messages and returns messages to send:
 
 ```
 POST /sms/sync
@@ -34,10 +44,11 @@ POST /sms/sync
 { "accepted": 3, "pending": [ { "out_id": 12, "number": "0171 5550100", "body": "text to send" } ] }
 ```
 
-- **Nothing is lost or doubled.** Each message is known by its phone and the phone's message ID, so sending it again changes
-  nothing. A phone can resend a whole batch after a dropped connection. Up to 500 messages per call.
-- **Each phone has its own outbox.** `pending` lists what the web app asked this phone to send. The phone sends them, then
-  reports back in `acks` with the `out_id` and its own ID. A message stays in `pending` until it is acknowledged, so a phone that
-  was off picks it up later.
+- **Messages are never lost or duplicated.** Each message is identified by its phone and the phone's message ID, so
+  uploading it again has no effect. A phone can resend a whole batch after a dropped connection. Each call accepts up to 500
+  messages.
+- **Each phone has its own outbox.** `pending` lists the messages the web app has asked this phone to send. The phone sends
+  them and reports each one in `acks` with the `out_id` and its own ID. A message stays in `pending` until it is
+  acknowledged, so a phone that was switched off receives it when it next syncs.
 
 The Android app is in `android/`.

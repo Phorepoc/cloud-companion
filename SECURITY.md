@@ -1,14 +1,22 @@
 # Security policy
 
-Cloud Companion holds the keys to your mail, calendar, contacts, messages and, if you use it, Android. We take security
-reports seriously.
+Cloud Companion stores access to your mail, calendar, contacts, messages and, if you use it, Android.
 
-**Please report a vulnerability privately**, not in a public issue. Use GitHub's private reporting on this repository
-(the **Security** tab, **Report a vulnerability**), or write to the maintainers at the address in the repository's
-profile. Tell us what you found, how to reproduce it, and which version or commit you used. We aim to answer within a week
-and to fix serious problems before they're made public.
+## Report a vulnerability
 
-We support the latest release and the default branch.
+Report vulnerabilities privately, not in a public issue.
 
-For what Cloud Companion protects by default, and what you still need to do yourself (HTTPS, trusted proxies, backups,
-firewalling the phone port), see the [Security section of the README](README.md#security).
+1. On this repository, open the **Security** tab and select **Report a vulnerability**. Alternatively, write to the
+   maintainers at the address in the repository's profile.
+2. Describe the problem, how to reproduce it, and the version or commit you used.
+
+The maintainers aim to respond within a week and to fix serious problems before they are disclosed.
+
+## Supported versions
+
+Security fixes are provided for the latest release and the default branch.
+
+## Secure your server
+
+For the protections Cloud Companion provides by default, and the measures you configure yourself (HTTPS, trusted proxies,
+backups and a firewall for the phone port), see the [Security section of the README](README.md#security).

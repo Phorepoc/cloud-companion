@@ -1,65 +1,79 @@
-# Running Cloud Companion on a board
+# Cloud Companion on a board
 
-You can run Cloud Companion on a small board, like a Raspberry Pi, without touching Docker. Flash a card, power the board
-on, open a page on your phone or laptop and answer a few questions. After that you switch features on and off in Cloud
-Companion's Settings.
+You can run Cloud Companion on a small board, such as a Raspberry Pi, without using Docker directly. You flash an image,
+complete setup from a web page on your phone or computer, and then turn features on and off in Cloud Companion's
+**Settings**.
 
-A small program on the board, the **manager** (`phehost`), does the work. It is the only part that touches Docker and the
-system. Cloud Companion asks it for things through a private socket and never gets Docker itself, so a break-in to Cloud
-Companion doesn't hand over the whole board.
+A program on the board called the **manager** (`phehost`) performs all Docker and system operations. Cloud Companion has
+no direct access to Docker; it sends requests to the manager through a private socket, which limits the damage a
+compromise of Cloud Companion can cause.
 
-## What you can run it on
+## Before you begin
 
-| machine | how |
+| Hardware | Installation method |
 |---|---|
-| Raspberry Pi 4 or 5 | flash the Raspberry Pi image |
-| any Debian or Ubuntu machine (arm64 or amd64) | run the install script |
+| Raspberry Pi 4 or 5 | Flash the Raspberry Pi image. |
+| Debian or Ubuntu machine (arm64 or amd64) | Run the install script. |
 
-Each feature says how much memory it needs, and a few only run on amd64. Setup and the Features page only offer what your
-machine can run. For example, the browser needs an 8 GB board and Android apps need an amd64 machine.
+Each feature states how much memory it needs, and some features run only on amd64. Setup and the **Features** page offer
+only the features your hardware supports. For example, Browser requires 8 GB of memory, and Android requires an amd64
+machine.
 
-## Installing
+## Install Cloud Companion on a board
 
-**Raspberry Pi 4 or 5:** download `cloud-companion-raspberry-pi-vX.Y.Z.img.xz` from the release page and flash it with
-Raspberry Pi Imager, which can also add your Wi-Fi details. The image has no login: you run the board from the setup page and
-from Cloud Companion.
+**On a Raspberry Pi 4 or 5**
 
-**Any Debian or Ubuntu machine:**
+1. Download `cloud-companion-raspberry-pi-vX.Y.Z.img.xz` from the release page.
+2. Flash the image with Raspberry Pi Imager. You can add your Wi-Fi details in Raspberry Pi Imager.
 
-```
-curl -fsSL https://github.com/phorepoc/cloud-companion/releases/latest/download/install.sh | sudo sh
-```
+The image has no login account. You manage the board from the setup page and from Cloud Companion.
 
-Then open `http://<machine>/`. The script leaves the machine's name and network alone.
+**On a Debian or Ubuntu machine**
 
-### Booting from an SSD
+1. Run:
 
-SD cards wear out under a server's constant small writes. If you can, boot a Pi from a USB SSD (Pi 4 or 5) or NVMe (Pi 5):
-flash the same image onto it. The setup page warns you when the board runs from an SD card.
+   ```
+   curl -fsSL https://github.com/phorepoc/cloud-companion/releases/latest/download/install.sh | sudo sh
+   ```
 
-On a card, the board spares it where it can: swap and `/tmp` live in memory, system logs are kept in memory and saved to the
-card every hour, and container logs are capped. Your data (database, mail, files) is still written to the card.
+2. Open `http://<machine>/` in a browser.
 
-## First start
+The script does not change the machine's host name or network configuration.
 
-1. The board starts and calls itself `cloud-companion.local` on your network.
-2. If it has no network (no cable, no Wi-Fi details), after about 90 seconds it opens its own open Wi-Fi called
-   **Cloud setup**. Join it and your phone shows the setup page. Pick your Wi-Fi network there, then go back to that
-   network and open `http://cloud-companion.local`.
-3. The setup page asks for the **setup code**. To set one, rename `cloud-setup.txt.example` on the card's boot partition to
-   `cloud-setup.txt` and change the code. Without a code, the first person to open the page within 30 minutes of start-up
-   can set the board up.
-4. Choose a **recovery passphrase**, the features you want and your time zone. Setup needs the internet: it downloads and
-   starts everything, showing its progress.
-5. When Cloud Companion is ready, the page sends you there, already signed in.
+### Boot from an SSD
 
-## Features
+SD cards wear out under the frequent small writes of a server. When possible, flash the image onto a USB SSD (Raspberry
+Pi 4 or 5) or an NVMe drive (Raspberry Pi 5) and boot from it. The setup page displays a warning when the board runs from
+an SD card.
 
-Settings, **Features** (owner only) lists each feature with a switch, what it does and what it needs. Switching one on may
-ask for a few settings first, and shows its progress. Switching one off stops it but keeps its data. If a change fails, the
-board goes back to how it was.
+When the board runs from an SD card, it reduces writes to the card: swap and `/tmp` are kept in memory, system logs are
+kept in memory and written to the card every hour, and container logs are size-limited. Your data, including the
+database, mail and files, is still written to the card.
 
-Each feature is a file in `deploy/features/`. It names the parts of the compose files it turns on:
+## Set up the board
+
+1. Start the board. It appears on your network as `cloud-companion.local`.
+2. If the board has no network connection, it opens an open Wi-Fi network named **Cloud setup** after about 90 seconds.
+   Join this network; your phone displays the setup page. Select your Wi-Fi network, then reconnect to that network and
+   open `http://cloud-companion.local`.
+3. Enter the **setup code**. To set a code, rename `cloud-setup.txt.example` on the card's boot partition to
+   `cloud-setup.txt` and edit the code in it. If no code is set, anyone who opens the page within 30 minutes of start-up
+   can set up the board.
+4. Choose a **recovery passphrase**, the features you want, and your time zone. Setup requires an internet connection to
+   download and start the components, and displays its progress.
+5. When Cloud Companion is ready, the page opens it, and you are signed in.
+
+## Turn on a feature
+
+1. Open **Settings → Features**. This page is available to the owner only.
+2. Turn on the switch for the feature. If the feature requires settings, enter them when prompted. The page displays the
+   progress.
+
+Turning a feature off stops it and keeps its data. If a change fails, the board returns to its previous state.
+
+### Feature definitions
+
+Each feature is defined in a file in `deploy/features/`, which names the compose files and profiles it enables:
 
 ```yaml
 id: postgres
@@ -74,69 +88,80 @@ env:
   PHECLOUD_DB: postgres://phecloud:${PHECLOUD_DB_PASSWORD}@postgres:5432/phecloud?sslmode=disable
 ```
 
-## Backups
+## Back up and restore
 
-Settings, **Backups** (owner only) turns on nightly backups of everything: Cloud Companion's database and files, mail,
-chats, every feature's data and the board's own settings. Backups are made with [restic](https://restic.net).
+**Settings → Backups** (owner only) turns on nightly backups of Cloud Companion's database and files, mail, chats, the data
+of every feature, and the board's own settings. Backups are made with [restic](https://restic.net).
 
-- **Where:** a USB disk plugged into the board (only mounted for the backup, never formatted), an SFTP server (the board
-  shows you its key to add to `authorized_keys`), S3-compatible storage, or a restic REST server.
-- **Encrypted** with a backup password of at least 10 characters. Without it nobody can read the backups, so keep it safe.
-- **When:** once a day at the time you choose (03:30 by default). Cloud Companion stops for a minute or two during the copy
-  and starts again afterwards.
-- **Kept:** 7 daily, 4 weekly and 6 monthly backups. On Sundays the backups are also checked.
-- **Restore:** set up a new board and choose **Restore from a backup** on the setup page. Pick the place, enter the
-  password and choose a backup. Everything comes back, and your devices keep working without pairing again.
+| Setting | Description |
+|---|---|
+| Destination | A USB disk connected to the board (mounted only during the backup and never formatted), an SFTP server, S3-compatible storage, or a restic REST server. For SFTP, the board displays its public key for you to add to `authorized_keys`. |
+| Backup password | Encrypts the backups. Minimum: 10 characters. Backups cannot be read without it; store it securely. |
+| Time | The daily backup time. Default: 03:30. Cloud Companion stops for one to two minutes during the backup. |
 
-## Updates
+The board keeps 7 daily, 4 weekly and 6 monthly backups, and checks the backups every Sunday.
 
-Settings, **Updates** shows whether a new version is out. Updates come only from this project's GitHub releases, over
-HTTPS. With automatic updates on (the default), a new version installs at night, after the backup. You can also press
-**Update now**.
+To restore a backup:
 
-An update:
+1. Set up a new board, and select **Restore from a backup** on the setup page.
+2. Select the backup destination and enter the backup password.
+3. Select a backup.
 
-1. makes a backup first, if backups are on (if that fails, nothing changes);
-2. downloads the new files and checks them;
-3. starts the new version and waits up to ten minutes for it to work.
+All data is restored, and your devices continue to work without pairing again.
 
-If the new version doesn't start, the old one comes back and the page tells you. No data is lost.
+## Update Cloud Companion
 
-Debian's security updates install by themselves. The board never restarts on its own.
+**Settings → Updates** shows whether a new version is available. Updates are downloaded only from this project's GitHub
+releases, over HTTPS. When automatic updates are on (the default), new versions install at night, after the backup. To
+install an update immediately, select **Update now**.
 
-## Remote login (SSH)
+During an update, the board:
 
-Off by default. Settings, **System** has a switch. The first time you turn it on, choose a user name and a password (at
-least 10 characters). Then, from your home network:
+1. Makes a backup, if backups are on. If the backup fails, the update stops and nothing changes.
+2. Downloads and verifies the new files.
+3. Starts the new version and waits up to ten minutes for it to work.
 
-```
-ssh <name>@cloud-companion.local
-```
+If the new version does not start, the board restores the previous version and the page reports the failure. No data is
+lost.
 
-That account can use `sudo`. Turning the switch off locks the account and stops SSH.
+Debian security updates install automatically. The board never restarts on its own.
+
+## Turn on SSH
+
+SSH is off by default.
+
+1. Open **Settings → System** and turn on SSH.
+2. The first time, choose a user name and a password of at least 10 characters.
+3. From your home network, run:
+
+   ```
+   ssh <name>@cloud-companion.local
+   ```
+
+The account can use `sudo`. Turning SSH off locks the account and stops the SSH service.
 
 ## Recovery
 
-If Cloud Companion stays broken for 5 minutes, the setup page comes back on port 80, locked with your recovery passphrase.
-From there you can try starting it again, read its logs or restart the board. When Cloud Companion works again, the page
-goes away.
+If Cloud Companion does not work for 5 minutes, the setup page is available again on port 80, protected by your recovery
+passphrase. From this page you can restart Cloud Companion, read its logs or restart the board. The page closes when Cloud
+Companion works again.
 
-## The manager's API
+## Manager API
 
-Cloud Companion talks to the manager over a Unix socket that only its container can reach, and passes on only the owner's
-requests. JSON over HTTP:
+Cloud Companion communicates with the manager over a Unix socket that only the Cloud Companion container can reach, and
+forwards only the owner's requests. The API uses JSON over HTTP.
 
-| call | what |
+| Method and path | Description |
 |---|---|
-| `GET /v1/system` | the board, memory, disk, storage type (`sd`, `usb`, `nvme`), versions |
-| `GET /v1/features` | every feature, whether it is on, and whether this board can run it |
-| `POST /v1/features/{id}` | switch a feature on, with its settings; returns a job |
-| `DELETE /v1/features/{id}` | switch a feature off |
-| `GET`, `PUT /v1/backup` | backup settings (without secrets) and the SFTP key; change them |
-| `POST /v1/backup/run` | back up now |
-| `GET /v1/backup/snapshots` | the backups made so far |
-| `GET /v1/backup/usb` | USB disks you can back up to |
-| `GET`, `PUT /v1/ssh` | remote login |
-| `GET`, `PUT /v1/update` | whether an update is out; automatic updates on or off |
-| `POST /v1/update/check`, `POST /v1/update` | look for an update; install it now |
-| `GET /v1/jobs`, `GET /v1/jobs/{id}` | progress of running jobs |
+| `GET /v1/system` | Returns the board, memory, disk, storage type (`sd`, `usb` or `nvme`) and versions. |
+| `GET /v1/features` | Returns every feature, whether it is on, and whether the board can run it. |
+| `POST /v1/features/{id}` | Turns a feature on with its settings. Returns a job. |
+| `DELETE /v1/features/{id}` | Turns a feature off. |
+| `GET`, `PUT /v1/backup` | Returns the backup settings (without secrets) and the SFTP key; changes the settings. |
+| `POST /v1/backup/run` | Starts a backup. |
+| `GET /v1/backup/snapshots` | Returns the existing backups. |
+| `GET /v1/backup/usb` | Returns the USB disks available for backups. |
+| `GET`, `PUT /v1/ssh` | Returns or changes the SSH settings. |
+| `GET`, `PUT /v1/update` | Returns whether an update is available; turns automatic updates on or off. |
+| `POST /v1/update/check`, `POST /v1/update` | Checks for an update; installs it. |
+| `GET /v1/jobs`, `GET /v1/jobs/{id}` | Returns the progress of running jobs. |
