@@ -41,6 +41,11 @@ These calls are available to the owner only.
 | `POST /phe/sip/logins` | Create a login. Body: `{name}`. |
 | `POST /phe/sip/logins/remove` | Remove a login. Body: `{name}`. |
 
+<p align="center">
+  <img src="images/messaging.png" width="720" alt="The Messaging section of Settings → Connections, with phone logins, rules and who receives incoming messages">
+  <br><sub>The **Messaging** section of **Settings → Connections**.</sub>
+</p>
+
 ## Add a connection
 
 1. Open **Connections → Add an account**.

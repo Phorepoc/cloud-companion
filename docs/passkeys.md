@@ -28,6 +28,11 @@ pairing it. Phones continue to pair with codes.
 
 A standard (non-admin) pairing code cannot set up a passkey.
 
+<p align="center">
+  <img src="images/security.png" width="720" alt="The Security page in Settings, with Add a passkey and Create a new recovery code">
+  <br><sub>**Settings → Security**.</sub>
+</p>
+
 ## Sign in
 
 1. Select **Sign in with a passkey**.

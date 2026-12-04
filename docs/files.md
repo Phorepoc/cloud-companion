@@ -26,6 +26,11 @@ renaming, deleting and share links are available only for files stored in Cloud 
 | `GET /phe/files` | Lists the accounts at the top level, with `source` and `readonly`. Their paths start with `~<account id>/`. |
 | `POST /phe/files/ticket` | Returns a streaming link for a file. |
 
+<p align="center">
+  <img src="images/files.png" width="720" alt="The Files page with the Documents, Music and Pictures folders">
+  <br><sub>**Files**, with your own folders and one folder for each connected account.</sub>
+</p>
+
 ## Photos
 
 **Photos** shows your pictures and videos in one timeline, newest first and grouped by month, and lists your albums.

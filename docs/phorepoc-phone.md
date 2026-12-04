@@ -56,6 +56,11 @@ To pair again, load `phecloud:setup` or delete `C:\data\phecloud.ini`.
 
 On the first connection, the phone pairs, adds its device key to the file and removes the code.
 
+<p align="center">
+  <img src="images/pair.png" width="720" alt="The Pair a new device page in Settings, with a choice of Normal device or Admin device and a Generate a pairing code button">
+  <br><sub>**Settings → Pair a new device**.</sub>
+</p>
+
 ## Use the browser
 
 - Visit any site, sign in, fill in forms, follow links, and go back and forward.
@@ -69,6 +74,11 @@ Zoom and find in page are not available on the phone.
 
 `docker exec phe-cloud phecloud devices` lists paired devices, and `phecloud revoke <id>` signs a device out
 immediately. The web app shows the same list in **Devices**.
+
+<p align="center">
+  <img src="images/devices.png" width="720" alt="The Devices page in Settings listing a laptop and a Nokia N9, each with the time it connected and was last seen">
+  <br><sub>**Settings → Devices**.</sub>
+</p>
 
 ## Troubleshooting
 

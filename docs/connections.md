@@ -20,6 +20,16 @@ Back up the key together with the database. Use an app password wherever your pr
 
 When you remove an account, syncing stops. Data that was already copied stays in the hub.
 
+<p align="center">
+  <img src="images/connections.png" width="720" alt="The Connections page in Settings, with the Add an account button and the Messaging section">
+  <br><sub>**Settings → Connections**.</sub>
+</p>
+
+<p align="center">
+  <img src="images/connections-add.png" width="420" alt="The Add an account dialog for a mail account, with fields for the IMAP and SMTP servers, user name and password, and Cancel, Test and Add buttons">
+  <br><sub>The **Add an account** dialog for a mail account.</sub>
+</p>
+
 ## Send mail from an account
 
 When a mail account is connected, the mail composer shows a **From** list with the hub address and each of your accounts.

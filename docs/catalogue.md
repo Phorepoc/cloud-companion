@@ -26,6 +26,11 @@ that your phone downloads everything from one server.
 The address uses `PHECLOUD_PUBLIC_URL` if it is set, and otherwise the address your browser used. Behind a reverse proxy,
 set `PHECLOUD_TRUSTED_PROXIES` (see [Configure a reverse proxy](reverse-proxy.md)).
 
+<p align="center">
+  <img src="images/catalogue.png" width="720" alt="The Catalogue page in Settings, with a New catalogue button">
+  <br><sub>**Settings → Catalogue**.</sub>
+</p>
+
 ## Add the catalogue to a phone
 
 Catalogue on the phone reads the official list and every address in `c:\data\pheget\indexes.txt`.
