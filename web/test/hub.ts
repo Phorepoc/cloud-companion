@@ -8,6 +8,7 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { tool } from './chrome.ts'
+import { looks } from './looks.ts'
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8080'
 const CODE = process.env.CODE
@@ -63,10 +64,11 @@ try {
   await page.click('[data-test=contact-add-email]')
   await page.fill('[data-test=contact-email-0]', `pw-${stamp}@example.org`)
   await page.fill('[data-test=contact-note]', 'Made by the test.')
-  await page.screenshot({ path: OUT + '/desktop-light-contact-form.png' })
+  await looks(page, 'contact-form'); await page.screenshot({ path: OUT + '/desktop-light-contact-form.png' })
   await page.click('[data-test=contact-save]')
   await page.waitForSelector('[data-test=toast]')
   assert.match(await toastText(), /Contact added/)
+  await looks(page, 'toast')
   await page.waitForSelector(`text=${NAME} Tester`)
   step('contact created; the toast said so')
 
@@ -79,7 +81,7 @@ try {
 
   await page.locator('[data-test^=contact-row-]', { hasText: NAME }).click()
   assert.match((await page.textContent('[data-test=contact-view]')) ?? '', /\+44 20 7946 0000/)
-  await page.screenshot({ path: OUT + '/desktop-light-contact-view.png' })
+  await looks(page, 'contact-view'); await page.screenshot({ path: OUT + '/desktop-light-contact-view.png' })
   await page.click('[data-test=contact-edit]')
   await page.fill('[data-test=contact-org]', 'Playwright Group')
   await page.click('[data-test=contact-save]')
@@ -154,7 +156,7 @@ try {
   await page.fill('[data-test=event-end-date]', iso)
   await page.fill('[data-test=event-end-time]', '15:30')
   await page.fill('[data-test=event-location]', 'Room 4')
-  await page.screenshot({ path: OUT + '/desktop-light-event-form.png' })
+  await looks(page, 'event-form'); await page.screenshot({ path: OUT + '/desktop-light-event-form.png' })
   await page.click('[data-test=event-save]')
   await page.waitForFunction(() => /Event added/.test(document.querySelector('[data-test=toasts]')?.textContent || ''))
   await page.waitForSelector(`text=Event ${stamp}`)
@@ -224,7 +226,7 @@ try {
   await page.waitForSelector('[data-test=apppw-secret-dialog]')
   const secret = ((await page.textContent('[data-test=apppw-secret]')) ?? '').trim()
   assert.match(secret, /^app_/)
-  await page.screenshot({ path: OUT + '/desktop-light-apppw-secret.png' })
+  await looks(page, 'apppw-secret'); await page.screenshot({ path: OUT + '/desktop-light-apppw-secret.png' })
   await page.click('[data-test=apppw-done]')
   await page.waitForSelector(`text=pw-test ${stamp}`)
   step('app password created (shown once), listed in Devices')
@@ -299,7 +301,7 @@ try {
     await page.waitForFunction(() => /switched off/.test(document.querySelector('[data-test=mail-compose-form]')?.textContent || ''))
     step('sending outside the hub is refused with a clear message')
     await page.fill('[data-test=mail-to]', OWNER)
-    await page.screenshot({ path: OUT + '/desktop-light-mail-compose.png' })
+    await looks(page, 'mail-compose'); await page.screenshot({ path: OUT + '/desktop-light-mail-compose.png' })
     await page.click('[data-test=mail-send]')
     await page.waitForFunction(() => /Message sent/.test(document.querySelector('[data-test=toasts]')?.textContent || ''))
     await waitRow(SUBJ)
@@ -328,7 +330,7 @@ try {
 
     // reply
     await row().click()
-    await page.screenshot({ path: OUT + '/desktop-light-mail-reader.png' })
+    await looks(page, 'mail-reader'); await page.screenshot({ path: OUT + '/desktop-light-mail-reader.png' })
     await page.click('[data-test=mail-reply]')
     assert.equal(await page.inputValue('[data-test=mail-to]'), OWNER)
     assert.equal(await page.inputValue('[data-test=mail-subject]'), 'Re: ' + SUBJ)

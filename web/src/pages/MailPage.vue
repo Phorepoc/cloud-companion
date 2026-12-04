@@ -140,7 +140,7 @@ const folderOptions = computed(() => [...folders.value].sort((a, b) => (order[a.
 const role = computed(() => (folders.value.find((f) => f.id === folder.value) || {}).role || '')
 const moveTargets = computed(() => [{ role: 'inbox', label: 'Inbox' }, { role: 'archive', label: 'Archive' }, { role: 'junk', label: 'Junk' }, { role: 'trash', label: 'Trash' }].filter((t) => t.role !== role.value && folders.value.some((f) => f.role === t.role)))
 // the formatted view: sanitised by the server, shown in a sandboxed frame whose content policy forbids every load
-const frameDoc = computed(() => `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><base target="_blank"><style>body{font:15px system-ui,sans-serif;margin:8px;overflow-wrap:anywhere;color:#1a1d21;background:#fff}blockquote{margin:0 0 0 8px;padding-left:8px;border-left:3px solid #ccc}</style>${msg.value ? msg.value.safe : ''}`)
+const frameDoc = computed(() => `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><base target="_blank"><style>body{font:300 16px/1.5 "Nokia Pure Text","Fira Sans",system-ui,sans-serif;margin:16px;overflow-wrap:anywhere;color:#1a1d21;background:#fff}blockquote{margin:0 0 0 8px;padding-left:8px;border-left:3px solid #ccc}</style>${msg.value ? msg.value.safe : ''}`)
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -310,7 +310,8 @@ onMounted(init)
 .ph-mail__from b { display: block; color: var(--hd-c-fg); font: 700 var(--hd-font-size-default)/1.3 var(--hd-font-family-base); }
 .ph-mail__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .ph-body { max-width: 68ch; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 var(--ph-text-body)/1.5 var(--ph-font); margin: var(--ph-s3) 0 0; }
-.ph-frame { width: 100%; height: 60vh; border: 1px solid var(--ph-divider); border-radius: var(--ph-r-control); background: #fff; }
+/* the sender's own design keeps its white page, as in other mail apps; the page sits in an Etesian card */
+.ph-frame { width: 100%; height: 60vh; border: 0; border-radius: var(--hd-radius-card); box-shadow: 0 0 0 1px var(--ph-divider); background: #fff; }
 .ph-dialog { width: min(96vw, 640px); }
 .ph-dialog h2 { margin-bottom: var(--ph-s2); overflow-wrap: anywhere; }
 .ph-formcol { display: flex; flex-direction: column; gap: var(--ph-s3); }

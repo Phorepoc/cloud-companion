@@ -93,6 +93,12 @@
   --ph-text-muted: var(--hd-c-fg-secondary);
   --ph-focus: var(--hd-c-focus);
 }
+/* in Hybrid that surface is dark: status colours take their dark-mode values there (the light ones are too dark to read on it) */
+[data-hd-mode="hybrid"] :is(.hd-on-overlay, .hd-quasar .q-menu, .hd-quasar .q-dialog__inner > .q-card) {
+  --ph-positive: #8FD65A;
+  --ph-warning: #f2c36b;
+  --ph-negative: #F0564B;
+}
 
 /* a dark section in Hybrid (Settings, Music, ...) sits under a light <html>: the colours that follow the mode resolve again there */
 [data-hd-mode="dark"], .hd-mode-dark {

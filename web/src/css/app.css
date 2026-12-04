@@ -86,3 +86,6 @@ b, strong { font-weight: var(--hd-font-weight-bold); }
 /* a settings page's own title, inside its first group: the large light page title (as the Settings split), not a section header */
 .ph-card > h2.ph-set-title { display: block; margin: 0 0 var(--ph-s2); font: var(--hd-font-weight-light) 28px/1.2 var(--hd-font-family-light); color: var(--hd-c-fg); }
 .ph-card > h2.ph-set-title::before { display: none; }
+
+/* multi-line fields: the floated label sat on the first line of text (26 px left 1 px between them); 6 px more keeps them apart */
+.q-textarea.q-field--labeled .q-field__control-container { padding-top: 32px; }

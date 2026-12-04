@@ -3,7 +3,7 @@
 # Screenshots for docs/, with demo data only (Docker, repo root): its own compose project, fresh volumes, the released image.
 # Writes docs/images/*.png.
 set -eu
-ROOT=$(pwd); OUT=$ROOT/docs/images; mkdir -p "$OUT"
+ROOT=$(pwd); OUT=${DOCS_OUT:-$ROOT/docs/images}; mkdir -p "$OUT"
 export PHECLOUD_VERSION=${PHECLOUD_VERSION:-latest}
 # PHE_BUILD=1 builds the image from this checkout (needs GITHUB_PACKAGES_TOKEN) instead of pulling the release
 DC="docker compose -p phedocshots -f docker-compose.yml ${PHE_BUILD:+-f docker-compose.build.yml} -f web/test/compose.passkey.yml"
@@ -15,8 +15,8 @@ sleep 8
 docker run --rm --volumes-from phe-cloud-pk alpine:3.20 sh -c 'd=/data/files; mkdir -p "$d/Documents" "$d/Music" "$d/Pictures/Holiday"; for f in Documents/Budget.ods Documents/Recipes.pdf Documents/Notes.txt Music/Playlist.m3u; do echo demo > "$d/$f"; done; chown -R $(stat -c %u:%g /data) "$d"'
 A=$(docker exec phe-cloud-pk phecloud paircode --admin 2>/dev/null | head -1); P=$(docker exec phe-cloud-pk phecloud paircode 2>/dev/null | head -1)
 docker run --rm --name phe-playwright-docs --user "$(id -u):$(id -g)" --cpus 2 --memory 2g --network container:phe-cloud-pk --ipc=host \
-  -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODES="$A,$P" -e OUT=/out \
-  mcr.microsoft.com/playwright:v1.49.1-noble sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning docs-shots.ts'
+  -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODES="$A,$P" -e OUT=/out -e DOCS_TS="${DOCS_TS:-docs-shots.ts}" \
+  mcr.microsoft.com/playwright:v1.49.1-noble sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning ${DOCS_TS:-docs-shots.ts}'
 # trim the empty space under the content (rows the colour of the bottom edge), keeping a margin
 python3 - "$OUT" <<'PY'
 import sys, glob
