@@ -317,3 +317,25 @@ func TestOldSetupTokensAreDropped(t *testing.T) {
 		t.Errorf("tokens kept: %d", n)
 	}
 }
+
+// the page loads its stylesheet from the manager itself (the board may have no internet), and the page's policy allows it
+func TestSetupPageServesItsStyles(t *testing.T) {
+	s, _, _, _ := newSetup(t, "PINE-APPLE-42")
+	h := s.Handler()
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	page := get("/")
+	if !strings.Contains(page.Body.String(), `href="/setup.css"`) {
+		t.Fatal("the page does not link /setup.css")
+	}
+	if csp := page.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "style-src 'self'") || !strings.Contains(csp, "font-src data:") {
+		t.Fatalf("the page's policy blocks its styles or fonts: %q", csp)
+	}
+	css := get("/setup.css")
+	if css.Code != 200 || !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") || css.Body.Len() == 0 {
+		t.Fatalf("/setup.css: %d %q, %d bytes", css.Code, css.Header().Get("Content-Type"), css.Body.Len())
+	}
+}

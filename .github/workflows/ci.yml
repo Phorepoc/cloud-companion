@@ -104,6 +104,7 @@ jobs:
           file: cmd/pheandroid/Dockerfile
           cache-from: type=gha,scope=phecloud-android-bridge
           cache-to: type=gha,mode=max,scope=phecloud-android-bridge
+          secrets: github_packages_token=${{ secrets.GITHUB_TOKEN }}   # the design packages for the page's stylesheet
       - name: Smoke test image
         run: |
           docker run -d --name ci-cloud -p 127.0.0.1:8080:8080 phe-cloud:dev

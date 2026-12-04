@@ -115,3 +115,14 @@ func TestDisplayForAndIME(t *testing.T) {
 		t.Fatalf("no editor: %v %v", e, s)
 	}
 }
+
+// The page loads the Etesian styles from the bridge itself (./page.css): the page links it, and the bridge always has a
+// stylesheet to serve (the generated one in an image, the fallback in a plain checkout).
+func TestPageStyles(t *testing.T) {
+	if !strings.Contains(string(page), `href="./page.css"`) {
+		t.Fatal("index.html does not link ./page.css")
+	}
+	if len(pageCSS()) == 0 {
+		t.Fatal("no stylesheet to serve at /page.css")
+	}
+}

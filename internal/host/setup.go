@@ -7,7 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,6 +27,20 @@ import (
 
 //go:embed setup.html
 var setupPage []byte
+
+// The page's stylesheet: style/setup.css, built from the Etesian design packages by web/scripts/page-style.ts before a
+// release (deploy/board/bundle.sh). A checkout without it serves the fallback, and the page still works unstyled.
+//
+//go:embed style
+var setupStyle embed.FS
+
+func setupCSS() []byte {
+	if b, err := setupStyle.ReadFile("style/setup.css"); err == nil {
+		return b
+	}
+	b, _ := setupStyle.ReadFile("style/fallback.css")
+	return b
+}
 
 // The manager's own page (docs/host-manager.md, "First boot" and "Recovery"). It is on port 80 only while it is needed: until
 // the board is set up and Cloud Companion is healthy, and again when Cloud Companion stays unhealthy. Otherwise the port is free
@@ -238,8 +252,13 @@ func (s *Setup) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src data:; img-src data:")
 		w.Write(setupPage)
+	})
+	mux.HandleFunc("GET /setup.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(setupCSS())
 	})
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()

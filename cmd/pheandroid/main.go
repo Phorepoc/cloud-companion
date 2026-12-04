@@ -17,7 +17,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -44,6 +44,20 @@ var page []byte
 
 //go:embed stream.js
 var streamJS []byte
+
+// The page's stylesheet: style/page.css, built from the Etesian design packages by web/scripts/page-style.ts when the image is
+// built (cmd/pheandroid/Dockerfile). A checkout without it serves the fallback, and the page still works unstyled.
+//
+//go:embed style
+var pageStyle embed.FS
+
+func pageCSS() []byte {
+	if b, err := pageStyle.ReadFile("style/page.css"); err == nil {
+		return b
+	}
+	b, _ := pageStyle.ReadFile("style/fallback.css")
+	return b
+}
 
 var (
 	serial  = env("PHE_ANDROID_SERIAL", "phe-redroid:5555")
@@ -101,6 +115,11 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(page)
+	})
+	mux.HandleFunc("/page.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(pageCSS())
 	})
 	mux.HandleFunc("/stream.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")

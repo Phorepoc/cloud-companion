@@ -5,4 +5,8 @@ services:
     build:
       context: .
       dockerfile: cmd/pheandroid/Dockerfile
+      secrets: [github_packages_token]   # the design packages for the page's stylesheet
     image: phe-android-bridge:dev
+secrets:
+  github_packages_token:
+    environment: GITHUB_PACKAGES_TOKEN

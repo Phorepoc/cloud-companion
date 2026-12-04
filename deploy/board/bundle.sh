@@ -8,6 +8,8 @@ set -eu
 OUT=${1:?OUT}; mkdir -p "$OUT"
 V=$(mktemp -d); trap 'rm -rf "$V"' EXIT
 [ -z "${2:-}" ] || echo "$2" > "$V/VERSION"
+# the setup page's styles (internal/host/style/setup.css) come from the design packages in web/node_modules
+if [ -d web/node_modules/@etesian-design/tokens ]; then node --experimental-strip-types --no-warnings=ExperimentalWarning web/scripts/page-style.ts internal/host/style/setup.css; fi
 for a in arm64 amd64; do
   CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath -ldflags=-s -o "$OUT/phehost-linux-$a" ./cmd/phehost
 done

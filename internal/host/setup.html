@@ -8,30 +8,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloud setup</title>
+<link rel="stylesheet" href="/setup.css">
+<script>
+  // light or dark with the device, as the web app's Light and Dark modes (the stylesheet's tokens follow data-hd-mode)
+  (function () {
+    var q = matchMedia('(prefers-color-scheme: dark)')
+    var set = function () { document.documentElement.dataset.hdMode = q.matches ? 'dark' : 'light' }
+    set(); q.addEventListener('change', set)
+  })()
+</script>
 <style>
-  :root { --bg: #f2f2f4; --card: #fff; --text: #1a1d21; --muted: #5f6670; --line: rgba(0,0,0,.1); --accent: #1C51AF; --err: #D6222A; --ok: #3E8E1E; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #111214; --card: #1c1e22; --text: #eceef1; --muted: #a2a8b0; --line: rgba(255,255,255,.12); --accent: #6f9cff; --err: #ff6b6b; --ok: #7BD34A; } }
+  /* the page's own layout; colours, type and shapes come from the Etesian tokens in /setup.css */
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 560px; margin: 0 auto; padding: 32px 16px 48px; }
-  h1 { font-size: 28px; font-weight: 600; margin: 0 0 4px; }
-  h2 { font-size: 17px; margin: 0 0 8px; }
+  body { margin: 0; background: var(--hd-c-bg, #f2f2f4); color: var(--hd-c-fg, #282828);
+         font: var(--hd-font-weight-regular, 400) var(--hd-font-size-default, 16px)/1.45 var(--hd-font-family-base, sans-serif); }
+  main { max-width: 560px; margin: 0 auto; padding: var(--hd-space-block, 32px) var(--hd-space-page, 16px) var(--hd-space-section, 48px); }
+  h1 { font: var(--hd-font-weight-light, 300) 32px/1.15 var(--hd-font-family-light, sans-serif); margin: 0 0 4px; }
+  h2 { font-size: var(--hd-font-size-large, 19px); font-weight: var(--hd-font-weight-regular, 400); margin: 0 0 8px; }
   p { margin: 0 0 12px; }
-  .muted { color: var(--muted); }
-  .card { background: var(--card); border-radius: 14px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-  label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 4px; }
-  input[type=text], input[type=password], select { width: 100%; font: inherit; color: inherit; background: transparent; padding: 10px 14px; border: 1px solid var(--line); border-radius: 999px; }
-  button, a.button { display: inline-block; font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 10px 20px; background: var(--accent); color: #fff; cursor: pointer; text-decoration: none; margin: 12px 8px 0 0; }
-  button.plain { background: transparent; color: var(--accent); border: 1px solid var(--line); }
-  button:disabled { opacity: .5; cursor: default; }
-  .feat { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+  code { font-size: .9em; }
+  .muted, small { color: var(--hd-c-fg-secondary, #505050); }
+  .card { background: var(--hd-c-surface, #fff); border-radius: var(--hd-radius-card, 8px); padding: var(--hd-space-page, 16px);
+          margin: var(--hd-space-page, 16px) 0; box-shadow: 0 0 0 1px var(--hd-c-divider, rgba(0,0,0,.1)); }
+  label { display: block; font-size: var(--hd-font-size-small, 13px); color: var(--hd-c-fg-secondary, #505050); margin: 12px 0 4px; }
+  input[type=text], input[type=password], select {
+    width: 100%; font: inherit; color: var(--hd-surface-field-fg, inherit); background: var(--hd-surface-field, transparent);
+    padding: 10px 16px; border: 1px solid var(--hd-c-divider, rgba(0,0,0,.15)); border-radius: var(--hd-radius-pill, 999px); outline: none; }
+  select { appearance: none; padding-right: 40px; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--hd-c-focus, #4591FF); outline-offset: 2px; }
+  button, a.button { display: inline-block; font: inherit; font-size: var(--hd-font-size-button, 15px); font-weight: var(--hd-font-weight-bold, 700);
+    border: 0; border-radius: var(--hd-radius-pill, 999px); padding: 10px 22px; background: var(--hd-color-accent-default, #4591FF); color: #fff;
+    cursor: pointer; text-decoration: none; margin: 12px 8px 0 0; }
+  button.plain { background: transparent; color: var(--hd-c-accent-text, #1C51AF); box-shadow: inset 0 0 0 1px var(--hd-c-divider, rgba(0,0,0,.15)); }
+  button:disabled { opacity: .45; cursor: default; }
+  .feat { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; margin: 0; border-top: 1px solid var(--hd-c-divider, rgba(0,0,0,.1));
+          color: var(--hd-c-fg, inherit); font-size: var(--hd-font-size-default, 16px); cursor: pointer; }
   .feat:first-of-type { border-top: 0; }
-  .feat input { margin-top: 4px; width: 20px; height: 20px; flex: none; }
-  .feat b { display: block; font-weight: 600; }
-  .feat small { color: var(--muted); }
-  .err { color: var(--err); }
-  .ok { color: var(--ok); }
-  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 50vh; overflow: auto; background: var(--bg); padding: 8px; border-radius: 8px; }
+  .feat b { display: block; font-weight: var(--hd-font-weight-bold, 700); }
+  .feat small { display: block; font-size: var(--hd-font-size-small, 13px); }
+  /* ticks and choices as in the web app: an accent square or circle with a white mark */
+  .feat input { appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 2px solid var(--hd-c-fg-tertiary, #6A6A6A);
+                border-radius: var(--hd-radius-control, 6px); display: grid; place-content: center; cursor: pointer; }
+  .feat input[type=radio] { border-radius: 50%; }
+  .feat input:checked { background: var(--hd-color-accent-default, #4591FF); border-color: var(--hd-color-accent-default, #4591FF); }
+  .feat input[type=checkbox]:checked::after { content: ""; width: 6px; height: 11px; margin-top: -2px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .feat input[type=radio]:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+  .err { color: var(--hd-color-negative, #D6222A); }
+  .ok { color: var(--hd-color-positive, #3E8E1E); }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 50vh; overflow: auto; background: var(--hd-c-bg, #f2f2f4);
+        padding: 8px; border-radius: var(--hd-radius-control, 6px); }
   .hide { display: none; }
 </style>
 </head>

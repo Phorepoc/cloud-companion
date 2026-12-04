@@ -17,3 +17,5 @@ deploy/hub/.env.phecloud
 deploy/hub/.env.stalwart
 /web/src/css/symbols.woff2
 web/test/screenshots/
+internal/host/style/setup.css
+cmd/pheandroid/style/page.css

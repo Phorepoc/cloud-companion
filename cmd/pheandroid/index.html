@@ -1,41 +1,63 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-<html lang="en">
+<html lang="en" data-hd-mode="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Android</title>
+<link rel="stylesheet" href="./page.css">
 <style>
-:root { --bg:#f4f5f7; --fg:#1b1f24; --muted:#5b6672; --card:#ffffff; --line:#d5dae0; --accent:#1a5fb4; }
-@media (prefers-color-scheme: dark) { :root { --bg:#14171a; --fg:#e8eaed; --muted:#9aa4af; --card:#1d2227; --line:#323a42; --accent:#7ab0ff; } }
+/* the Etesian look from the design tokens in page.css (built into the bridge from the design packages). Android is a media
+   page: dark, as in the web app's Hybrid mode. Values after a comma are used only if page.css is missing. */
 * { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.4 system-ui, sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:12px 16px; gap:10px; }
-.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:center; }
-button, .b { font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; min-height:44px; cursor:pointer; display:inline-flex; align-items:center; }
-button:focus-visible, canvas:focus-visible, label:focus-within .b { outline:3px solid var(--accent); outline-offset:2px; }
-#screen { background:#000; border:1px solid var(--line); border-radius:10px; max-width:100%; max-height:calc(100vh - 190px); touch-action:none; cursor:pointer; }
-#info, #msg { color:var(--muted); font-size:14px; text-align:center; min-height:1.4em; }
-input[type=text] { font:inherit; padding:8px; min-height:44px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); }
+html { color-scheme: dark; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--hd-c-bg, #000); color: var(--hd-c-fg, #fff);
+       font: var(--hd-font-weight-light, 300) var(--hd-font-size-default, 16px)/1.4 var(--hd-font-family-light, sans-serif); }
+/* the title bar: the dark chrome of the web app's header */
+.bar { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 0 8px;
+       background: linear-gradient(var(--hd-c-toolbar-from, #2a2a2a), var(--hd-c-toolbar-to, #111)); box-shadow: inset 0 -1px 0 var(--hd-c-divider, #333); }
+.bar h1 { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0 8px; font: var(--hd-font-weight-light, 300) var(--hd-font-size-xlarge, 21px)/1 var(--hd-font-family-light, sans-serif); }
+.tool { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--hd-radius-control, 6px);
+        background: none; color: inherit; cursor: pointer; }
+.tool:hover { background: var(--hd-c-pressed, rgba(255,255,255,.08)); }
+.tool[aria-pressed="true"] { color: var(--hd-color-accent-default, #4591FF); }
+.tool svg { width: 24px; height: 24px; fill: currentColor; }
+.sep { width: 1px; height: 24px; margin: 0 4px; background: var(--hd-c-divider, #333); }
+/* F-Droid: a compact field that opens in the bar */
+.fd { display: inline-flex; align-items: center; gap: 2px; }
+.fd input { width: 160px; height: 36px; padding: 0 14px; border: 1px solid var(--hd-c-divider, #444); border-radius: var(--hd-radius-pill, 999px);
+            font: inherit; font-size: var(--hd-font-size-small, 13px); color: var(--hd-surface-field-fg, #fff); background: var(--hd-surface-field, #1c1c1c); }
+button:focus-visible, canvas:focus-visible, input:focus-visible, label.tool:focus-within { outline: 2px solid var(--hd-c-focus, #4591FF); outline-offset: 2px; }
+/* the screen gets everything else */
+main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; }
+#screen { background: #000; border-radius: var(--hd-radius-card, 8px); box-shadow: 0 0 0 1px var(--hd-c-divider, #333);
+          max-width: 100%; max-height: calc(100vh - 120px); touch-action: none; cursor: pointer; }
+#info, #msg { color: var(--hd-c-fg-secondary, #c8c8c8); font-size: var(--hd-font-size-small, 13px); text-align: center; min-height: 1.4em; margin: 0; }
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<h1 style="font-size:1.1rem;margin:0">Android</h1>
-<div class="row" role="toolbar" aria-label="Android keys">
-  <button data-k="4">Back</button><button data-k="3">Home</button><button data-k="187">Recent</button>
-  <button id="sound" aria-pressed="false">Sound off</button>
-  <button id="copyfrom">Copy from phone</button><button id="pasteto">Paste to phone</button>
-  <button id="reconnect">Reconnect</button>
-</div>
-<div class="row" role="group" aria-label="Install apps">
-  <label style="cursor:pointer"><input id="apk" type="file" accept=".apk,application/vnd.android.package-archive" hidden><span class="b">Install an APK file</span></label>
-  <input id="pkg" type="text" placeholder="F-Droid package, e.g. org.fossify.notes" aria-label="F-Droid package name" size="34" autocomplete="off" spellcheck="false">
-  <button id="fd">Install from F-Droid</button>
-</div>
-<div id="msg" role="status"></div>
-<canvas id="screen" width="360" height="640" tabindex="0" role="application" aria-label="Android screen: click or touch to tap, type to enter text"></canvas>
-<div id="info" role="status">Connecting</div>
+<header class="bar" role="toolbar" aria-label="Android">
+  <button class="tool" data-k="4" title="Back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+  <button class="tool" data-k="3" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h6v-6h2v6h6v-8h3z"/></svg></button>
+  <button class="tool" data-k="187" title="Recent apps" aria-label="Recent apps"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zm2 2v10h10V7z"/></svg></button>
+  <h1>Android</h1>
+  <button class="tool" id="sound" aria-pressed="false" title="Sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg></button>
+  <button class="tool" id="copyfrom" title="Copy from Android" aria-label="Copy from Android"><svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg></button>
+  <button class="tool" id="pasteto" title="Paste to Android" aria-label="Paste to Android"><svg viewBox="0 0 24 24"><path d="M19 2h-4.2A3 3 0 0 0 12 0a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2m-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2m7 18H5V4h2v3h10V4h2z"/></svg></button>
+  <span class="sep" aria-hidden="true"></span>
+  <label class="tool" title="Install an APK file" aria-label="Install an APK file"><input id="apk" type="file" accept=".apk,application/vnd.android.package-archive" hidden><svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7zM5 18v2h14v-2z"/></svg></label>
+  <button class="tool" id="fdBtn" aria-expanded="false" aria-controls="fdBox" title="Install from F-Droid" aria-label="Install from F-Droid"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16m1-13h-2v4H7v2h4v4h2v-4h4v-2h-4z"/></svg></button>
+  <span id="fdBox" class="fd" hidden><input id="pkg" type="text" placeholder="F-Droid package" aria-label="F-Droid package name, for example org.fossify.notes" title="F-Droid package name, for example org.fossify.notes" autocomplete="off" spellcheck="false"><button class="tool" id="fd" title="Install" aria-label="Install"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></button></span>
+  <button class="tool" id="reconnect" title="Reconnect" aria-label="Reconnect"><svg viewBox="0 0 24 24"><path d="M17.7 6.3A8 8 0 1 0 19.7 14h-2.1A6 6 0 1 1 12 6c1.7 0 3.1.7 4.2 1.8L13 11h7V4z"/></svg></button>
+</header>
+<main>
+  <p id="msg" role="status"></p>
+  <canvas id="screen" width="360" height="640" tabindex="0" role="application" aria-label="Android screen: click or touch to tap, type to enter text"></canvas>
+  <p id="info" role="status">Connecting</p>
+</main>
 <script type="module">
-// The standalone page: the same module the web app uses (stream.js), with plain controls around it.
+// The standalone page: the same module the web app uses (stream.js), with the controls in the title bar.
 import { AndroidStream } from './stream.js'
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search)
 let last = {}
@@ -57,10 +79,12 @@ const stream = new AndroidStream($('screen'), {
 })
 const connect = () => stream.connect(q.get('t') || '', { codec: q.get('codec'), size: q.get('size'), fps: q.get('fps'), kbps: q.get('kbps'), kind: q.get('kind'), audio: q.get('audio') !== '0' })
 document.querySelectorAll('button[data-k]').forEach((b) => b.addEventListener('click', () => stream.key(+b.dataset.k)))
-$('sound').addEventListener('click', (e) => { const on = !stream.soundOn; stream.setSound(on); e.target.textContent = on ? 'Sound on' : 'Sound off'; e.target.setAttribute('aria-pressed', String(on)) })
+$('sound').addEventListener('click', (e) => { const on = !stream.soundOn; stream.setSound(on); e.currentTarget.setAttribute('aria-pressed', String(on)) })
 $('copyfrom').addEventListener('click', () => stream.copyFromPhone())
 $('pasteto').addEventListener('click', () => stream.pasteToPhone())
 $('reconnect').addEventListener('click', connect)
+$('fdBtn').addEventListener('click', (e) => { const open = $('fdBox').hidden; $('fdBox').hidden = !open; e.currentTarget.setAttribute('aria-expanded', String(open)); if (open) $('pkg').focus() })
+$('pkg').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('fd').click() })
 $('apk').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) stream.installApk(f); e.target.value = '' })
 $('fd').addEventListener('click', () => { const id = $('pkg').value.trim(); if (id) stream.installFdroid(id) })
 connect()
