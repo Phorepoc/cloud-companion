@@ -19,7 +19,8 @@
     <header class="ph-fhead">
       <h2 class="ph-fhead__title">{{ crumbs.length ? crumbs[crumbs.length - 1].name : 'Files' }}</h2>
       <nav class="ph-crumbs" aria-label="Folder">
-        <button type="button" class="hd-sqh" :aria-current="!crumbs.length ? 'page' : undefined" data-test="files-crumb-root" @click="go('')">Files</button>
+        <!-- at the top the title already says Files: the path starts with the first folder -->
+        <button v-if="crumbs.length" type="button" class="hd-sqh" :aria-current="!crumbs.length ? 'page' : undefined" data-test="files-crumb-root" @click="go('')">Files</button>
         <template v-for="(c, i) in crumbs" :key="c.path"><q-icon name="sym_o_chevron_right" size="16px" aria-hidden="true" />
           <button type="button" class="hd-sqh" :aria-current="i === crumbs.length - 1 ? 'page' : undefined" @click="go(c.path)">{{ c.name }}</button></template>
         <span class="ph-crumbs__n">{{ entries.length }} item{{ entries.length === 1 ? '' : 's' }}</span>

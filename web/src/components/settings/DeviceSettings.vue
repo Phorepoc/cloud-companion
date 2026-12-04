@@ -173,7 +173,7 @@ async function forgetIt() {
 .ph-keys li { display: flex; align-items: center; justify-content: space-between; gap: var(--ph-s3); padding: var(--ph-s3) 0; border-bottom: 1px solid var(--hd-c-divider); }
 .ph-note { display: flex; gap: var(--ph-s2); align-items: flex-start; padding: var(--ph-s3); border-radius: var(--hd-radius-card); background: var(--ph-surface-2, var(--ph-bg)); }
 .ph-error { display: flex; gap: var(--ph-s2); align-items: flex-start; color: var(--ph-negative); }
-.ph-dialog { width: min(92vw, 440px); background: var(--ph-surface); color: var(--ph-text); }
+.ph-dialog { width: min(92vw, 440px); background: var(--hd-surface-overlay); color: var(--hd-c-fg); }
 .ph-dialog p { margin: var(--ph-s3) 0 0; }
 .ph-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.15rem; letter-spacing: 0.04em; padding: var(--ph-s3); border-radius: var(--ph-r-control); background: var(--ph-surface-2, var(--ph-bg)); word-break: break-all; user-select: all; }
 .ph-actions { display: flex; align-items: center; gap: var(--ph-s4); }

@@ -20,7 +20,7 @@
           </div>
           <div class="ph-small ph-muted">Connected {{ fmt(d.created) }}. Last seen {{ d.seen ? fmt(d.seen) : 'never' }}.</div>
         </div>
-        <q-btn flat color="negative" label="Sign out" :disable="d.revoked || d.id === state.dev" :data-test="'revoke-' + d.id"
+        <q-btn v-if="d.id !== state.dev" flat color="negative" label="Sign out" :disable="d.revoked" :data-test="'revoke-' + d.id"
                :aria-label="'Sign out ' + (d.name || d.id)" @click="confirm(d)" />
       </li>
     </ul>
@@ -29,11 +29,12 @@
     <section v-if="state.admin" class="ph-apppw" aria-labelledby="apppw-h">
       <div class="ph-head2">
         <HdSectionHeader id="apppw-h" title="App passwords" class="col" />
-        <q-btn unelevated color="primary" icon="sym_o_add" label="Add a device" data-test="apppw-new" @click="addOpen = true; addName = ''; addDays = 0; addError = ''" />
+        <q-btn unelevated color="primary" icon="sym_o_add" label="Add a device" :disable="noHub" data-test="apppw-new" @click="addOpen = true; addName = ''; addDays = 0; addError = ''" />
       </div>
       <p class="ph-muted">Phones and apps that can't sign in the usual way (for mail, calendar and contacts) each get their own password. You can revoke it here at any time.</p>
-      <q-banner v-if="apppwError" inline-actions class="ph-note is-error q-mb-md" role="alert">{{ apppwError }}</q-banner>
-      <HdStatusState v-if="apppwLoaded && !apppws.length && !apppwError" icon="lock" title="No app passwords yet" text="Add a device to get a password for it." />
+      <p v-if="noHub" class="ph-note" role="note" data-test="apppw-no-hub"><q-icon name="sym_o_info" size="20px" aria-hidden="true" /> Mail, contacts and calendar isn't set up on this server, so app passwords aren't available.</p>
+      <q-banner v-else-if="apppwError" inline-actions class="ph-note is-error q-mb-md" role="alert">{{ apppwError }}</q-banner>
+      <HdStatusState v-if="apppwLoaded && !apppws.length && !apppwError && !noHub" icon="lock" title="No app passwords yet" text="Add a device to get a password for it." />
       <ul v-if="apppws.length" class="ph-list" data-test="apppw-list">
         <li v-for="p in apppws" :key="p.id" class="ph-row" :data-test="'apppw-row-' + p.id">
           <HdThumbnail icon="lock" :size="32" color="#6A6A6A" />
@@ -119,6 +120,7 @@ function confirm(d: DeviceInfo) {
 const apppws = ref<AppPassword[]>([])
 const apppwLoaded = ref(false)
 const apppwError = ref('')
+const noHub = ref(false)   // the mail hub is not set up: app passwords are for it, so there are none to add
 const addOpen = ref(false)
 const addName = ref('')
 const addDays = ref(0)
@@ -131,10 +133,12 @@ const created = ref({ name: '', secret: '', owner: '', domain: '' })
 async function loadPw() {
   if (!state.admin) return
   apppwError.value = ''
+  noHub.value = false
   try {
     apppws.value = (await hubCall({ op: 'apppw.list' })).apppws || []
   } catch (e) {
-    apppwError.value = /not set up/i.test((e as Error).message) ? 'Mail, contacts and calendar isn\'t set up on this server, so app passwords aren\'t available.' : (e as Error).message
+    noHub.value = /not set up/i.test((e as Error).message)
+    if (!noHub.value) apppwError.value = (e as Error).message
   } finally {
     apppwLoaded.value = true
   }

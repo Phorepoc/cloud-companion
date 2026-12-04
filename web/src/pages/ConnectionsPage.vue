@@ -469,7 +469,7 @@ watch(adding, (open) => { if (!open) { tgReset(); ncReset() } }) // a closed dia
 .ph-ok { color: var(--ph-positive, #1b7f3b); display: flex; gap: var(--ph-s2); align-items: flex-start; }
 .ph-error { display: flex; gap: var(--ph-s2); align-items: flex-start; color: var(--ph-negative); }
 .ph-note { display: flex; gap: var(--ph-s2); align-items: flex-start; padding: var(--ph-s3); border-radius: var(--hd-radius-card); background: var(--ph-surface-2, var(--ph-bg)); }
-.ph-dialog { width: min(94vw, 480px); background: var(--ph-surface); color: var(--ph-text); max-height: 90vh; overflow: auto; }
+.ph-dialog { width: min(94vw, 480px); background: var(--hd-surface-overlay); color: var(--hd-c-fg); max-height: 90vh; overflow: auto; }
 .ph-form { display: flex; flex-direction: column; gap: var(--ph-s3); }
 .ph-two { display: grid; grid-template-columns: 1fr 110px; gap: var(--ph-s2); }
 .ph-oauth { display: flex; flex-wrap: wrap; gap: var(--ph-s2); }
