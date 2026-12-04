@@ -1,96 +1,64 @@
-# The Browser page: Firefox on your server
+# The Browser page
 
-The Browser page shows Firefox running in its own container (`deploy/browser`), streamed to the page by Neko's server. The tabs,
-address bar, menus and dialogs are Cloud Companion's own; nothing of Neko's interface is used. Cloud Companion is single-user, so
-there is one Firefox and one profile, shared by all your devices: a tab opened on the phone is there on the laptop.
+The Browser page runs Firefox on your server and shows it in the web app. The tabs, address bar, menus and dialogs are
+Cloud Companion's own. There is one Firefox shared by all your devices, so a tab you open on your phone is there on your
+laptop too.
 
 ## Turning it on
 
-- **A board** (installed from a Cloud Companion image): Settings, Features, **Browser**. It needs an 8 GB board and asks for the
-  server's address on your network (the picture goes straight to your devices over UDP 59100-59120).
-- **By hand**: `docker compose -f docker-compose.yml -f docker-compose.browser.yml up -d`, with `PHECLOUD_BROWSER_PASSWORD` and
-  `PHECLOUD_BROWSER_SECRET` (long random strings) and `PHE_BROWSER_IP` (the address your devices reach the server at).
+- **On a board** (installed from a Cloud Companion image): open **Settings → Features → Browser**. It needs a board with
+  8 GB of memory, and asks for the server's address on your network.
+- **By hand**: run `docker compose -f docker-compose.yml -f docker-compose.browser.yml up -d`. Set
+  `PHECLOUD_BROWSER_PASSWORD` and `PHECLOUD_BROWSER_SECRET` to long random strings, and `PHE_BROWSER_IP` to the address
+  your devices reach the server at.
 
-The page needs a secure address (https, or localhost): its requests are signed with the device's key.
+The picture goes straight to your devices over UDP ports 59100 to 59120, so those must be reachable. The page also needs
+a secure address (https, or localhost).
 
 | Setting | What it does |
 |---|---|
-| `PHE_BROWSER_MEM` (3g), `PHE_BROWSER_CPUS` (2) | the container's limits; the memory also sets how many tabs stay loaded |
-| `PHE_BROWSER_CA` | a CA certificate (PEM, a path inside the container) Firefox trusts too, for sites on your own network |
-| `PHECLOUD_DOWNLOADS_AT` | where Files' Downloads folder is inside Cloud Companion, if you moved `PHECLOUD_FILES_DIR` |
+| `PHE_BROWSER_MEM` (default `3g`), `PHE_BROWSER_CPUS` (default `2`) | the container's memory and CPU limits. The memory also decides how many tabs stay loaded |
+| `PHE_BROWSER_CA` | a CA certificate (PEM file, path inside the container) that Firefox should trust, for sites on your own network |
+| `PHECLOUD_DOWNLOADS_AT` | where the Downloads folder is, if you moved `PHECLOUD_FILES_DIR` |
 
-## How it fits together
+## What it does
 
-- **Picture and input**: Neko's WebRTC stream through `@m1k1o/neko`'s client (`web/src/browserEngine.ts`). Cloud Companion
-  proxies Neko's API (`/phe/browser/neko/`); only the media goes directly. Each device logs in to Neko as itself.
-- **Everything else**: our Firefox extension (`deploy/browser/ext`) talks to Cloud Companion (`/phe/browser/ext`), which relays to
-  the Browser pages (`/phe/browser/bridge`): tabs, navigation, zoom, downloads, Desktop site, bookmarks and history, file inputs,
-  passkeys, and the security of each page (Firefox's view of the connection, not just "https").
-- **Screen size**: Xorg offers 110 sizes (`deploy/browser/xorg.conf`), phones and tablets in portrait included; the device in use
-  (the one pressed or focused last) gets the largest that fits it.
-
-## Old phones: the phone link
-
-Phones that can't run a modern web page (the Nokia 701 and its kind) use the same Firefox through the phone link instead of the
-stream: Cloud Companion lays the page out at the phone's width and sends it as tiles, with its fixed parts, scroll boxes and tap
-regions; the phone scrolls and highlights on its own (`client/`, `docs/status.md`). Each phone view is a tab in a small window of
-its own, behind the window the Browser page streams (it opens beyond the screen's edge and is titled before it comes in, so it
-never shows in the picture), so the two never get in each other's way.
-
-Each paired device has **its own Firefox container** (its own cookies): a sign-in on one phone is not on another phone, nor in the
-Browser page. The phone's cookies are kept by Cloud Companion per device as before. What else is the phone's own:
-
-- **Taps** are Firefox's own input events (`isTrusted` is true, with user activation, so downloads, popups and the clipboard work),
-  made by the bridge extension's privileged half (`deploy/browser/ext/phe-parent.js`, a WebExtension experiment that
-  `deploy/browser/mozilla.cfg` allows; no remote-control port is open). Typing goes through the editor and is trusted too. If a
-  Firefox did not allow the privileged half, a tap falls back to events made inside the page (`isTrusted` false).
-- **A certificate Firefox refuses** is put to the phone ("continue anyway?"); on yes, Firefox makes its temporary exception for that
-  site (it lasts until the container restarts, and applies to every device) and the page loads.
-- **Downloads** started in a phone's view are reported to that phone and saved to Files, Downloads. A navigation that is itself a
-  download (a link to an attachment) leaves the view on the page it was on.
-
-The phone link's browser is part of this add-on: without it (no `docker-compose.browser.yml`, Browser off in Features) the rest of
-Cloud Companion runs as before and a phone's browser says it is not set up.
-
-## Your data
-
-Everything stays with Cloud Companion; the container itself keeps nothing:
-
-- the Firefox profile (sign-ins, cookies (one container per phone, plus the Browser page's own), settings, bookmarks, history) is the `phecloud-browser` volume;
-- downloads go to Files, **Downloads** (the `phecloud-downloads` volume, the only part of Cloud Companion's data Firefox sees);
-- on a board, the nightly backup copies both, with every other volume.
-
-## What the page does for you
-
-- **Tabs**: any number. Above a number that fits the container's memory (Settings, Browser shows it, and can set your own), the
-  background tabs used longest ago are unloaded; they stay in the list and load again when picked.
-- **Desktop site**: per tab; off gives the phone version of sites (Firefox for Android's user agent). A phone-sized window opens
-  new tabs that way.
-- **Send to device**: another of your devices asks whether to open the page in the Browser or in its own browser.
-- **Files**: a site's "choose a file" picks files on the device you are using; downloads land in Files.
-- **Clipboard**: paste from your device into a page, copy from a page back to your device.
+- **Tabs**: as many as you like. When there are more than fit in memory, the tabs you haven't used for longest are
+  unloaded. They stay in the list and load again when you pick them. **Settings → Browser** shows the limit and lets you
+  set your own.
+- **Desktop site**: a switch per tab. Off, sites show their phone version.
+- **Send to device**: open the page on another of your devices. That device asks whether to open it in the Browser page
+  or in its own browser.
+- **Files**: when a site asks you to choose a file, you pick it from the device you are using. Downloads go to
+  **Files → Downloads**.
+- **Clipboard**: paste from your device into a page, and copy from a page back to your device.
+- **Bookmarks, history and zoom** work as in any browser.
 
 ## Passkeys
 
-Firefox here has no authenticator of its own. When a site asks for a passkey, our extension sends the request to the device you
-are using, whose own passkeys answer (the OS, a hardware key, a password manager). **Cloud Companion keeps no keys.**
+When a site asks for a passkey, the request goes to the device you are using, and that device's own passkeys answer
+(your phone or computer, a security key, or a password manager). Cloud Companion keeps no keys.
 
-A web page can't make or use a passkey for another site, so the device's app offers a provider to the Browser page
-(`web/src/passkeys.ts`):
+A web page can't answer for another site by itself, so this needs a helper app on your device that offers
+`window.phePasskeys` to the Browser page (see `web/src/passkeys.ts`). Without one, the page tells you, and the site is told
+"not allowed" so it can offer another way to sign in.
 
-```js
-window.phePasskeys = {
-  // kind: 'create' | 'get'; origin: the site's origin; options: its publicKey options as JSON (binary as base64url)
-  // resolves with the credential as PublicKeyCredential.toJSON() makes it, with `origin` in its client data
-  request({ kind, origin, options }) { ... }
-}
-```
+## Old phones
 
-Planned providers: the Etesian app (Android Credential Manager, as a privileged browser that may name the origin) and a helper for
-computers. Without one, the page says so and the site is told "not allowed", so it can offer another way to sign in.
+Phones that can't run modern web pages, like the Nokia 701, use the same Firefox through the phone link. The server lays
+the page out at the phone's width and sends it as pictures. The phone scrolls on its own and sends taps and typing back.
+[architecture.md](architecture.md) explains how.
 
-## Tests
+Each phone has its own cookies, so signing in on one phone doesn't sign you in on another phone or in the Browser page.
+When a site's certificate isn't trusted, the phone asks whether to continue. Files a page downloads are saved to
+**Files → Downloads**. To set up a Phorepoc phone, see [phorepoc-phone.md](phorepoc-phone.md).
 
-`web/test/browser.sh` runs the page against real Firefox: the picture, typing, links, tabs, zoom, Desktop site, Send to device, a
-phone, the clipboard, file inputs, passkeys (with and without a provider), certificates, bookmarks and history, downloads, the
-tab budget and the profile surviving a new container. CI runs it in the "Browser (Firefox)" job.
+Without the browser add-on, the rest of Cloud Companion works as usual, and a phone's browser says it is not set up.
+
+## Your data
+
+The Firefox container keeps nothing itself:
+
+- your sign-ins, cookies, settings, bookmarks and history are in the `phecloud-browser` volume;
+- downloads go to **Files → Downloads** (the `phecloud-downloads` volume, the only part of your data Firefox can see);
+- on a board, the nightly backup copies both.

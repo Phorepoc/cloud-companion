@@ -33,7 +33,7 @@ Send `node` after `hello`, and again whenever the user changes what is allowed. 
 - `event` goes to the connected devices that announced the topic. Every device hears `nodes`/`changed` when another device
   announces.
 
-## Topics and commands so far
+## Topics and commands
 
 | Topic | Kind | Data | When |
 |---|---|---|---|

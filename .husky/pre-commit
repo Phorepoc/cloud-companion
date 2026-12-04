@@ -1,2 +1,3 @@
 npm --prefix web run check
 npm --prefix web/test run check
+sh scripts/check-docs.sh

@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Phorepoc/cloud-companion/releases/latest">Download</a> ·
-  <a href="#getting-started">Getting started</a> ·
-  <a href="docs/browser.md">Browser</a> ·
-  <a href="docs/messaging.md">Messaging</a> ·
+  <a href="https://github.com/Phorepoc/cloud-companion/releases/latest">Download</a> Â·
+  <a href="#getting-started">Getting started</a> Â·
+  <a href="docs/browser.md">Browser</a> Â·
+  <a href="docs/messaging.md">Messaging</a> Â·
   <a href="https://github.com/Phorepoc">Phorepoc</a>
 </p>
 
@@ -29,7 +29,7 @@
 Cloud Companion is a small server you run yourself, so your devices can keep doing what you need them to, whatever their
 age. It's for one person: you, your devices and your accounts, on a machine you control.
 
-It doesn't mind what you connect to it. A Nokia N9 or a Symbian phone that can no longer open a modern website, an
+It doesn't mind what you connect to it. A Nokia N9 or a Symbian phone that can't open today's websites, an
 Android phone, a laptop, or no phone at all: some people will only want their own cloud desktop in a browser tab, and
 that's a perfectly good way to use it. Old devices are where it helps the most, because they lost the most when the
 services they relied on moved on.
@@ -71,9 +71,15 @@ docker compose up -d
 docker logs phe-cloud
 ```
 
-This pulls the released images from `ghcr.io/phorepoc` (`phecloud`, and `phecloud-android-bridge` for the optional Android page); the compose files default to the release this checkout was made for (v0.2.0;
-`PHECLOUD_VERSION=latest` or another `vX.Y.Z` overrides it). To update, `git pull` and `docker compose pull && docker compose up -d`. To build from this checkout instead (development):
-`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` (the Android bridge: add `-f docker-compose.android.build.yml`). Building needs a GitHub token that can read packages (a classic token with only `read:packages`) in `GITHUB_PACKAGES_TOKEN`: the web app uses the Etesian design packages, which GitHub Packages serves only to signed-in users. The token is passed as a build secret and is not kept in the image.
+This pulls the released images from `ghcr.io/phorepoc`. The compose files use the release this checkout belongs to;
+set `PHECLOUD_VERSION` (`latest` or a `vX.Y.Z`) to pick another. To update: `git pull`, then
+`docker compose pull && docker compose up -d`.
+
+To build from the checkout instead, run
+`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` (add
+`-f docker-compose.android.build.yml` for the Android bridge). Building needs a GitHub token with only `read:packages` in
+`GITHUB_PACKAGES_TOKEN`, because GitHub serves the Etesian design packages only to signed-in users. The token is used as
+a build secret and is not kept in the image.
 
 A brand-new server has no owner yet, so at start it prints a **first-start code** in its log, in a box like this:
 
@@ -87,16 +93,13 @@ A brand-new server has no owner yet, so at start it prints a **first-start code*
 ```
 
 Open <http://127.0.0.1:8080>, type the code in, and that browser becomes your admin device. In **Settings > Security** you
-can add a passkey and get a recovery code. The first-start code stays valid until it is used (once), so there is no
-hurry; every restart of a server that still has no owner prints a new one and the old one stops working. As soon as
-the first owner exists (a passkey is registered or a first device is paired) the code is gone for good and nothing is
-printed any more. The code is stored only as a hash. A phone can use it as well: pairing the first device with it makes
-that phone the admin.
+can add a passkey and get a recovery code.
 
-Prefer to choose the code yourself? Set `PHECLOUD_FIRST_OWNER_CODE` (in `docker-compose.yml`, commented out there): at least
-12 letters, digits, `-` or `_` with at least 6 different characters. The log then only says that it is active and does not
-print it. A weak value is rejected with an error in the log and a generated code is used instead. It works once, only for
-the first owner, and is ignored (with a log line) once the server has an owner.
+The code works once and has no time limit. Each restart prints a new one until the server has an owner; after that,
+no code is printed. A phone can use the code too: pairing the first device with it makes that phone the admin.
+
+Prefer to choose the code yourself? Set `PHECLOUD_FIRST_OWNER_CODE` in `docker-compose.yml`: at least 12 letters,
+digits, `-` or `_`, with at least 6 different characters. A weaker value is refused and a generated code is used instead.
 
 Later admins (another browser or computer, a replacement passkey) need an admin pairing code, valid for 10 minutes:
 `docker exec phe-cloud phecloud paircode --admin`.
@@ -146,16 +149,15 @@ that.
 
 ## Your own software catalogue
 
-Cloud Companion can host a software list for Catalogue, the store on a Phorepoc OS phone. In the web app open **Catalogue**, make a catalogue (public,
-or private with a secret token in its address), and upload installation files: `.sisx`, but also `.apk`, `.exe`, `.deb`, `.AppImage`, `.zip` and
-others, with a name, version and description. It publishes them as an `index.json` in the same format as the official list, with the size and
-SHA-256 of every file. You can also add other lists as sources (the official one, a friend's Cloud Companion, any compatible `index.json`), give
-each a priority, and have the server keep copies of their files, which it only does when the SHA-256 matches the source's listing.
+Cloud Companion can host a software list for Catalogue, the store on a Phorepoc OS phone. In the web app, open
+**Catalogue**, make a catalogue (public, or private with a secret token in its address) and upload installation files
+(`.sisx`, `.apk`, `.exe`, `.deb`, `.AppImage`, `.zip` and more) with a name, version and description. It publishes them
+as an `index.json` in the same format as the official list. You can also add other lists as sources, give each a
+priority, and let the server keep copies of their files.
 
-To use it on a phone, add the catalogue's address (the web app shows it, for a private one it contains the token) as a line in
-`c:\data\pheget\indexes.txt` next to the official list; the phone app has no screen for that yet. Entries for other platforms are not listed by
-the phone. Set `PHECLOUD_PUBLIC_URL` so the addresses in the list are the ones your phone can reach, and use HTTPS beyond your own network.
-Details, the data model and the small extension to the list format: [docs/catalogue.md](docs/catalogue.md).
+To use it on a phone, add the catalogue's address (the web app shows it) as a line in `c:\data\pheget\indexes.txt`.
+Set `PHECLOUD_PUBLIC_URL` so the addresses in the list are ones your phone can reach. [docs/catalogue.md](docs/catalogue.md)
+has the details.
 
 ## The mail hub
 
@@ -171,9 +173,9 @@ or an optional TLS 1.0 listener (`--profile hub-legacy`). [docs/hub.md](docs/hub
 
 ## Messaging
 
-Cloud Companion passes messages between your devices and your services: SMS through your phones, SIP services (your own Asterisk:
-`docker compose --profile asterisk`, or a provider), Matrix (encrypted), XMPP, IRC and Nextcloud Talk today, with Signal and Telegram
-planned. You decide in Connections â†’ Messaging which address goes where. Phones with a SIP or XMPP (Jabber) client (the Nokia N9,
+Cloud Companion passes messages between your devices and your services: SMS through your phones, SIP (your own
+Asterisk with `docker compose --profile asterisk`, or a provider), Matrix (encrypted), XMPP, IRC, Nextcloud Talk, Signal
+and Telegram. In **Connections â†’ Messaging** you decide which address goes where. Phones with a SIP or XMPP (Jabber) client (the Nokia N9,
 Symbian, softphones) can sign in and chat through it: set `PHECLOUD_SIP_LISTEN=:5060` and/or `PHECLOUD_XMPP_LISTEN=:5222` and make
 a login per phone. [docs/messaging.md](docs/messaging.md) explains the rules and has the phone settings.
 
@@ -189,8 +191,8 @@ Photos gathers your pictures in one timeline, newest first: your Immich library 
 
 Your files on Nextcloud, Seafile or any WebDAV server (a NAS, ownCloud, a hosting provider) show up in Files next to the ones kept
 on Cloud Companion, one folder per account. Add them in Connections; Nextcloud signs in with its own approval page, so your
-password never passes through here. They are read-only for now: open, play and download them on any of your devices, and change
-them where they live.
+password never passes through here. They are read-only: open, play and download them on any device, and change them
+where they live.
 
 Files also opens in file managers and phones that speak WebDAV (Dolphin, Nautilus, Windows, iOS Files, Symbian and N9 apps) at
 `/dav/` on this server, with a phone login. TVs, consoles and media players on your home network can play your music, videos
@@ -221,16 +223,12 @@ Please report vulnerabilities privately, as described in `SECURITY.md`.
 
 ## Working on it
 
-`go test -tags goolm ./...` runs the server tests (the tag, or `GOFLAGS=-tags=goolm`, is needed for every build: Matrix
-encryption uses mautrix-go's pure-Go olm instead of cgo and libolm). `sh web/test/db_test.sh` repeats them against PostgreSQL and MariaDB, the
-browser tests are in `web/test/` (TypeScript, run by Node directly with `--experimental-strip-types`; `npm run check` in that
-directory type-checks them), and `make -C client check` tests the phone-side code. GitHub Actions runs all of
-them except the Android tests, which need a Docker host with the `binder_linux` kernel module.
+`go test -tags goolm ./...` runs the server tests. Every Go build needs the `goolm` tag (or `GOFLAGS=-tags=goolm`),
+which builds Matrix encryption in pure Go. The browser tests are in `web/test/`, and `make -C client check` tests the
+phone-side code. `npm install` sets up the git hooks that lint commit messages and type-check the web app.
 
-`npm install` sets up the git hooks: commit messages are linted, and the web app and browser tests are type-checked before each commit.
-
-The server and its admin commands are in `cmd/phecloud`. The web app is in `web/`, the phone-side code in `client/`, and
-the extra containers in `deploy/`. [docs/status.md](docs/status.md) has what works and what's still open.
+The server is in `cmd/phecloud`, the web app in `web/`, the phone-side code in `client/` and the extra containers in
+`deploy/`. [docs/architecture.md](docs/architecture.md) explains how they fit together.
 
 ## Thank you
 
