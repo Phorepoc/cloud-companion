@@ -26,12 +26,9 @@
 
 ---
 
-Cloud Companion is a self-hosted server for one person: your devices, your accounts and your data, on a machine you
-control. It gives any device, old or new, a browser, text messages, mail, calendar, contacts and Android through one
-server.
-
-You can connect a Nokia N9 or Symbian phone, an Android phone, a laptop, or use the web app on its own in a browser tab.
-Older devices benefit most, as many of the services they were built for have changed or closed.
+Cloud Companion is a self-hosted server that gives all your devices a cloud browser, messaging, mail, calendar, contacts
+and Android. It works with any modern browser and with older phones, such as the Nokia N9 and Symbian devices, whose
+original services have been discontinued.
 
 Cloud Companion is a [Phorepoc](https://github.com/Phorepoc) project. Its web desktop uses the
 [Etesian](https://etesian-design.com) design language, and Phorepoc OS phones gain extra features such as pairing and the
@@ -39,14 +36,13 @@ Catalogue store. Neither Phorepoc nor Etesian is required.
 
 - **Browser in the cloud** (optional). Firefox runs on your server. The web app displays it, and phones that cannot run
   modern web pages receive it through the phone link. Browser includes tabs, bookmarks, history, zoom, downloads to
-  Files, passkeys answered by the device you are using, a shared clipboard and a **Desktop site** switch. Your sign-ins
-  stay on your server, and a page you open on one device is available on the next. See [Browser](docs/browser.md).
+  Files, passkeys answered by the device you are using, a shared clipboard and a **Desktop site** switch. Sign-ins stay on
+  your server. See [Browser](docs/browser.md).
 - **Messaging gateway.** SIP and XMPP phones and the web app can reach SMS, Matrix, XMPP, IRC, Nextcloud Talk, Signal and
   Telegram. You decide which address is routed where.
-- **Web app.** An installable app for any device that brings together a browser, your text messages (sent through your
-  own phone), mail, calendar and contacts.
-- **Mail, calendar and contacts for older phones** (optional). An optional hub provides Exchange ActiveSync, CalDAV and
-  CardDAV, so phones that support any of these protocols work without extra software.
+- **Web app.** An installable web app with the browser, text messages (sent through your phone), mail, calendar and
+  contacts.
+- **Mail, calendar and contacts for older phones** (optional). A hub provides Exchange ActiveSync, CalDAV and CardDAV.
 - **Android in a browser tab** (optional). An Android system runs on your server and streams to a web page, with touch,
   keyboard, sound and clipboard.
 
