@@ -42,7 +42,15 @@ try {
   for (let i = 0; i < 5; i++) { await more('tab-new'); await p.waitForTimeout(150) }
   await until(async () => (await tabCount()) === n + 5, 'five new tabs, more than the old limit'); step('five quick new tabs, past the old limit of three')
   await more('other-devices'); await p.waitForSelector('[data-test=others-dialog]')
-  for (let i = 0; i < 5; i++) { await p.locator('[data-test=others-dialog] [aria-label^=Close]').last().click(); await p.waitForTimeout(150) }
+  // one at a time, each until the count drops: a click on a row that is already going away is lost (Firefox re-renders later)
+  for (let i = 0; i < 5; i++) {
+    const before = await tabCount(); let last = 0
+    await until(async () => {
+      if ((await tabCount()) < before) return true
+      if (Date.now() - last > 1000) { last = Date.now(); await p.locator('[data-test=others-dialog] [aria-label^=Close]').last().click().catch(() => {}) }
+      return false
+    }, 'closing tab ' + (i + 1))
+  }
   await until(async () => (await tabCount()) === n, 'closing them'); await p.keyboard.press('Escape'); step('closing them from Tabs on your devices')
   await p.waitForTimeout(500); await p.click(".x-bf__row [aria-label^='More']"); await p.click('[data-test=zoom-in]')
   await until(async () => (await p.textContent('[data-test=zoom-pct]')) === '125%', 'zoom'); await p.click('[data-test=zoom-out]'); await p.keyboard.press('Escape'); step('Zoom')
