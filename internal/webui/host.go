@@ -35,12 +35,16 @@ type hostAPI struct {
 }
 
 func newHostAPI(a *auth, sock string) *hostAPI {
-	go markOwned(a, filepath.Dir(sock))
-	return &hostAPI{a: a, sock: sock, c: &http.Client{Transport: &http.Transport{
+	go markOwned(a, sock)
+	return &hostAPI{a: a, sock: sock, c: newHostClient(sock)}
+}
+
+func newHostClient(sock string) *http.Client {
+	return &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 		},
-	}}}
+	}}
 }
 
 var hostID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
@@ -149,16 +153,25 @@ func (h *hostAPI) do(ctx context.Context, method, path string, body io.Reader) (
 	return h.c.Do(req)
 }
 
-// markOwned tells the host manager, through the socket's folder that a board mounts here, once the server has an owner: its setup page
-// keeps the link with the first-owner code until then (internal/host/setup.go). Elsewhere there is no folder and this stops at once.
-func markOwned(a *auth, dir string) {
+// markOwned tells the host manager over its socket, once the server has an owner, so its setup page stops handing over the
+// first-owner link (internal/host/setup.go). A server set up by hand has no socket folder and this stops at once.
+func markOwned(a *auth, sock string) {
+	h := newHostClient(sock)
 	for {
-		if _, err := os.Stat(dir); err != nil {
+		if _, err := os.Stat(filepath.Dir(sock)); err != nil {
 			return
 		}
 		if !a.st.Uninitialised() {
-			os.WriteFile(filepath.Join(dir, "owned"), nil, 0o644)
-			return
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			req, _ := http.NewRequestWithContext(ctx, "POST", "http://phehost/v1/owned", nil)
+			res, err := h.Do(req)
+			cancel()
+			if err == nil {
+				res.Body.Close()
+				if res.StatusCode < 300 {
+					return
+				}
+			}
 		}
 		time.Sleep(3 * time.Second)
 	}

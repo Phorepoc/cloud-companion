@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -21,6 +22,15 @@ func (m *Manager) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/system", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"board": m.Board})
+	})
+	// Cloud Companion has its first owner: the setup page can stop handing over the first-owner link (setup.go). Kept in the state
+	// folder, so it holds across restarts.
+	mux.HandleFunc("POST /v1/owned", func(w http.ResponseWriter, r *http.Request) {
+		if err := os.WriteFile(m.OwnedFile(), nil, 0o644); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /v1/features", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"features": m.Features()})
@@ -261,3 +271,6 @@ func rootStorage(mountinfo string) string {
 	}
 	return ""
 }
+
+// OwnedFile marks that Cloud Companion has its first owner (POST /v1/owned).
+func (m *Manager) OwnedFile() string { return filepath.Join(m.StateDir, "owned") }
