@@ -7,3 +7,5 @@ profiles: [android]
 needs: { memory: 3G, arch: [amd64, arm64] }   # arm64: a Pi 4 or 5 with 4 GB or more (its MemTotal reads under 4 GiB); Pi 5 boots the 4K-page kernel8.img
 settings:
   - { key: secret, label: Bridge secret, env: PHECLOUD_ANDROID_SECRET, generate: true, secret: true }
+url: https://github.com/remote-android/redroid-doc
+logo: android
