@@ -62,6 +62,17 @@ func main() {
 		log.Error("state", "err", err)
 		os.Exit(1)
 	}
+	// a release that changed the manager's systemd files (new flags): put them in place and let systemd start the manager again
+	if changed, err := host.RefreshUnits(*compose, "/etc/systemd/system"); err != nil {
+		log.Warn("refreshing the systemd files", "err", err)
+	} else if changed {
+		if out, err := hostExec(context.Background(), "systemctl", "daemon-reload"); err != nil {
+			log.Warn("systemctl daemon-reload", "err", err, "out", string(out))
+		} else {
+			log.Info("the manager's systemd files changed: restarting with them")
+			os.Exit(0)
+		}
+	}
 	log.Info("board", "model", m.Board.Model, "arch", m.Board.Arch, "memory", m.Board.Memory)
 
 	os.Remove(*sock)
