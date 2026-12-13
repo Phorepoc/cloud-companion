@@ -92,7 +92,12 @@ settings:                        # generate: made by the manager; secret: never 
   - { key: password, label: Database password, env: PHECLOUD_DB_PASSWORD, generate: true, secret: true }
 env:
   PHECLOUD_DB: postgres://phecloud:${PHECLOUD_DB_PASSWORD}@postgres:5432/phecloud?sslmode=disable
+url: https://www.postgresql.org/ # the service's website: the card's "More info"
+logo: postgresql                 # a Simple Icons slug; without one the card shows the title's initial
 ```
+
+After adding or changing a `logo`, run `node --experimental-strip-types web/scripts/logos.ts` from `web/` to update
+`internal/host/logos.json`. The logos and their licences are listed in `web/public/LOGOS.md`.
 
 ## Back up and restore
 

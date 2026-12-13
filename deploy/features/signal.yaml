@@ -4,3 +4,5 @@ title: Signal
 about: "Send and receive Signal messages in Chats, linked to the Signal app on your phone."
 profiles: [signal]
 needs: { memory: 300M }
+url: https://github.com/bbernhard/signal-cli-rest-api
+logo: signal

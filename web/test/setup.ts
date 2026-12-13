@@ -19,7 +19,7 @@ const BASE = process.env.BASE || 'http://127.0.0.1'
 const OUT = process.env.OUT || '.'
 const PASS = 'correct horse battery staple'
 const browser = await firefox.launch()
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', serviceWorkers: 'block', ignoreHTTPSErrors: true, timezoneId: 'Europe/Athens' })
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'light', serviceWorkers: 'block', ignoreHTTPSErrors: true, timezoneId: 'Europe/Athens' })
 const page = await ctx.newPage()
 const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))
@@ -52,7 +52,20 @@ assert.match(await page.textContent('#setupErr') || '', /don't match/, 'two diff
 await card('pass')
 await page.fill('#pass2', PASS)
 await page.click('#stepNext'); await card('features')
+// features are cards: Add marks one for setup ("Added ✓"), pressed again it is taken out; More info opens the service's website
+const add = page.locator('[data-test=setup-feature-signal]')
+assert.equal(await add.textContent(), 'Add')
+assert.match(await page.locator('[data-feature=signal] a').getAttribute('href') || '', /^https:\/\//, 'More info links the service')
+assert.equal(await page.locator('[data-feature=signal] a').getAttribute('target'), '_blank')
+assert(await page.locator('[data-feature=signal] img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), 'the logo shows (CSP img-src data:)')
+await add.click()
+assert.equal(await add.textContent(), 'Added ✓'); assert.equal(await add.getAttribute('aria-pressed'), 'true')
 await page.screenshot({ path: `${OUT}/setup-2-features.png`, fullPage: true })
+await page.emulateMedia({ colorScheme: 'dark' }); await page.waitForTimeout(200)
+await page.screenshot({ path: `${OUT}/setup-2-features-dark.png`, fullPage: true })
+await page.emulateMedia({ colorScheme: 'light' })
+await add.click()
+assert.equal(await add.textContent(), 'Add', 'pressed again, the feature is taken out')
 await page.click('#stepNext'); await card('ssh')
 assert(await page.locator('#sshBox').isHidden(), 'no SSH password until SSH is chosen')
 await page.check('#sshOn'); await page.fill('#sshPass', 'short')

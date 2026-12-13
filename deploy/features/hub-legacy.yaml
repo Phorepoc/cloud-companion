@@ -5,3 +5,5 @@ about: "Lets phones that only support TLS 1.0 sync mail. Newer phones don't need
 profiles: [hub-legacy]
 requires: [hub]
 needs: { memory: 32M }
+url: https://nginx.org/
+logo: nginx

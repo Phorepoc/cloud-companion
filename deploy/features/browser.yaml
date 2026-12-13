@@ -8,3 +8,5 @@ settings:
   - { key: password, label: Stream password, env: PHECLOUD_BROWSER_PASSWORD, generate: true, secret: true }
   - { key: secret, label: Extension secret, env: PHECLOUD_BROWSER_SECRET, generate: true, secret: true }
   - { key: ip, label: "This server's address on your network (the picture goes straight to your devices)", env: PHE_BROWSER_IP, required: true }
+url: https://www.mozilla.org/firefox/
+logo: firefox

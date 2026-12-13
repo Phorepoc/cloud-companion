@@ -10,3 +10,5 @@ settings:
   - { key: password, label: Database password, env: PHECLOUD_DB_PASSWORD, generate: true, secret: true }
 env:
   PHECLOUD_DB: mysql://phecloud:${PHECLOUD_DB_PASSWORD}@mariadb:3306/phecloud
+url: https://mariadb.org/
+logo: mariadb

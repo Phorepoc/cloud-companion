@@ -10,3 +10,5 @@ settings:
   - { key: password, label: Database password, env: PHECLOUD_DB_PASSWORD, generate: true, secret: true }
 env:
   PHECLOUD_DB: postgres://phecloud:${PHECLOUD_DB_PASSWORD}@postgres:5432/phecloud?sslmode=disable
+url: https://www.postgresql.org/
+logo: postgresql

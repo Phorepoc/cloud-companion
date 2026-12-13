@@ -4,3 +4,5 @@ title: Phone calls (SIP)
 about: "Your own SIP server (Asterisk) for calls between your phones over the internet."
 profiles: [asterisk]
 needs: { memory: 128M }
+url: https://www.asterisk.org/
+logo: asterisk

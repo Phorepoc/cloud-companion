@@ -6,6 +6,9 @@
 package host
 
 import (
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"path"
@@ -32,7 +35,33 @@ type Feature struct {
 	Conflicts []string          `yaml:"conflicts" json:"conflicts,omitempty"`
 	Needs     Needs             `yaml:"needs" json:"needs"`
 	Settings  []Setting         `yaml:"settings" json:"settings,omitempty"`
-	Env       map[string]string `yaml:"env" json:"-"` // more variables, ${...} of the settings expanded
+	Env       map[string]string `yaml:"env" json:"-"`             // more variables, ${...} of the settings expanded
+	URL       string            `yaml:"url" json:"url,omitempty"` // the service's own website ("More info")
+	Logo      string            `yaml:"logo" json:"-"`            // a Simple Icons slug (internal/host/logos.json)
+	Icon      *Icon             `yaml:"-" json:"logo,omitempty"`  // that logo, for the pages
+}
+
+// Icon is a feature's logo: a white glyph (a data: URI, for pages that load nothing from outside) on a tile of the brand's colour.
+type Icon struct {
+	Src   string `json:"src"`
+	Color string `json:"color"`
+}
+
+// logos.json is made from Simple Icons (CC0) by web/scripts/logos.ts: never drawn here.
+//
+//go:embed logos.json
+var logosJSON []byte
+
+func logo(slug string) (*Icon, error) {
+	var all map[string]struct{ Hex, SVG string }
+	if err := json.Unmarshal(logosJSON, &all); err != nil {
+		return nil, err
+	}
+	l, ok := all[slug]
+	if !ok {
+		return nil, fmt.Errorf("no logo %q in logos.json (run web/scripts/logos.ts)", slug)
+	}
+	return &Icon{Src: "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(l.SVG)), Color: l.Hex}, nil
 }
 
 type Needs struct {
@@ -92,6 +121,11 @@ func LoadCatalogue(fsys fs.FS, dir string) (*Catalogue, error) {
 		for _, s := range f.Settings {
 			if s.Key == "" || s.Env == "" {
 				return nil, fmt.Errorf("%s: a setting needs key and env", n)
+			}
+		}
+		if f.Logo != "" {
+			if f.Icon, err = logo(f.Logo); err != nil {
+				return nil, fmt.Errorf("%s: %w", n, err)
 			}
 		}
 		c.byID[f.ID] = &f

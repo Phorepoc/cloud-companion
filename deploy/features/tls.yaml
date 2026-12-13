@@ -9,3 +9,5 @@ env:
   CADDYFILE: ./deploy/Caddyfile.board
   # Caddy on the compose network: its X-Forwarded-* headers (https, the name the browser used) are believed
   PHECLOUD_TRUSTED_PROXIES: 172.16.0.0/12
+url: https://caddyserver.com/
+logo: caddy

@@ -41,6 +41,18 @@ func TestCatalogueShipped(t *testing.T) {
 			}
 		}
 	}
+	for _, id := range c.IDs() { // the cards: "More info" opens the service's website; logos are data: URIs (the setup page's CSP)
+		f := c.Get(id)
+		if f.URL != "" && !strings.HasPrefix(f.URL, "https://") {
+			t.Errorf("%s: url %q is not https", id, f.URL)
+		}
+		if f.Logo != "" && (f.Icon == nil || !strings.HasPrefix(f.Icon.Src, "data:image/svg+xml;base64,") || !strings.HasPrefix(f.Icon.Color, "#")) {
+			t.Errorf("%s: logo %q not loaded: %+v", id, f.Logo, f.Icon)
+		}
+	}
+	if _, err := LoadCatalogue(fstest.MapFS{"x.yaml": {Data: []byte("id: x\ntitle: X\nlogo: nosuchbrand\n")}}, "."); err == nil {
+		t.Error("an unknown logo is accepted")
+	}
 	ids, err := c.Closure([]string{"hub-legacy"})
 	if err != nil || !slices.Equal(ids, []string{"core", "hub", "hub-legacy"}) {
 		t.Errorf("closure = %v, %v; want core, hub, hub-legacy", ids, err)

@@ -17,11 +17,12 @@ const OUT = process.env.OUT || '.'
 assert(CODE, 'CODE (a pairing code from `phecloud paircode --admin`) is required')
 
 const browser = await firefox.launch()
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'light', serviceWorkers: 'block' })
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, colorScheme: 'light', serviceWorkers: 'block' })
 const page = await ctx.newPage()
 const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))
-const isOn = (id: string) => page.locator(`[data-test=feature-switch-${id}]`).getAttribute('aria-checked')
+const isOn = (id: string) => page.locator(`[data-test=feature-${id}]`).getAttribute('data-on')
+const disabled = (sel: string) => page.locator(sel).evaluate((e) => e.hasAttribute('disabled') || e.getAttribute('aria-disabled') === 'true')
 
 await page.goto(BASE + '/#/pair')
 await page.fill('[data-test=code]', CODE)
@@ -31,18 +32,32 @@ await page.goto(BASE + '/#/settings/features')
 await page.waitForSelector('[data-test=features-list]', { timeout: 30000 })
 assert.match(await page.textContent('[data-test=features-board]') || '', /GB memory/, 'the board is named')
 assert.equal(await isOn('core'), 'true', 'Cloud Companion is on')
-assert(await page.locator('[data-test=feature-switch-core]').evaluate((e) => e.classList.contains('disabled') || e.getAttribute('aria-disabled') === 'true'), 'Cloud Companion cannot be switched off')
-assert.equal(await page.textContent('[data-test=feature-note-core]'), 'Always on')
+assert.equal(await page.locator('[data-test=feature-remove-core]').count(), 0, 'Cloud Companion cannot be removed')
+assert.equal((await page.textContent('[data-test=feature-installed-core]'))?.trim(), 'Always on')
+// each feature is a card: its logo (Simple Icons) or initial, and More info opening the service's website in a new tab
+assert(await page.locator('[data-test=feature-signal] img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), 'the Signal logo shows')
+assert.match(await page.locator('[data-test=feature-info-signal]').getAttribute('href') || '', /^https:\/\//)
+assert.equal(await page.locator('[data-test=feature-info-signal]').getAttribute('target'), '_blank')
+await page.screenshot({ path: `${OUT}/features-cards.png`, fullPage: true })
+for (const mode of ['light', 'dark', 'hybrid']) { // the theme choices (Settings → Appearance), hybrid (the default) last
+  await page.evaluate((m) => localStorage.setItem('phecloud-theme', m), mode)
+  await page.reload(); await page.waitForSelector('[data-test=feature-signal] img', { timeout: 30000 }); await page.waitForTimeout(300)
+  if (mode !== 'hybrid') await page.screenshot({ path: `${OUT}/features-cards-${mode}.png`, fullPage: true })
+}
+await page.setViewportSize({ width: 400, height: 900 })
+await page.screenshot({ path: `${OUT}/features-cards-narrow.png`, fullPage: true })
+await page.setViewportSize({ width: 1280, height: 900 })
 
 async function flip(phase: 'on' | 'off') {
   const want = phase === 'on' ? 'true' : 'false'
   assert.notEqual(await isOn('signal'), want, `Signal is not ${phase} yet`)
-  await page.click('[data-test=feature-switch-signal]')
+  await page.click(`[data-test=feature-${phase === 'on' ? 'install' : 'remove'}-signal]`)
   await page.waitForSelector('[data-test=feature-job-signal]', { state: 'attached', timeout: 10000 }) // empty again when it ends fast
   await page.screenshot({ path: `${OUT}/features-${phase}-working.png` })
   for (let i = 0; i < 1200 && (await isOn('signal')) !== want; i++) await page.waitForTimeout(500)
   assert.equal(await isOn('signal'), want, `Signal switched ${phase}`)
   assert.equal((await page.textContent('[data-test=feature-job-signal]').catch(() => ''))?.trim() || '', '', 'no error under Signal')
+  if (phase === 'on') assert.equal((await page.textContent('[data-test=feature-installed-signal]'))?.trim(), 'Installed', 'the card says Installed')
   await page.screenshot({ path: `${OUT}/features-${phase}.png` })
   console.log('features', phase, 'ok')
 }
@@ -57,8 +72,8 @@ await page.route(/\/phe\/host\/jobs$/, (r) => r.fulfill({ json: { jobs: [backup]
 await page.route(/\/phe\/host\/jobs\/bb11cc22dd33/, (r) => r.fulfill({ json: backup }))
 await page.reload()
 await page.waitForSelector('[data-test=features-waiting]', { timeout: 30000 })
-assert.match(await page.textContent('[data-test=features-waiting]') || '', /A backup is running\. Features can be turned on or off when it's done\./)
-assert(await page.locator('[data-test=feature-switch-signal]').evaluate((e) => e.classList.contains('disabled') || e.getAttribute('aria-disabled') === 'true'), 'switches wait for the backup')
+assert.match(await page.textContent('[data-test=features-waiting]') || '', /A backup is running\. Features can be installed or removed when it's done\./)
+assert(await disabled('[data-test=feature-install-signal]'), 'Install waits for the backup')
 await page.screenshot({ path: `${OUT}/features-waiting.png` })
 await page.unroute(/\/phe\/host\/jobs\/bb11cc22dd33/)
 await page.route(/\/phe\/host\/jobs\/bb11cc22dd33/, (r) => r.fulfill({ json: { ...backup, state: 'done' } }))

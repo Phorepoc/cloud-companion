@@ -1,7 +1,7 @@
 <!-- Copyright The Phorepoc Authors
      SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Features (owner only): on a board set up by the host manager (docs/host-manager.md), the parts of Cloud Companion that run as their
-     own containers, each with a switch. Switching asks for the feature's settings if it has any, then shows the manager's progress
+     own containers, each as a card with Install (or Remove) and More info (the service's own website). Installing asks for the feature's settings if it has any, then shows the manager's progress
      until it is running or put back. A server set up by hand has no manager: the page says how its features are chosen there. -->
 <template>
   <q-page class="ph-page ph-feat" data-test="features">
@@ -18,18 +18,39 @@
       <p class="ph-muted" data-test="features-board">{{ boardText }}</p>
       <p v-if="loadError" class="ph-err" role="alert">{{ loadError }}</p>
       <p v-if="other" class="ph-muted" role="status" data-test="features-waiting">{{ otherText }}</p>
-      <ul class="ph-feat__list ph-card" data-test="features-list">
-        <li v-for="f in features" :key="f.id" class="ph-feat__row" :data-test="'feature-' + f.id">
-          <div class="ph-feat__main">
-            <div class="ph-feat__title">{{ f.title }}</div>
-            <div class="ph-small ph-muted">{{ f.about }}</div>
+      <ul class="ph-feat__list" data-test="features-list">
+        <li v-for="f in features" :key="f.id" :data-test="'feature-' + f.id" :data-on="String(f.on)">
+          <HdCard class="ph-feat__card" lighting="flat">
+            <div class="ph-feat__head">
+              <HdSquircle :size="48" lighting="lit" :color="f.logo?.color || 'var(--hd-c-fg-tertiary)'" :alt="f.logo ? f.title : undefined">
+                <img v-if="f.logo" :src="f.logo.src" alt="" class="ph-feat__glyph">
+                <span v-else class="ph-feat__initial" aria-hidden="true">{{ f.title.charAt(0) }}</span>
+              </HdSquircle>
+              <div class="ph-feat__main">
+                <h2 class="ph-feat__title">{{ f.title }}</h2>
+                <div v-if="f.on && !jobs[f.id]?.state.startsWith('run')" class="ph-small ph-feat__state" :data-test="'feature-installed-' + f.id">
+                  {{ f.core ? 'Always on' : 'Installed' }}</div>
+              </div>
+            </div>
+            <p class="ph-small ph-muted ph-feat__about">{{ f.about }}</p>
             <div v-if="note(f)" class="ph-small ph-feat__note" :data-test="'feature-note-' + f.id">{{ note(f) }}</div>
+            <div v-if="jobs[f.id]?.state === 'running'" class="ph-feat__progress">
+              <HdProgressBar indeterminate :label="(f.on ? 'Removing ' : 'Installing ') + f.title" />
+            </div>
             <div v-if="jobs[f.id]" class="ph-small" :class="jobs[f.id].state === 'failed' ? 'ph-err' : 'ph-muted'" role="status" :data-test="'feature-job-' + f.id">
               {{ jobText(jobs[f.id]) }}
             </div>
-          </div>
-          <q-toggle :model-value="f.on" :disable="!canSwitch(f)" :aria-label="(f.on ? 'Turn off ' : 'Turn on ') + f.title"
-                    :data-test="'feature-switch-' + f.id" @update:model-value="(v: boolean) => flip(f, v)" />
+            <template #actions>
+              <template v-if="!f.core">
+                <HdButton v-if="f.on" variant="default" size="small" :disabled="!canSwitch(f)" :aria-label="'Remove ' + f.title"
+                          :data-test="'feature-remove-' + f.id" @click="flip(f, false)">Remove</HdButton>
+                <HdButton v-else variant="accent" size="small" :disabled="!canSwitch(f)" :aria-label="'Install ' + f.title"
+                          :data-test="'feature-install-' + f.id" @click="flip(f, true)">{{ jobs[f.id]?.state === 'running' ? 'Installing…' : 'Install' }}</HdButton>
+              </template>
+              <HdButton v-if="f.url" variant="plain" size="small" :href="f.url" target="_blank" rel="noopener noreferrer"
+                        :aria-label="'More info about ' + f.title + ' (opens a new tab)'" :data-test="'feature-info-' + f.id">More info</HdButton>
+            </template>
+          </HdCard>
         </li>
       </ul>
     </template>
@@ -44,7 +65,7 @@
           </q-card-section>
           <q-card-actions align="right">
             <q-btn flat no-caps label="Cancel" @click="asking = false" />
-            <q-btn unelevated no-caps color="primary" label="Turn on" type="submit" data-test="feature-settings-ok" />
+            <q-btn unelevated no-caps color="primary" label="Install" type="submit" data-test="feature-settings-ok" />
           </q-card-actions>
         </form>
       </q-card>
@@ -54,11 +75,11 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
-import { HdStatusState } from '@etesian-design/vue'
+import { HdButton, HdCard, HdProgressBar, HdSquircle, HdStatusState } from '@etesian-design/vue'
 import { state, apiCall } from '../cloud'
 
 interface Setting { key: string; label: string; generate?: boolean; secret?: boolean; required?: boolean }
-interface Feature { id: string; title: string; about: string; core?: boolean; on: boolean; fits: boolean; why?: string; requiredBy?: string[]; settings?: Setting[]; values?: Record<string, string>; needs?: { memory?: string } }
+interface Feature { id: string; title: string; about: string; core?: boolean; on: boolean; fits: boolean; why?: string; requiredBy?: string[]; settings?: Setting[]; url?: string; logo?: { src: string; color: string }; values?: Record<string, string>; needs?: { memory?: string } }
 interface Job { id: string; kind?: string; feature?: string; state: 'running' | 'done' | 'failed'; error?: string; log: string[] }
 interface Board { model?: string; arch?: string; memory?: number }
 
@@ -74,18 +95,17 @@ const busy = computed(() => !!other.value || Object.values(jobs).some((j) => j.s
 const otherText = computed(() => {
   const k = other.value?.kind
   const what = k === 'update' ? 'An update is being installed' : k === 'restore' ? 'A backup is being restored' : 'A backup is running'
-  return `${what}. Features can be turned on or off when it's done.`
+  return `${what}. Features can be installed or removed when it's done.`
 })
 
 const boardText = computed(() => {
   const b = board.value
   const mem = b.memory ? `, ${Math.round(b.memory / 2 ** 30)} GB memory` : ''
-  return `${b.model || 'This server'}${mem}. Turning on a feature downloads and starts it. Turning it off stops it but keeps its data.`
+  return `${b.model || 'This server'}${mem}. Installing a feature downloads and starts it. Removing it stops it but keeps its data.`
 })
 
 const titleOf = (id: string) => features.value.find((f) => f.id === id)?.title || id
 function note(f: Feature) {
-  if (f.core) return 'Always on'
   if (!f.fits) return f.why || 'Not available on this server'
   if (f.on && f.requiredBy?.length) return 'Required by ' + f.requiredBy.map(titleOf).join(', ')
   return ''
@@ -97,7 +117,7 @@ function jobText(j: Job) {
   if (j.state === 'failed') return "Couldn't change this feature: " + (j.error || 'unknown error') + '. Nothing was changed.'
   if (j.state === 'done') return ''
   const last = [...(j.log || [])].reverse().find((l) => l.trim() && !l.startsWith('docker '))
-  return 'Working…' + (last ? ' ' + last.trim() : '')
+  return last ? last.trim() : 'Working…'
 }
 
 async function load() {
@@ -200,11 +220,19 @@ onBeforeUnmount(() => clearInterval(retry))
 </script>
 
 <style scoped>
-.ph-feat__list { list-style: none; margin: var(--ph-s3) 0 0; padding: 0; }
-.ph-feat__row { display: flex; align-items: center; gap: var(--ph-s3); padding: var(--ph-s3) var(--ph-s4); }
-.ph-feat__row + .ph-feat__row { border-top: 1px solid var(--ph-divider, rgba(127, 127, 127, 0.2)); }
-.ph-feat__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ph-feat__title { font-weight: 600; }
+.ph-feat__list { list-style: none; margin: var(--ph-s3) 0 0; padding: 0; display: grid; gap: var(--ph-s3);
+                 grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.ph-feat__list > li { display: flex; }
+.ph-feat__card { flex: 1; width: 100%; }
+.ph-feat__head { display: flex; align-items: center; gap: var(--ph-s3); }
+.ph-feat__glyph { width: 26px !important; height: 26px !important; object-fit: contain; }
+.ph-feat__initial { font-size: 22px; font-weight: var(--hd-font-weight-bold); color: #fff; }
+.ph-feat__main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ph-feat__title { font-size: var(--hd-font-size-large); font-weight: var(--hd-font-weight-bold); line-height: 1.2; margin: 0; }
+.ph-feat__state { color: var(--hd-color-positive); }
+.ph-feat__about { margin: 0; flex: 1; }
+.ph-feat__progress { width: 100%; }
 .ph-feat__note { color: var(--ph-text-muted); font-style: italic; }
+.ph-feat__card :deep(.hd-card__actions) { margin-top: auto; }
 .ph-err { color: var(--ph-error, #D6222A); }
 </style>
