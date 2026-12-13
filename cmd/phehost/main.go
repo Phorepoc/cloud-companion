@@ -101,9 +101,6 @@ func main() {
 	if _, err := exec.LookPath("nmcli"); err == nil && *wifi != "" {
 		su.Net, su.HotspotAt = &host.Network{Exec: su.Exec, Iface: *wifi, SSID: "Cloud setup"}, 90*time.Second
 	}
-	if err := m.BootSSH(ctx, *codeFile); err != nil {
-		log.Warn("ssh from the setup file", "err", err)
-	}
 	su.Start()
 	log.Info("setup page", "phase", su.Phase(), "listen", *listen)
 	go su.Run(ctx)

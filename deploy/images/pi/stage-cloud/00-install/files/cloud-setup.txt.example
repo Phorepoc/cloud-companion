@@ -1,6 +1,3 @@
 # Cloud Companion: rename this file to cloud-setup.txt and change the code below to protect the setup page.
 # Without cloud-setup.txt, the first person to open http://cloud-companion.local/ within 30 minutes of start-up sets the board up.
 code=change-me-to-something-only-you-know
-# To look into the board over SSH from the start (user cloud), uncomment the line below and set a password of 8 or more
-# characters. It is used once and then taken out of this file.
-#ssh=a-password-only-you-know
