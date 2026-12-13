@@ -272,6 +272,9 @@ func (s *Setup) Handler() http.Handler {
 		if phase == PhaseSetup {
 			out["needsCode"] = s.setupCode() != ""
 			out["ssh"] = s.M.SSHUser != "" // the board manages SSH (installed from the image)
+			if s.M.SSHUser != "" {
+				out["sshUser"] = s.M.SSH().User
+			}
 			out["windowOpen"] = s.setupCode() == "" && s.Uptime() < s.Window
 		}
 		if unlocked {

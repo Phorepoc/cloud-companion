@@ -159,8 +159,9 @@
       <h2>SSH</h2>
       <p class="muted">Lets someone who knows the password sign in to this device from another computer to look into problems.
         Leave it off unless you need it. You can change it later in Settings → System.</p>
-      <label class="feat"><input type="checkbox" id="sshOn"><div><b>Turn on SSH</b><small>Account <code>cloud</code></small></div></label>
-      <div id="sshBox" class="hide"><label for="sshPass">SSH password (at least 8 characters)</label><input id="sshPass" type="password" autocomplete="new-password"></div>
+      <label class="feat"><input type="checkbox" id="sshOn"><div><b>Turn on SSH</b><small>For problems you need help with</small></div></label>
+      <div id="sshBox" class="hide">
+        <p>User name: <b id="sshUser">cloud</b><br><span class="muted">Sign in from another computer with <code id="sshCmd" style="white-space:nowrap">ssh cloud@cloud-companion.local</code></span></p><label for="sshPass">SSH password (at least 8 characters)</label><input id="sshPass" type="password" autocomplete="new-password"></div>
     </section>
     <section class="card" data-step="tz">
       <h2>Time zone</h2>
@@ -221,6 +222,7 @@ async function call(method, path, body) {
 let mode = '' // '', 'new', 'restore'
 let filled = false
 function fillSetup(st) {
+  if (st.sshUser) { $('sshUser').textContent = st.sshUser; $('sshCmd').textContent = 'ssh ' + st.sshUser + '@' + location.hostname }
   if (sshOffered !== !!st.ssh) { sshOffered = !!st.ssh; showStep() }
   if (filled) return
   filled = true
@@ -336,7 +338,7 @@ function checkStep() {
 function fillReview() {
   const feats = [...document.querySelectorAll('#features input:checked')].map((c) => c.closest('label').querySelector('b').textContent)
   const rows = [['Features', ['Cloud Companion', ...feats].join(', ')]]
-  if (sshOffered) rows.push(['SSH', $('sshOn').checked ? 'On, account cloud' : 'Off'])
+  if (sshOffered) rows.push(['SSH', $('sshOn').checked ? 'On, user name ' + $('sshUser').textContent : 'Off'])
   rows.push(['Time zone', $('tz').value])
   $('review').textContent = ''
   for (const [k, v] of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; $('review').append(dt, dd) }
