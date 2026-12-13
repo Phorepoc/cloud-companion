@@ -60,6 +60,9 @@
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 50vh; overflow: auto; background: var(--hd-c-bg, #f2f2f4);
         padding: 8px; border-radius: var(--hd-radius-control, 6px); }
   .hide { display: none; }
+  .steps-nav { display: flex; gap: 8px; justify-content: space-between; margin-top: 8px; }
+  .steps-nav #stepNext, .steps-nav #start { margin-left: auto; }
+  .review { margin: 0; } .review dt { font-weight: var(--hd-font-weight-bold, 700); margin-top: 8px; } .review dd { margin: 0; color: var(--hd-c-fg-secondary, #505050); }
 </style>
 </head>
 <body>
@@ -140,30 +143,40 @@
   </form>
 
   <form id="setup" class="hide">
-    <section class="card">
+    <p class="muted" id="stepCount" aria-live="polite"></p>
+    <section class="card" data-step="pass">
       <h2>Recovery passphrase</h2>
       <p class="muted">If Cloud Companion ever stops working, this page will ask for this passphrase. Keep it somewhere safe. It can't be reset.</p>
       <label for="pass1">Passphrase (at least 10 characters)</label><input id="pass1" type="password" autocomplete="new-password">
       <label for="pass2">Confirm passphrase</label><input id="pass2" type="password" autocomplete="new-password">
     </section>
-    <section class="card">
+    <section class="card" data-step="features">
       <h2>Features</h2>
       <p class="muted">Cloud Companion is always on. Choose what else to install. You can change this later in Settings → Features.</p>
       <div id="features"></div>
     </section>
-    <section class="card hide" id="sshCard">
+    <section class="card" id="sshCard" data-step="ssh">
       <h2>SSH</h2>
       <p class="muted">Lets someone who knows the password sign in to this device from another computer to look into problems.
         Leave it off unless you need it. You can change it later in Settings → System.</p>
       <label class="feat"><input type="checkbox" id="sshOn"><div><b>Turn on SSH</b><small>Account <code>cloud</code></small></div></label>
       <div id="sshBox" class="hide"><label for="sshPass">SSH password (at least 8 characters)</label><input id="sshPass" type="password" autocomplete="new-password"></div>
     </section>
-    <section class="card">
+    <section class="card" data-step="tz">
       <h2>Time zone</h2>
       <select id="tz" aria-label="Time zone"></select>
     </section>
-    <button type="submit" id="start">Set up</button>
+    <section class="card" data-step="review">
+      <h2>Ready to set up</h2>
+      <p class="muted">Check your choices. Setup downloads and starts everything, which can take a while the first time.</p>
+      <dl id="review" class="review"></dl>
+    </section>
     <p id="setupErr" class="err" role="alert"></p>
+    <div class="steps-nav">
+      <button type="button" id="stepBack" class="plain">Back</button>
+      <button type="button" id="stepNext">Next</button>
+      <button type="submit" id="start">Set up</button>
+    </div>
   </form>
 
   <section id="working" class="card hide" role="status">
@@ -208,7 +221,7 @@ async function call(method, path, body) {
 let mode = '' // '', 'new', 'restore'
 let filled = false
 function fillSetup(st) {
-  $('sshCard').classList.toggle('hide', !st.ssh)
+  if (sshOffered !== !!st.ssh) { sshOffered = !!st.ssh; showStep() }
   if (filled) return
   filled = true
   const box = $('features')
@@ -297,14 +310,49 @@ $('unlockForm').onsubmit = async (e) => {
   e.preventDefault(); $('unlockErr').textContent = ''
   try { await call('POST', '/api/unlock', { secret: $('secret').value }); $('secret').value = ''; refresh() } catch (err) { $('unlockErr').textContent = err.message }
 }
+
+// the setup form is a guided wizard: one card at a time, Next checks the card before moving on
+let step = 0
+const steps = () => ['pass', 'features', ...(sshOffered ? ['ssh'] : []), 'tz', 'review']
+let sshOffered = false
+function showStep() {
+  const all = steps(); step = Math.min(step, all.length - 1)
+  for (const c of document.querySelectorAll('#setup [data-step]')) c.classList.toggle('hide', c.dataset.step !== all[step])
+  $('stepCount').textContent = 'Step ' + (step + 1) + ' of ' + all.length
+  $('stepBack').classList.toggle('hide', step === 0)
+  $('stepNext').classList.toggle('hide', step === all.length - 1)
+  $('start').classList.toggle('hide', step !== all.length - 1)
+  if (all[step] === 'review') fillReview()
+}
+function checkStep() {
+  const name = steps()[step]
+  if (name === 'pass') {
+    if ([...$('pass1').value].length < 10) return 'The recovery passphrase must be at least 10 characters.'
+    if ($('pass1').value !== $('pass2').value) return 'The passphrases don\'t match.'
+  }
+  if (name === 'ssh' && $('sshOn').checked && [...$('sshPass').value].length < 8) return 'The SSH password must be at least 8 characters.'
+  return ''
+}
+function fillReview() {
+  const feats = [...document.querySelectorAll('#features input:checked')].map((c) => c.closest('label').querySelector('b').textContent)
+  const rows = [['Features', ['Cloud Companion', ...feats].join(', ')]]
+  if (sshOffered) rows.push(['SSH', $('sshOn').checked ? 'On, account cloud' : 'Off'])
+  rows.push(['Time zone', $('tz').value])
+  $('review').textContent = ''
+  for (const [k, v] of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; $('review').append(dt, dd) }
+}
+$('stepNext').onclick = () => { const err = checkStep(); $('setupErr').textContent = err; if (!err) { step++; showStep() } }
+$('stepBack').onclick = () => { $('setupErr').textContent = ''; step = Math.max(0, step - 1); showStep() }
 $('setup').onsubmit = async (e) => {
   e.preventDefault(); $('setupErr').textContent = ''
-  if ($('pass1').value !== $('pass2').value) { $('setupErr').textContent = 'The passphrases don\'t match.'; return }
+  if (steps()[step] !== 'review') { $('stepNext').click(); return } // Enter on an earlier card moves on
+  // an error from the server (a too-short password, a time zone…) takes the person back to the card it is about
+  const back = (msg) => { step = /passphrase/i.test(msg) ? 0 : /SSH/.test(msg) ? steps().indexOf('ssh') : /zone/i.test(msg) ? steps().indexOf('tz') : step; showStep() }
   const features = [...document.querySelectorAll('#features input:checked')].map((c) => c.value)
   // the request saves the passphrase and starts the job, which takes a while on a board: show the work at once
   sending = true; $('start').disabled = true; $('workTitle').textContent = 'Setting up'; $('workLine').textContent = 'Saving your choices…'; show('working')
   try { await call('POST', '/api/setup', { passphrase: $('pass1').value, features, timeZone: $('tz').value, ssh: $('sshOn').checked ? { password: $('sshPass').value } : null }); refresh() }
-  catch (err) { sending = false; show('setup'); $('setupErr').textContent = err.message } finally { sending = false; $('start').disabled = false }
+  catch (err) { sending = false; show('setup'); back(err.message); $('setupErr').textContent = err.message } finally { sending = false; $('start').disabled = false }
 }
 $('network').onsubmit = async (e) => {
   e.preventDefault(); $('netErr').textContent = ''
@@ -356,6 +404,7 @@ $('retry').onclick = async () => { $('recErr').textContent = ''; try { await cal
 $('logs').onclick = async () => { try { const j = await call('GET', '/api/logs'); $('log').textContent = j.log || '(empty)'; $('log').classList.remove('hide') } catch (err) { $('recErr').textContent = err.message } }
 $('reboot').onclick = async () => { if (!confirm('Restart the device now?')) return; try { await call('POST', '/api/reboot'); $('recErr').textContent = 'Restarting. Reload this page in a few minutes.' } catch (err) { $('recErr').textContent = err.message } }
 refresh()
+showStep()
 $('sshOn').onchange = () => $('sshBox').classList.toggle('hide', !$('sshOn').checked)
 setInterval(refresh, 2000)
 </script>

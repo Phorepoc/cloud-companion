@@ -70,9 +70,12 @@ if (PHASE === 'backup') {
   await visible('#setup')
   await page.fill('#pass1', PASS)
   await page.fill('#pass2', PASS)
+  // the setup wizard: Next through the steps to the summary
+  while (await page.locator('#stepNext').isVisible()) await page.click('#stepNext')
   await page.click('#start')
   await visible('#done', 600000)
-  await page.click('#open')
+  // the plain address: this test is about backups, setup.sh covers the https hand-over
+  await page.click('#fallback')
   await page.waitForSelector('[data-test=code]')
   await page.click('[data-test=pair]')
   for (let i = 0; i < 60 && !(await isOwner()); i++) await page.waitForTimeout(500)
@@ -112,10 +115,12 @@ if (PHASE === 'backup') {
   await page.click('#rStart')
   await visible('#done', 900000)
   const link = await page.getAttribute('#open', 'href')
-  assert.equal(link, 'http://127.0.0.1:8080/', 'a restored board opens Cloud Companion, no owner code')
-  await page.goto(link!) // the pairing page: this browser has no key for 127.0.0.1:8080 in the test's fresh profile
+  assert.match(link || '', /^https?:\/\/127\.0\.0\.1(:8080)?\/$/, 'a restored board opens Cloud Companion, no owner code')
+  const plain = (await page.locator('#fallback').getAttribute('href').catch(() => null)) || link!
+  assert.equal(plain, 'http://127.0.0.1:8080/', 'the plain address has no owner code either')
+  await page.goto(plain) // the pairing page: this browser has no key for 127.0.0.1:8080 in the test's fresh profile
   await idb('put', JSON.parse(readFileSync(CREDS, 'utf8')))
-  await page.goto(link!)
+  await page.goto(plain)
   for (let i = 0; i < 90 && !(await isOwner()); i++) await page.waitForTimeout(1000)
   assert(await isOwner(), 'the browser is the owner again, without pairing')
   await page.goto('http://127.0.0.1:8080/#/settings/backups')
