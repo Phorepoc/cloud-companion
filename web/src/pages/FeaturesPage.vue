@@ -30,7 +30,7 @@
               </HdSquircle>
             </template>
             <template #trailing>
-              <HdButton v-if="!f.on && !f.core" variant="accent" size="small" :disabled="!canSwitch(f)" :aria-label="'Install ' + f.title"
+              <HdButton v-if="!f.on && !f.core" variant="default" size="small" :disabled="!canSwitch(f)" :aria-label="'Install ' + f.title"
                         :data-test="'feature-install-' + f.id" @click="flip(f, true)">{{ jobs[f.id]?.state === 'running' ? 'Installing…' : 'Install' }}</HdButton>
               <HdToolIcon icon="chevron-right" :label="'About ' + f.title" :data-test="'feature-details-' + f.id" @click="open = f.id" />
             </template>

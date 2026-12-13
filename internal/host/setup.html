@@ -38,11 +38,9 @@
     background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
     background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
   input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--hd-c-focus, #4591FF); outline-offset: 2px; }
-  button, a.button { display: inline-block; font: inherit; font-size: var(--hd-font-size-button, 15px); font-weight: var(--hd-font-weight-bold, 700);
-    border: 0; border-radius: var(--hd-radius-pill, 999px); padding: 10px 22px; background: var(--hd-color-accent-default, #4591FF); color: #fff;
-    cursor: pointer; text-decoration: none; margin: 12px 8px 0 0; }
-  button.plain, a.button.plain { background: transparent; color: var(--hd-c-accent-text, #1C51AF); box-shadow: inset 0 0 0 1px var(--hd-c-divider, rgba(0,0,0,.15)); }
-  button:disabled { opacity: .45; cursor: default; }
+  /* buttons are the Etesian button (HdButton's classes; its stylesheet comes with setup.css): accent for the step forward, the
+     lit grey N9 button for everything else */
+  .hd-button { margin: 12px 8px 0 0; }
   .feat { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; margin: 0; border-top: 1px solid var(--hd-c-divider, rgba(0,0,0,.1));
           color: var(--hd-c-fg, inherit); font-size: var(--hd-font-size-default, 16px); cursor: pointer; }
   .feat:first-of-type { border-top: 0; }
@@ -67,8 +65,7 @@
   .fcard b { font-weight: var(--hd-font-weight-light, 300); font-size: var(--hd-font-size-large, 19px); }
   .fcard small { font-size: var(--hd-font-size-small, 13px); }
   .fcard .text a { font-size: var(--hd-font-size-small, 13px); color: var(--hd-c-accent-text, #1C51AF); text-decoration: none; }
-  .fcard button { flex: none; margin: 0; padding: 7px 18px; font-size: var(--hd-font-size-small, 13px); }
-  .fcard button.added { background: var(--hd-color-positive, #3E8E1E); }
+  .fcard .hd-button { flex: none; margin: 0; }
   .err { color: var(--hd-color-negative, #D6222A); }
   .ok { color: var(--hd-color-positive, #3E8E1E); }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 50vh; overflow: auto; background: var(--hd-c-bg, #f2f2f4);
@@ -96,7 +93,7 @@
     <p id="lockText" class="muted"></p>
     <form id="unlockForm">
       <div id="secretBox"><label for="secret" id="secretLabel">Setup code</label><input id="secret" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-      <button type="submit" id="unlockBtn">Continue</button>
+      <button type="submit" id="unlockBtn" class="hd-button hd-focusable hd-sqf hd-button--accent">Continue</button>
       <p id="unlockErr" class="err" role="alert"></p>
     </form>
   </section>
@@ -106,7 +103,7 @@
     <p class="muted">Cloud Companion needs an internet connection to download. Plug in a network cable or choose your Wi-Fi network.</p>
     <div id="wifiList" role="radiogroup" aria-label="Wi-Fi networks"></div>
     <div id="passBox" class="hide"><label for="wifiPass">Wi-Fi password</label><input id="wifiPass" type="password" autocomplete="off"></div>
-    <button type="submit" id="join" disabled>Join</button>
+    <button type="submit" id="join" disabled class="hd-button hd-focusable hd-sqf hd-button--accent">Join</button>
     <p id="netErr" class="err" role="alert"></p>
   </form>
 
@@ -121,8 +118,8 @@
     <h2>New setup or restore?</h2>
     <p class="muted">Set up a new Cloud Companion, or restore one from a backup. Restoring brings back everything: chats, mail,
       files, features and your devices.</p>
-    <button type="button" id="pickNew">New setup</button>
-    <button type="button" id="pickRestore" class="plain">Restore from a backup</button>
+    <button type="button" id="pickNew" class="hd-button hd-focusable hd-sqf hd-button--accent">New setup</button>
+    <button type="button" id="pickRestore" class="hd-button hd-focusable hd-sqf hd-button--default">Restore from a backup</button>
   </section>
 
   <form id="restore" class="card hide">
@@ -134,7 +131,7 @@
       <label class="feat"><input type="radio" name="rKind" value="s3"><div><b>Cloud storage</b><small>Backblaze B2, Wasabi or any S3-compatible service.</small></div></label>
       <label class="feat hide" id="rRestRow"><input type="radio" name="rKind" value="rest"><div><b>restic REST server</b><small>If you already run one.</small></div></label>
     </div>
-    <button type="button" id="rMore" class="plain">Show more options</button>
+    <button type="button" id="rMore" class="hd-button hd-focusable hd-sqf hd-button--default">Show more options</button>
     <div data-kind="usb"><label for="rDisk">USB drive</label><select id="rDisk"></select></div>
     <div data-kind="sftp" class="hide">
       <label for="rHost">Hostname or IP address</label><input id="rHost" type="text" placeholder="nas.local" autocapitalize="off" spellcheck="false">
@@ -149,10 +146,10 @@
       <label for="rSecret">Secret access key</label><input id="rSecret" type="password"></div>
     <div data-kind="rest" class="hide"><label for="rUrl">Server URL</label><input id="rUrl" type="text" placeholder="https://backup.example.com:8000/cloud" autocapitalize="off" spellcheck="false"></div>
     <label for="rPass">Backup password</label><input id="rPass" type="password" autocomplete="off">
-    <button type="button" id="rFind">Find backups</button>
+    <button type="button" id="rFind" class="hd-button hd-focusable hd-sqf hd-button--accent">Find backups</button>
     <div id="rSnapBox" class="hide"><label for="rSnap">Backup to restore</label><select id="rSnap"></select>
-      <button type="submit" id="rStart">Restore</button></div>
-    <button type="button" id="rBack" class="plain">Back</button>
+      <button type="submit" id="rStart" class="hd-button hd-focusable hd-sqf hd-button--accent">Restore</button></div>
+    <button type="button" id="rBack" class="hd-button hd-focusable hd-sqf hd-button--default">Back</button>
     <p id="restoreErr" class="err" role="alert"></p>
   </form>
 
@@ -188,9 +185,9 @@
     </section>
     <p id="setupErr" class="err" role="alert"></p>
     <div class="steps-nav">
-      <button type="button" id="stepBack" class="plain">Back</button>
-      <button type="button" id="stepNext">Next</button>
-      <button type="submit" id="start">Set up</button>
+      <button type="button" id="stepBack" class="hd-button hd-focusable hd-sqf hd-button--default">Back</button>
+      <button type="button" id="stepNext" class="hd-button hd-focusable hd-sqf hd-button--accent">Next</button>
+      <button type="submit" id="start" class="hd-button hd-focusable hd-sqf hd-button--accent">Set up</button>
     </div>
   </form>
 
@@ -203,13 +200,13 @@
   <section id="done" class="card hide">
     <h2 class="ok">Ready</h2>
     <p>Cloud Companion is running. Open it to finish setup. This browser becomes its owner.</p>
-    <a id="open" class="button" href="#">Open Cloud Companion</a>
+    <a id="open" href="#" class="hd-button hd-focusable hd-sqf hd-button--accent">Open Cloud Companion</a>
     <div id="secure" class="hide" style="margin-top:1em">
       <p class="muted">The connection is private (HTTPS), but your browser will warn you once, because the certificate is this device's own and not from a company the browser knows. That is expected: choose to continue (it may be under "Advanced").</p>
       <p class="muted">To check that it really is your device, the certificate's SHA-256 fingerprint is:</p>
       <p><code id="fingerprint" style="word-break:break-all"></code></p>
       <p class="muted">To stop the warning on a phone or computer, download the certificate and install it there as a trusted certificate.</p>
-      <a id="cert" class="button plain" href="/api/ca.crt" download="cloud-companion.crt">Download certificate</a>
+      <a id="cert" href="/api/ca.crt" download="cloud-companion.crt" class="hd-button hd-focusable hd-sqf hd-button--default">Download certificate</a>
       <p class="muted">If the page doesn't open, try <a id="fallback" href="#">the plain address</a>.</p>
     </div>
   </section>
@@ -217,9 +214,9 @@
   <section id="recovery" class="card hide">
     <h2>Cloud Companion isn't responding</h2>
     <p class="muted">It hasn't been working for a while. Try starting it again. If that doesn't help, check the log.</p>
-    <button type="button" id="retry">Start again</button>
-    <button type="button" id="logs" class="plain">Show log</button>
-    <button type="button" id="reboot" class="plain">Restart device</button>
+    <button type="button" id="retry" class="hd-button hd-focusable hd-sqf hd-button--accent">Start again</button>
+    <button type="button" id="logs" class="hd-button hd-focusable hd-sqf hd-button--default">Show log</button>
+    <button type="button" id="reboot" class="hd-button hd-focusable hd-sqf hd-button--default">Restart device</button>
     <p id="recErr" class="err" role="alert"></p>
     <pre id="log" class="hide"></pre>
   </section>
@@ -250,10 +247,10 @@ function fillSetup(st) {
     if (f.url) { const a = el('a', '', 'More info'); a.href = f.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.setAttribute('aria-label', 'More info about ' + f.title + ' (opens a new tab)'); t.append(a) }
     // the choice: an "Add" button that becomes "Added ✓" (pressed again, it takes the feature out); the hidden box keeps the value
     const cb = el('input'); cb.type = 'checkbox'; cb.value = f.id; cb.hidden = true; cb.disabled = !f.fits
-    const add = el('button', '', 'Add'); add.type = 'button'; add.disabled = !f.fits; add.dataset.test = 'setup-feature-' + f.id
+    const add = el('button', 'hd-button hd-focusable hd-sqf hd-button--default hd-button--small', 'Add'); add.type = 'button'; add.disabled = !f.fits; add.dataset.test = 'setup-feature-' + f.id
     add.setAttribute('aria-pressed', 'false'); add.setAttribute('aria-label', 'Add ' + f.title)
     add.onclick = () => {
-      cb.checked = !cb.checked; card.classList.toggle('added', cb.checked); add.classList.toggle('added', cb.checked)
+      cb.checked = !cb.checked; card.classList.toggle('added', cb.checked); add.classList.toggle('hd-button--checked', cb.checked)
       add.textContent = cb.checked ? 'Added ✓' : 'Add'; add.setAttribute('aria-pressed', String(cb.checked))
     }
     card.append(tile, t, cb, add); box.append(card)
