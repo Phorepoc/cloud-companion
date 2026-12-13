@@ -38,6 +38,12 @@
     <section v-if="part === 'security' && state.admin" class="ph-card ph-section" aria-labelledby="set-security" data-test="security">
       <h2 id="set-security" class="ph-set-title">Security</h2>
       <p v-if="blocker" class="ph-note" role="note" data-test="passkey-blocker"><q-icon name="sym_o_info" size="20px" aria-hidden="true" /> {{ blocker }}</p>
+      <template v-if="signIn">
+        <h3 class="ph-h3">Password</h3>
+        <PasswordSettings :info="signIn" @saved="loadKeys" />
+        <h3 class="ph-h3">Two-step verification</h3>
+        <TwoStepSettings :info="signIn" @changed="loadKeys" />
+      </template>
       <h3 class="ph-h3">Passkeys</h3>
       <p v-if="!keys.length" class="ph-muted" data-test="no-passkeys">No passkeys yet. Add one to sign in without a pairing code.</p>
       <ul v-else class="ph-keys" aria-label="Your passkeys">
@@ -101,12 +107,14 @@ import { ref, onMounted } from 'vue'
 /** which part: appearance, data, pair, weather, security or browser */
 defineProps<{ part: string }>()
 import { useRouter } from 'vue-router'
-import { state, api, forget, connect, passkeyList, passkeyRemove, passkeyAdd, recoveryRegenerate, passkeyBlocker } from '../../cloud'
+import { state, api, forget, connect, passkeyList, passkeyRemove, passkeyAdd, recoveryRegenerate, passkeyBlocker, signInSettings, type SignInSettings } from '../../cloud'
 import { theme, applyTheme } from '../../theme'
 import { getLayout, setLayout, DESKTOP_MIN_WIDTH, type Layout } from '../../desktop/layout'
 import type { PasskeyInfo } from '../../proto'
 import PairNewDevice from '../PairNewDevice.vue'
 import WeatherSettings from '../WeatherSettings.vue'
+import PasswordSettings from './PasswordSettings.vue'
+import TwoStepSettings from './TwoStepSettings.vue'
 
 const router = useRouter()
 const choice = ref(theme.value)
@@ -126,6 +134,7 @@ async function apply() {
 }
 // ---- Security (admin devices) ----
 const keys = ref<PasskeyInfo[]>([])
+const signIn = ref<SignInSettings | null>(null)
 const owner = ref(false)
 const blocker = passkeyBlocker()
 const keyName = ref('This browser')
@@ -138,6 +147,7 @@ const when = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { y
 async function loadKeys() {
   if (!state.admin) return
   try { const j = await passkeyList(); keys.value = j.passkeys; owner.value = j.owner } catch (e) { error.value = (e as Error).message }
+  try { signIn.value = await signInSettings() } catch (e) { error.value = (e as Error).message }
 }
 async function guard(kind: string, fn: () => Promise<unknown>) {
   error.value = ''

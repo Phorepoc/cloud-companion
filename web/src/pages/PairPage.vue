@@ -7,9 +7,45 @@
       <h1>Connect this browser</h1>
       <p class="ph-muted">{{ brand.tagline }}</p>
 
+      <!-- right after the first owner (or another admin) pairs: the owner account -->
+      <section v-if="stage === 'account'" class="ph-signin" aria-labelledby="account-h" data-test="account-step">
+        <h2 id="account-h" class="ph-h2">Choose your user name and password</h2>
+        <p class="ph-muted">You're connected. With a password you can sign in on any browser later, without a pairing code.</p>
+        <PasswordSettings :info="account" first @saved="afterPassword" />
+        <q-btn flat no-caps color="primary" label="Not now" data-test="account-skip" @click="done" />
+      </section>
+      <section v-else-if="stage === 'twostep'" class="ph-signin" aria-labelledby="twostep-h" data-test="twostep-step">
+        <h2 id="twostep-h" class="ph-h2">Two-step verification</h2>
+        <TwoStepSettings :info="account" @changed="refreshAccount" />
+        <q-btn unelevated color="primary" :label="account.totp ? 'Done' : 'Not now'" class="full-width" data-test="twostep-done" @click="done" />
+      </section>
+      <!-- the second step of a password sign-in -->
+      <section v-else-if="second" class="ph-signin" aria-labelledby="second-h" data-test="second-step">
+        <h2 id="second-h" class="ph-h2">Two-step verification</h2>
+        <template v-if="second.totp">
+          <p class="ph-muted">Enter the 6-digit code from your authenticator app.</p>
+          <q-input v-model="otp" label="Code" outlined autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-test="otp" @keyup.enter="doOtp" />
+          <q-btn unelevated color="primary" label="Verify" class="full-width" :loading="busy === 'otp'" data-test="otp-go" @click="doOtp" />
+        </template>
+        <q-btn v-if="second.passkey && supported" :outline="second.totp" :unelevated="!second.totp" color="primary" icon="sym_o_passkey" label="Use a passkey" class="full-width"
+               :loading="busy === 'login'" data-test="second-passkey" @click="doLogin" />
+        <p v-if="message" class="ph-error" role="alert" data-test="pair-error"><q-icon name="sym_o_error" size="20px" aria-hidden="true" /> {{ friendly(message) }}</p>
+        <q-btn flat no-caps color="primary" label="Start again" data-test="second-cancel" @click="second = null; otp = ''; message = ''" />
+      </section>
+      <template v-else>
+      <section v-if="login.password" class="ph-signin" aria-labelledby="pw-h" data-test="password-signin">
+        <h2 id="pw-h" class="ph-h2">Sign in</h2>
+        <form class="ph-stack" @submit.prevent="doPassword">
+          <q-input v-model="username" label="User name" outlined autocomplete="username" autocapitalize="none" spellcheck="false" data-test="login-username" />
+          <q-input v-model="password" type="password" label="Password" outlined autocomplete="current-password" data-test="login-password" />
+          <q-btn unelevated color="primary" type="submit" label="Sign in" class="full-width" :loading="busy === 'password'" data-test="login-go" />
+        </form>
+        <p v-if="message && busy === '' && lastTry === 'password'" class="ph-error" role="alert" data-test="login-error"><q-icon name="sym_o_error" size="20px" aria-hidden="true" /> {{ friendly(message) }}</p>
+        <q-separator class="ph-sep" />
+      </section>
       <p v-if="blocker" class="ph-note" role="note" data-test="passkey-blocker"><q-icon name="sym_o_info" size="20px" aria-hidden="true" /> {{ blocker }}</p>
       <section v-if="status.owner" class="ph-signin" aria-labelledby="signin-h">
-        <h2 id="signin-h" class="ph-h2">Sign in</h2>
+        <h2 id="signin-h" class="ph-h2">{{ login.password ? 'Or use a passkey' : 'Sign in' }}</h2>
         <q-btn v-if="supported" unelevated color="primary" icon="sym_o_passkey" label="Sign in with a passkey" class="full-width"
                :loading="busy === 'login'" data-test="passkey-login" @click="doLogin" />
         <p v-else class="ph-muted">This browser cannot use passkeys here (they need https or localhost). Use the recovery code or a pairing code below.</p>
@@ -27,7 +63,7 @@
       <q-input v-model="code" label="Pairing code" outlined :autofocus="!status.owner" autocomplete="off" autocapitalize="characters" spellcheck="false"
                placeholder="ABCD-EFGH" data-test="code" @keyup.enter="doPair" />
       <q-input v-model="name" label="Name for this browser" outlined data-test="name" hint="Shown in your device list." @keyup.enter="doPair" />
-      <p v-if="message" class="ph-error" role="alert" data-test="pair-error">
+      <p v-if="message && lastTry !== 'password'" class="ph-error" role="alert" data-test="pair-error">
         <q-icon name="sym_o_error" size="20px" aria-hidden="true" /> {{ friendly(message) }}
       </p>
       <q-btn unelevated color="primary" label="Connect" :loading="state.status === 'connecting' && !busy" class="full-width" data-test="pair" @click="doPair" />
@@ -41,6 +77,7 @@
         </p>
         <q-btn outline color="primary" icon="sym_o_passkey" :label="status.owner ? 'Add a passkey' : 'Set up a passkey'" :loading="busy === 'register'" data-test="passkey-register" @click="doRegister" />
       </section>
+      </template>
     </main>
 
     <q-dialog v-model="recoveryDialog" persistent>
@@ -62,7 +99,10 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { state, pair, authStatus, passkeysSupported, passkeyRegister, passkeyLogin, recoverLogin, passkeyBlocker } from '../cloud'
+import { state, pair, authStatus, passkeysSupported, passkeyRegister, passkeyLogin, recoverLogin, passkeyBlocker, loginStatus, passwordLogin, totpLogin, signInSettings,
+  type LoginStatus, type SecondStep, type SignInSettings } from '../cloud'
+import PasswordSettings from '../components/settings/PasswordSettings.vue'
+import TwoStepSettings from '../components/settings/TwoStepSettings.vue'
 import { brand } from '../brand'
 import BrandLogo from '../components/BrandLogo.vue'
 
@@ -81,7 +121,20 @@ const recovery = ref('')
 const recoveryDialog = ref(false)
 const shownCode = ref('')
 
-onMounted(async () => { try { status.value = await authStatus() } catch (e) { /* offline: the pairing form still works */ } })
+const login = ref<LoginStatus>({ password: false, required: false })
+// connect (pair or sign in) -> for an admin without a password: account (user name and password) -> twostep (offer an authenticator)
+const stage = ref<'connect' | 'account' | 'twostep'>('connect')
+const account = ref<SignInSettings>({ username: '', password: false, totp: false, passkeys: 0, required: false })
+const second = ref<SecondStep | null>(null)
+const username = ref('')
+const password = ref('')
+const otp = ref('')
+const lastTry = ref('')
+
+onMounted(async () => {
+  try { status.value = await authStatus() } catch (e) { /* offline: the pairing form still works */ }
+  try { login.value = await loginStatus() } catch (e) { /* an older server: no password sign-in */ }
+})
 
 // plain words for what went wrong, and what to do next
 function friendly(msg: string) {
@@ -93,16 +146,43 @@ function friendly(msg: string) {
 
 async function run<T>(kind: string, fn: () => Promise<T>) {
   message.value = ''
+  lastTry.value = kind
   busy.value = kind
   try { return await fn() } catch (e) { message.value = (e as Error).message || String(e); return null } finally { busy.value = '' }
 }
 
 async function doPair() {
   message.value = ''
+  lastTry.value = 'pair'
   try {
     await pair(code.value, name.value)
-    router.replace('/browse')
-  } catch (e) { message.value = (e as Error).message }
+  } catch (e) { message.value = (e as Error).message; return }
+  // handed over by the board's setup page (the code in the address): the owner has no password yet, so offer to choose one
+  // (a code typed by hand goes straight on; Settings, Security asks for a password then)
+  if (typeof q === 'string' && q && state.admin && !login.value.password) {
+    try { await refreshAccount(); if (!account.value.password) { stage.value = 'account'; return } } catch (e) { /* an older server */ }
+  }
+  done()
+}
+
+async function refreshAccount() { account.value = await signInSettings() }
+async function afterPassword() { await refreshAccount(); stage.value = 'twostep' }
+function done() { router.replace('/browse') }
+
+async function doPassword() {
+  const r = await run('password', async () => ({ s: await passwordLogin(username.value, password.value, name.value) }))
+  password.value = ''
+  if (!r) return
+  if (r.s) { second.value = r.s; otp.value = ''; return }
+  done()
+}
+
+async function doOtp() {
+  const s = second.value
+  if (!s) return
+  const ok = await run('otp', async () => { await totpLogin(s.ticket, otp.value.trim(), name.value); return true })
+  if (ok) done()
+  else if (/expired/i.test(message.value)) second.value = null
 }
 
 function afterSignIn(rec: string | void | null) {

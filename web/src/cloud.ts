@@ -391,6 +391,20 @@ export async function recoverLogin(code: string, name: string) {
   return adopt(await authCall('/passkey/recover', { code, name }))
 }
 
+// ---- owner sign-in by user name and password, then a second step (server: internal/webui/login.go) ----
+export interface LoginStatus { password: boolean; required: boolean }
+export interface SecondStep { ticket: string; totp: boolean; passkey: boolean }
+export const loginStatus = (): Promise<LoginStatus> => authCall('/auth/status')
+
+/** Signs in, or returns the second step that is due (an authenticator code or a passkey). */
+export async function passwordLogin(username: string, password: string, name: string): Promise<SecondStep | null> {
+  const j = await authCall('/auth/login', { username, password, name })
+  if (j.second) return { ticket: j.ticket, totp: !!j.totp, passkey: !!j.passkey }
+  await adopt(j)
+  return null
+}
+export async function totpLogin(ticket: string, code: string, name: string) { await adopt(await authCall('/auth/login/totp', { ticket, code, name })) }
+
 // ---- Settings -> Security: calls signed with this browser's device key (an admin device) ----
 // The X-Phe-Auth header (v2, internal/webui/auth.go): good for this one request, its address with the query, and its body
 // (the text sent, or "u" for a multipart upload). A header seen on the network cannot be sent again.
@@ -422,6 +436,13 @@ export const pairCodeNew = (admin: boolean): Promise<PairCodeInfo> => signedJSON
 export const passkeyList = () => signedJSON('GET', '/passkey/list')
 export const passkeyRemove = (id: string) => signedJSON('POST', '/passkey/remove', { id })
 export const recoveryRegenerate = () => signedJSON('POST', '/passkey/recovery', {})
+export interface SignInSettings { username: string; password: boolean; totp: boolean; passkeys: number; required: boolean }
+export const signInSettings = (): Promise<SignInSettings> => signedJSON('GET', '/auth/settings')
+/** Sets the owner's user name and password; changing them needs the current password or an authenticator code (or a recent second step here). */
+export const setPassword = (b: { username: string; password: string; current?: string; code?: string }): Promise<{ username: string; needs_second: boolean }> => signedJSON('POST', '/auth/password', b)
+export const totpBegin = (): Promise<{ secret: string; uri: string; qr: string }> => signedJSON('POST', '/auth/totp/begin', {})
+export const totpConfirm = (code: string) => signedJSON('POST', '/auth/totp/confirm', { code })
+export const totpRemove = (b: { current?: string; code?: string }) => signedJSON('POST', '/auth/totp/remove', b)
 
 // add a passkey while signed in as an admin: no pairing code
 export async function passkeyAdd(name: string) {
