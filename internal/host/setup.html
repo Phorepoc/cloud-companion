@@ -55,21 +55,20 @@
   .feat input:checked { background: var(--hd-color-accent-default, #4591FF); border-color: var(--hd-color-accent-default, #4591FF); }
   .feat input[type=checkbox]:checked::after { content: ""; width: 6px; height: 11px; margin-top: -2px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
   .feat input[type=radio]:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
-  /* features as cards: the logo on a squircle tile (Simple Icons, from the host manager as data: URIs; no logo: the initial) */
-  .fcards { display: grid; gap: 12px; }
-  .fcard { display: flex; flex-direction: column; gap: 8px; padding: var(--hd-space-page, 16px); border-radius: var(--hd-radius-card, 8px);
-           border: 1px solid var(--hd-c-divider, rgba(0,0,0,.1)); }
-  .fcard.added { border-color: var(--hd-color-accent-default, #4591FF); box-shadow: inset 0 0 0 1px var(--hd-color-accent-default, #4591FF); }
-  .fcard .head { display: flex; gap: 12px; align-items: center; }
-  .fcard .tile { flex: none; width: 44px; height: 44px; display: grid; place-items: center; background: var(--hd-c-fg-tertiary, #6A6A6A);
-                 color: #fff; font-weight: var(--hd-font-weight-bold, 700); font-size: 20px; border-radius: 12px; }
-  .fcard .tile.hd-squircle { border-radius: 0; }
+  /* features as N9 list rows (the Features page's look): the lit logo tile, title and line, the action at the row's end */
+  .fcards { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--hd-space-page, 16px)); }
+  .fcard { display: flex; align-items: center; gap: var(--hd-space-xlarge, 16px); min-height: var(--hd-size-list-item, 64px);
+           padding: var(--hd-space-medium, 8px) var(--hd-space-page, 16px); }
+  .fcard + .fcard { border-top: 1px solid var(--hd-c-divider, rgba(0,0,0,.1)); }
+  .fcard .tile { flex: none; width: 43px; height: 43px; display: grid; place-items: center; background: var(--hd-c-fg-tertiary, #6A6A6A);
+                 color: #fff; font-weight: var(--hd-font-weight-bold, 700); font-size: 20px; }
   .fcard .tile img { width: 24px; height: 24px; }
-  .fcard b { font-weight: var(--hd-font-weight-bold, 700); font-size: var(--hd-font-size-large, 19px); }
+  .fcard .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .fcard b { font-weight: var(--hd-font-weight-light, 300); font-size: var(--hd-font-size-large, 19px); }
   .fcard small { font-size: var(--hd-font-size-small, 13px); }
-  .fcard .acts { display: flex; flex-wrap: wrap; align-items: center; }
-  .fcard .acts button, .fcard .acts a.button { margin: 0 8px 0 0; padding: 7px 18px; font-size: var(--hd-font-size-small, 13px); }
-  .fcard .acts button.added { background: var(--hd-color-positive, #3E8E1E); }
+  .fcard .text a { font-size: var(--hd-font-size-small, 13px); color: var(--hd-c-accent-text, #1C51AF); text-decoration: none; }
+  .fcard button { flex: none; margin: 0; padding: 7px 18px; font-size: var(--hd-font-size-small, 13px); }
+  .fcard button.added { background: var(--hd-color-positive, #3E8E1E); }
   .err { color: var(--hd-color-negative, #D6222A); }
   .ok { color: var(--hd-color-positive, #3E8E1E); }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 50vh; overflow: auto; background: var(--hd-c-bg, #f2f2f4);
@@ -245,11 +244,10 @@ function fillSetup(st) {
   for (const f of st.features || []) {
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e }
     const card = el('div', 'fcard'); card.dataset.feature = f.id
-    const tile = el('span', 'tile hd-squircle')
-    if (f.logo) { tile.style.background = f.logo.color; const i = el('img'); i.src = f.logo.src; i.alt = ''; tile.append(i) } else tile.textContent = f.title.charAt(0)
-    const t = el('div'); t.append(el('b', '', f.title))
-    const head = el('div', 'head'); head.append(tile, t)
-    const s = el('small', 'muted', f.fits ? f.about : (f.why || 'Not available on this device'))
+    const tile = el('span', 'tile hd-squircle hd-icon-lit'); tile.style.setProperty('--hd-icon-accent', 'var(--hd-c-fg-tertiary, #6A6A6A)')
+    if (f.logo) { tile.style.setProperty('--hd-icon-accent', f.logo.color); tile.style.background = f.logo.color; const i = el('img'); i.src = f.logo.src; i.alt = ''; tile.append(i) } else tile.textContent = f.title.charAt(0)
+    const t = el('div', 'text'); t.append(el('b', '', f.title), el('small', 'muted', f.fits ? f.about : (f.why || 'Not available on this device')))
+    if (f.url) { const a = el('a', '', 'More info'); a.href = f.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.setAttribute('aria-label', 'More info about ' + f.title + ' (opens a new tab)'); t.append(a) }
     // the choice: an "Add" button that becomes "Added ✓" (pressed again, it takes the feature out); the hidden box keeps the value
     const cb = el('input'); cb.type = 'checkbox'; cb.value = f.id; cb.hidden = true; cb.disabled = !f.fits
     const add = el('button', '', 'Add'); add.type = 'button'; add.disabled = !f.fits; add.dataset.test = 'setup-feature-' + f.id
@@ -258,9 +256,7 @@ function fillSetup(st) {
       cb.checked = !cb.checked; card.classList.toggle('added', cb.checked); add.classList.toggle('added', cb.checked)
       add.textContent = cb.checked ? 'Added ✓' : 'Add'; add.setAttribute('aria-pressed', String(cb.checked))
     }
-    const acts = el('div', 'acts'); acts.append(add)
-    if (f.url) { const a = el('a', 'button plain', 'More info'); a.href = f.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.setAttribute('aria-label', 'More info about ' + f.title + ' (opens a new tab)'); acts.append(a) }
-    card.append(head, s, cb, acts); box.append(card)
+    card.append(tile, t, cb, add); box.append(card)
   }
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   const zones = (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [here])

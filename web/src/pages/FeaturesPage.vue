@@ -18,41 +18,45 @@
       <p class="ph-muted" data-test="features-board">{{ boardText }}</p>
       <p v-if="loadError" class="ph-err" role="alert">{{ loadError }}</p>
       <p v-if="other" class="ph-muted" role="status" data-test="features-waiting">{{ otherText }}</p>
-      <ul class="ph-feat__list" data-test="features-list">
-        <li v-for="f in features" :key="f.id" :data-test="'feature-' + f.id" :data-on="String(f.on)">
-          <HdCard class="ph-feat__card" lighting="flat">
-            <div class="ph-feat__head">
-              <HdSquircle :size="48" lighting="lit" :color="f.logo?.color || 'var(--hd-c-fg-tertiary)'" :alt="f.logo ? f.title : undefined">
+      <template v-for="g in groups" :key="g.title">
+        <HdSectionHeader v-if="g.items.length" :title="g.title" />
+        <div class="ph-feat__list" :data-test="'features-' + g.id">
+          <template v-for="f in g.items" :key="f.id">
+          <HdListItem :title="f.title" :subtitle="rowText(f)" :data-test="'feature-' + f.id" :data-on="String(f.on)">
+            <template #leading>
+              <HdSquircle :size="43" lighting="lit" :color="f.logo?.color || 'var(--hd-c-fg-tertiary)'" :alt="f.logo ? f.title : undefined">
                 <img v-if="f.logo" :src="f.logo.src" alt="" class="ph-feat__glyph">
                 <span v-else class="ph-feat__initial" aria-hidden="true">{{ f.title.charAt(0) }}</span>
               </HdSquircle>
-              <div class="ph-feat__main">
-                <h2 class="ph-feat__title">{{ f.title }}</h2>
-                <div v-if="f.on && !jobs[f.id]?.state.startsWith('run')" class="ph-small ph-feat__state" :data-test="'feature-installed-' + f.id">
-                  {{ f.core ? 'Always on' : 'Installed' }}</div>
-              </div>
-            </div>
-            <p class="ph-small ph-muted ph-feat__about">{{ f.about }}</p>
-            <div v-if="note(f)" class="ph-small ph-feat__note" :data-test="'feature-note-' + f.id">{{ note(f) }}</div>
-            <div v-if="jobs[f.id]?.state === 'running'" class="ph-feat__progress">
-              <HdProgressBar indeterminate :label="(f.on ? 'Removing ' : 'Installing ') + f.title" />
-            </div>
-            <div v-if="jobs[f.id]" class="ph-small" :class="jobs[f.id].state === 'failed' ? 'ph-err' : 'ph-muted'" role="status" :data-test="'feature-job-' + f.id">
-              {{ jobText(jobs[f.id]) }}
-            </div>
-            <template #actions>
-              <template v-if="!f.core">
-                <HdButton v-if="f.on" variant="default" size="small" :disabled="!canSwitch(f)" :aria-label="'Remove ' + f.title"
-                          :data-test="'feature-remove-' + f.id" @click="flip(f, false)">Remove</HdButton>
-                <HdButton v-else variant="accent" size="small" :disabled="!canSwitch(f)" :aria-label="'Install ' + f.title"
-                          :data-test="'feature-install-' + f.id" @click="flip(f, true)">{{ jobs[f.id]?.state === 'running' ? 'Installing…' : 'Install' }}</HdButton>
-              </template>
-              <HdButton v-if="f.url" variant="plain" size="small" :href="f.url" target="_blank" rel="noopener noreferrer"
-                        :aria-label="'More info about ' + f.title + ' (opens a new tab)'" :data-test="'feature-info-' + f.id">More info</HdButton>
             </template>
-          </HdCard>
-        </li>
-      </ul>
+            <template #trailing>
+              <HdButton v-if="!f.on && !f.core" variant="accent" size="small" :disabled="!canSwitch(f)" :aria-label="'Install ' + f.title"
+                        :data-test="'feature-install-' + f.id" @click="flip(f, true)">{{ jobs[f.id]?.state === 'running' ? 'Installing…' : 'Install' }}</HdButton>
+              <HdToolIcon icon="chevron-right" :label="'About ' + f.title" :data-test="'feature-details-' + f.id" @click="open = f.id" />
+            </template>
+          </HdListItem>
+          <div v-if="jobs[f.id]?.state === 'running'" class="ph-feat__progress"><HdProgressBar indeterminate :label="(f.on ? 'Removing ' : 'Installing ') + f.title" /></div>
+          <div v-if="jobs[f.id]" class="ph-small ph-feat__job" :class="{ 'ph-err': jobs[f.id].state === 'failed' }" role="status"
+               :data-test="'feature-job-' + f.id">{{ jobText(jobs[f.id]) }}</div>
+          </template>
+        </div>
+      </template>
+      <!-- a feature's own page (N9 sheet): what it is, where it comes from, Install or Remove -->
+      <HdSheet :open="!!shown" :title="shown?.title" :accept-label="shown && !shown.core ? (shown.on ? 'Remove' : 'Install') : 'Done'" reject-label="Close"
+               :accept-disabled="!!shown && !shown.core && !canSwitch(shown)" data-test="feature-sheet"
+               @accept="shown && !shown.core && flip(shown, !shown.on)" @update:open="(v: boolean) => { if (!v) open = '' }">
+        <div v-if="shown" class="ph-feat__sheet">
+          <HdSquircle :size="64" lighting="lit" :color="shown.logo?.color || 'var(--hd-c-fg-tertiary)'" :alt="shown.logo ? shown.title : undefined">
+            <img v-if="shown.logo" :src="shown.logo.src" alt="" class="ph-feat__glyph ph-feat__glyph--big">
+            <span v-else class="ph-feat__initial" aria-hidden="true">{{ shown.title.charAt(0) }}</span>
+          </HdSquircle>
+          <p>{{ shown.about }}</p>
+          <p v-if="note(shown)" class="ph-small ph-muted" :data-test="'feature-note-' + shown.id">{{ note(shown) }}</p>
+          <p v-if="shown.on" class="ph-small" :data-test="'feature-installed-' + shown.id">{{ shown.core ? 'Always on' : 'Installed' }}</p>
+          <HdListItem v-if="shown.url" :title="'More about ' + shown.title" subtitle="Opens its website" :href="shown.url" target="_blank" rel="noopener noreferrer"
+                      drilldown :data-test="'feature-info-' + shown.id" />
+        </div>
+      </HdSheet>
     </template>
 
     <q-dialog v-model="asking">
@@ -75,8 +79,23 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
-import { HdButton, HdCard, HdProgressBar, HdSquircle, HdStatusState } from '@etesian-design/vue'
+import { HdButton, HdListItem, HdProgressBar, HdSectionHeader, HdSheet, HdSquircle, HdStatusState, HdToolIcon } from '@etesian-design/vue'
 import { state, apiCall } from '../cloud'
+
+/* the N9 Store layout: installed first, then what can be added; each row's action at its end, its own page behind the chevron */
+const open = ref('')
+const shown = computed(() => features.value.find((f) => f.id === open.value))
+const groups = computed(() => [
+  { id: 'installed', title: 'Installed', items: features.value.filter((f) => f.on) },
+  { id: 'available', title: 'Available', items: features.value.filter((f) => !f.on) },
+])
+function rowText(f: Feature) {
+  const j = jobs[f.id]
+  if (j?.state === 'running') return f.on ? 'Removing…' : 'Installing…'
+  if (f.core) return 'Always on'
+  if (!f.on && note(f)) return note(f)
+  return f.about
+}
 
 interface Setting { key: string; label: string; generate?: boolean; secret?: boolean; required?: boolean }
 interface Feature { id: string; title: string; about: string; core?: boolean; on: boolean; fits: boolean; why?: string; requiredBy?: string[]; settings?: Setting[]; url?: string; logo?: { src: string; color: string }; values?: Record<string, string>; needs?: { memory?: string } }
@@ -220,19 +239,13 @@ onBeforeUnmount(() => clearInterval(retry))
 </script>
 
 <style scoped>
-.ph-feat__list { list-style: none; margin: var(--ph-s3) 0 0; padding: 0; display: grid; gap: var(--ph-s3);
-                 grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
-.ph-feat__list > li { display: flex; }
-.ph-feat__card { flex: 1; width: 100%; }
-.ph-feat__head { display: flex; align-items: center; gap: var(--ph-s3); }
-.ph-feat__glyph { width: 26px !important; height: 26px !important; object-fit: contain; }
-.ph-feat__initial { font-size: 22px; font-weight: var(--hd-font-weight-bold); color: #fff; }
-.ph-feat__main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ph-feat__title { font-size: var(--hd-font-size-large); font-weight: var(--hd-font-weight-bold); line-height: 1.2; margin: 0; }
-.ph-feat__state { color: var(--hd-color-positive); }
-.ph-feat__about { margin: 0; flex: 1; }
-.ph-feat__progress { width: 100%; }
-.ph-feat__note { color: var(--ph-text-muted); font-style: italic; }
-.ph-feat__card :deep(.hd-card__actions) { margin-top: auto; }
+.ph-feat__list { margin-bottom: var(--hd-space-xlarge); }
+.ph-feat__glyph { width: 24px !important; height: 24px !important; object-fit: contain; }
+.ph-feat__glyph--big { width: 36px !important; height: 36px !important; }
+.ph-feat__initial { font-size: var(--hd-font-size-large); font-weight: var(--hd-font-weight-bold); color: #fff; }
+.ph-feat__progress, .ph-feat__job { padding: 0 var(--hd-space-xlarge) var(--hd-space-medium); }
+.ph-feat__sheet { display: flex; flex-direction: column; align-items: flex-start; gap: var(--hd-space-large); padding: var(--hd-space-xlarge); }
+.ph-feat__sheet p { margin: 0; }
+.ph-feat__sheet :deep(.hd-list-item) { padding-left: 0; padding-right: 0; }
 .ph-err { color: var(--ph-error, #D6222A); }
 </style>
