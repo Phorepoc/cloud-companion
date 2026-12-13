@@ -10,14 +10,19 @@ streams the screen to your browser and sends your input back to Android.
 
 Cloud Companion does not include the following components.
 
-- An x86_64 server with the `binder_linux` kernel module loaded. Redroid requires this module.
+- A server whose Linux kernel has binder and uses 4 KB memory pages. Redroid requires both.
+  - **x86_64 server:** load the `binder_linux` kernel module.
+  - **Raspberry Pi 4 or 5 with 4 GB or more:** the Raspberry Pi OS kernel includes binder. A Pi 5 must start the 4 KB-page
+    kernel: the Cloud Companion board image sets `kernel=kernel8.img` in `/boot/firmware/config.txt`. On another Pi 5
+    system, add that line under `[pi5]` and restart. A 4 GB board runs Android, but slowly; 8 GB is better.
 - A Redroid image. Pull the Redroid image, then build the Cloud Companion image on top of it:
 
   ```
   docker build -t phe-redroid-native:13 -f deploy/android/Dockerfile.redroid-native deploy/android
   ```
 
-  This build removes the layer that runs ARM apps, so only apps built for x86_64 can be installed. You are responsible for
+  On x86_64, this build removes the layer that runs ARM apps, so only apps built for x86_64 can be installed. On a
+  Raspberry Pi, the image runs ARM apps. You are responsible for
   checking the licences of the software in the Redroid image.
 - The scrcpy server file, `scrcpy-server-v<version>`, from <https://github.com/Genymobile/scrcpy/releases>. Its version
   must match `PHE_SCRCPY_VERSION`. Default: `5.0.1`.
@@ -57,7 +62,7 @@ Cloud Companion does not include the following components.
 - **Clipboard.** **Paste to phone** (or Ctrl+V) sends your text to Android and pastes it. **Copy from phone** (or Ctrl+C,
   Ctrl+X) copies the selected text in Android to your computer.
 - **Install apps.** **Install an APK file** accepts an APK file of up to 512 MB. **Install from F-Droid** asks for a package
-  name such as `org.fossify.notes`, which the server downloads from f-droid.org. Apps available only for ARM cannot be installed.
+  name such as `org.fossify.notes`, which the server downloads from f-droid.org. On an x86_64 server, apps available only for ARM cannot be installed.
 - **Reconnect.** Restarts the stream. Only one viewer can be connected at a time. A new viewer takes over the stream, and
   the previous page shows a message.
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Android in the browser (docs/android.md): a Redroid container and the pheandroid stream bridge. Optional; start with  --profile android
 #   docker compose -f docker-compose.yml -f docker-compose.hub.yml -f docker-compose.android.yml --profile hub --profile tls --profile android up -d --build
-# Needs on the host: the binder_linux kernel module; an image from deploy/android/Dockerfile.redroid-native (build it from the upstream Redroid image yourself);
+# Needs on the host: binder (the binder_linux module, or built in as on Raspberry Pi OS) and 4K memory pages; an image from deploy/android/Dockerfile.redroid-native (build it from the upstream Redroid image yourself);
 # the scrcpy server jar (Apache-2.0, https://github.com/Genymobile/scrcpy/releases, scrcpy-server-v<version>) on the host, nothing of either is shipped here.
 # Also set PHECLOUD_ANDROID_SECRET (any long random string) for phecloud and the bridge.
 services:

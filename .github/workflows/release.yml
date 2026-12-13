@@ -65,7 +65,7 @@ jobs:
             platforms: linux/amd64,linux/arm64   # arm64: the Raspberry Pi boards (docs/host-manager.md)
           - name: phecloud-android-bridge
             file: cmd/pheandroid/Dockerfile
-            platforms: linux/amd64               # the Android feature needs an x86 machine
+            platforms: linux/amd64,linux/arm64   # arm64: Android on a Raspberry Pi (docs/android.md)
           # the hub's and the phone service's own images: a board pulls them like the others (no build tools on it)
           - name: phecloud-zpush
             context: deploy/hub/zpush

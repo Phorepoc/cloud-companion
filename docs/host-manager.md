@@ -16,8 +16,7 @@ compromise of Cloud Companion can cause.
 | Debian or Ubuntu machine (arm64 or amd64) | Run the install script. |
 
 Each feature states how much memory it needs, and some features run only on amd64. Setup and the **Features** page offer
-only the features your hardware supports. For example, Browser requires 8 GB of memory, and Android requires an amd64
-machine.
+only the features your hardware supports. For example, Browser requires 8 GB of memory, and Android requires 4 GB.
 
 ## Install Cloud Companion on a board
 
