@@ -65,10 +65,11 @@ type auth struct {
 	sess map[string]*pending
 	fail map[string][]time.Time
 	used map[string]time.Time // v2 signatures seen in the last two minutes: each is good for one request
+	lg   *loginState              // name and password sign-in (login.go)
 }
 
 func newAuth(st *store.Store) *auth {
-	return &auth{st: st, sess: map[string]*pending{}, fail: map[string][]time.Time{}, used: map[string]time.Time{}}
+	return &auth{st: st, sess: map[string]*pending{}, fail: map[string][]time.Time{}, used: map[string]time.Time{}, lg: newLoginState()}
 }
 
 func (a *auth) wa(r *http.Request) (*webauthn.WebAuthn, error) {
@@ -297,20 +298,22 @@ func bad(w http.ResponseWriter, code int, msg string) {
 	reply(w, code, map[string]string{"error": msg})
 }
 
-func (a *auth) device(w http.ResponseWriter, name string, extra map[string]any) {
+// device makes the admin web device a sign-in ends with and answers {dev, key}; it returns the device's id ("" on failure).
+func (a *auth) device(w http.ResponseWriter, name string, extra map[string]any) string {
 	if name = strings.TrimSpace(name); name == "" || len(name) > 40 {
 		name = "Web browser"
 	}
 	id, key, err := a.st.NewDevice(name, true)
 	if err != nil {
 		bad(w, 500, "could not create a device")
-		return
+		return ""
 	}
 	out := map[string]any{"dev": id, "key": hex.EncodeToString(key)}
 	for k, v := range extra {
 		out[k] = v
 	}
 	reply(w, 200, out)
+	return id
 }
 
 func (a *auth) routes(mux *http.ServeMux) {
@@ -483,7 +486,9 @@ func (a *auth) routes(mux *http.ServeMux) {
 			return
 		}
 		a.st.PasskeyUsed(cred)
-		a.device(w, r.URL.Query().Get("name"), nil)
+		if dev := a.device(w, r.URL.Query().Get("name"), nil); dev != "" {
+			a.lg.markFresh(dev) // a passkey is a second step: changing the password right after needs nothing more
+		}
 	})
 	mux.HandleFunc("/passkey/recover", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Code, Name string }

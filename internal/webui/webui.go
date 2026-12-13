@@ -90,6 +90,10 @@ func Handler(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) ht
 	if m != nil {
 		vault = m.V
 	}
+	if vault != nil {
+		a.lg.seal = vault // the authenticator-app secret is sealed like the accounts' passwords
+	}
+	a.loginRoutes(mux)
 	(&weatherAPI{a: a, st: s.Store, v: vault, w: weather.New()}).routes(mux)
 	(&feedsAPI{a: a, st: s.Store, f: feeds.New(), live: s}).routes(mux)
 	(&prefsAPI{a: a, st: s.Store, live: s}).routes(mux)
