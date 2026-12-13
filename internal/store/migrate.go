@@ -161,6 +161,11 @@ var migrations = []migration{
 		MySQL: {`CREATE TABLE IF NOT EXISTS chat_log(id BIGINT AUTO_INCREMENT PRIMARY KEY, conn VARCHAR(64) NOT NULL, peer VARCHAR(255) NOT NULL, peer_name VARCHAR(255), dir VARCHAR(8) NOT NULL, body LONGTEXT, ts BIGINT, unread BIGINT DEFAULT 0, via VARCHAR(255))`,
 			`CREATE INDEX chat_log_peer ON chat_log(conn, peer, id)`},
 	}},
+	{version: 10, name: "owner sign-in by name and password (Argon2id hash) with an optional authenticator-app (TOTP) second step", stmts: map[Dialect][]string{
+		SQLite:   {`CREATE TABLE IF NOT EXISTS owner_login(id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, pw_hash TEXT NOT NULL, totp BLOB, totp_last INTEGER DEFAULT 0, updated INTEGER)`},
+		Postgres: {`CREATE TABLE IF NOT EXISTS owner_login(id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, pw_hash TEXT NOT NULL, totp BYTEA, totp_last BIGINT DEFAULT 0, updated BIGINT)`},
+		MySQL:    {`CREATE TABLE IF NOT EXISTS owner_login(id INT PRIMARY KEY, username VARCHAR(64) NOT NULL, pw_hash VARCHAR(255) NOT NULL, totp BLOB, totp_last BIGINT DEFAULT 0, updated BIGINT)`},
+	}},
 }
 
 // SchemaVersion is the newest migration this build knows.
