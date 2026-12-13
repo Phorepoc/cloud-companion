@@ -63,6 +63,10 @@ database, mail and files, is still written to the card.
    download and start the components, and displays its progress.
 5. When Cloud Companion is ready, the page opens it, and you are signed in.
 
+To look into a board that doesn't come up, add a line `ssh=` followed by a password of at least 8 characters to
+`cloud-setup.txt` before starting it. SSH is switched on for the account `cloud` with that password (`ssh
+cloud@cloud-companion.local`), and the line is removed from the card. Turn SSH off again in Settings, System.
+
 ## Turn on a feature
 
 1. Open **Settings → Features**. This page is available to the owner only.
