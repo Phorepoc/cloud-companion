@@ -18,9 +18,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"time"
 )
@@ -51,7 +53,12 @@ func (h *hostAPI) routes(mux *http.ServeMux) {
 		defer cancel()
 		res, err := h.do(ctx, "GET", "/v1/system", nil)
 		if err != nil {
-			reply(w, 200, map[string]any{"available": false})
+			// no socket here is a server set up by hand; anything else is a board whose manager can't be reached
+			_, statErr := os.Stat(h.sock)
+			if statErr == nil {
+				slog.Warn("the host manager doesn't answer", "socket", h.sock, "err", err)
+			}
+			reply(w, 200, map[string]any{"available": false, "board": statErr == nil})
 			return
 		}
 		defer res.Body.Close()

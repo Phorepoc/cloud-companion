@@ -8,6 +8,8 @@
     <h1>System</h1>
     <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can see this page" text="Open this page on an admin device." />
     <HdStatusState v-else-if="available === null" state="loading" title="Connecting to the server" text="One moment…" />
+    <p v-else-if="!available && unreachable" class="ph-muted" data-test="system-unreachable">This server's system manager
+      isn't answering. Restart the server; if this stays, its log says why.</p>
     <p v-else-if="!available" class="ph-muted" data-test="system-by-hand">This server wasn't installed from a Cloud Companion image.
       Manage it with your own login and tools.</p>
     <template v-else>
@@ -52,6 +54,7 @@ import { state, apiCall } from '../cloud'
 
 interface SSH { available: boolean; on: boolean; user: string; hasPassword: boolean }
 const available = ref<boolean | null>(null)
+const unreachable = ref(false)
 const board = reactive({ model: '', arch: '', memory: 0, storage: '' })
 const ssh = reactive<SSH>({ available: false, on: false, user: 'cloud', hasPassword: false })
 const asking = ref(false)
@@ -70,12 +73,14 @@ async function load() {
   try {
     const h = await apiCall('GET', '/phe/host')
     available.value = !!h.available
+    unreachable.value = !h.available && !!h.board
     if (!h.available) return
     Object.assign(board, (await apiCall('GET', '/phe/host/system')).board)
     takeSSH(await apiCall('GET', '/phe/host/ssh'))
   } catch (e) {
+    // an error (a refused request, a clock off by minutes) is shown as one, not as a server set up by hand
     error.value = (e as Error).message
-    if (available.value === null) available.value = false
+    if (available.value === null) { available.value = false; unreachable.value = true }
   }
 }
 async function put(on: boolean, password = '', name = '') {
