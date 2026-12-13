@@ -151,6 +151,13 @@
       <p class="muted">Cloud Companion is always on. Choose what else to install. You can change this later in Settings → Features.</p>
       <div id="features"></div>
     </section>
+    <section class="card hide" id="sshCard">
+      <h2>SSH</h2>
+      <p class="muted">Lets someone who knows the password sign in to this device from another computer to look into problems.
+        Leave it off unless you need it. You can change it later in Settings → System.</p>
+      <label class="feat"><input type="checkbox" id="sshOn"><div><b>Turn on SSH</b><small>Account <code>cloud</code></small></div></label>
+      <div id="sshBox" class="hide"><label for="sshPass">SSH password (at least 8 characters)</label><input id="sshPass" type="password" autocomplete="new-password"></div>
+    </section>
     <section class="card">
       <h2>Time zone</h2>
       <select id="tz" aria-label="Time zone"></select>
@@ -201,6 +208,7 @@ async function call(method, path, body) {
 let mode = '' // '', 'new', 'restore'
 let filled = false
 function fillSetup(st) {
+  $('sshCard').classList.toggle('hide', !st.ssh)
   if (filled) return
   filled = true
   const box = $('features')
@@ -295,7 +303,7 @@ $('setup').onsubmit = async (e) => {
   const features = [...document.querySelectorAll('#features input:checked')].map((c) => c.value)
   // the request saves the passphrase and starts the job, which takes a while on a board: show the work at once
   sending = true; $('start').disabled = true; $('workTitle').textContent = 'Setting up'; $('workLine').textContent = 'Saving your choices…'; show('working')
-  try { await call('POST', '/api/setup', { passphrase: $('pass1').value, features, timeZone: $('tz').value }); refresh() }
+  try { await call('POST', '/api/setup', { passphrase: $('pass1').value, features, timeZone: $('tz').value, ssh: $('sshOn').checked ? { password: $('sshPass').value } : null }); refresh() }
   catch (err) { sending = false; show('setup'); $('setupErr').textContent = err.message } finally { sending = false; $('start').disabled = false }
 }
 $('network').onsubmit = async (e) => {
@@ -348,6 +356,7 @@ $('retry').onclick = async () => { $('recErr').textContent = ''; try { await cal
 $('logs').onclick = async () => { try { const j = await call('GET', '/api/logs'); $('log').textContent = j.log || '(empty)'; $('log').classList.remove('hide') } catch (err) { $('recErr').textContent = err.message } }
 $('reboot').onclick = async () => { if (!confirm('Restart the device now?')) return; try { await call('POST', '/api/reboot'); $('recErr').textContent = 'Restarting. Reload this page in a few minutes.' } catch (err) { $('recErr').textContent = err.message } }
 refresh()
+$('sshOn').onchange = () => $('sshBox').classList.toggle('hide', !$('sshOn').checked)
 setInterval(refresh, 2000)
 </script>
 </body>

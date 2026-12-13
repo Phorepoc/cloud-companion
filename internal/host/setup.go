@@ -271,6 +271,7 @@ func (s *Setup) Handler() http.Handler {
 		out := map[string]any{"phase": phase, "unlocked": unlocked, "board": s.M.Board}
 		if phase == PhaseSetup {
 			out["needsCode"] = s.setupCode() != ""
+			out["ssh"] = s.M.SSHUser != "" // the board manages SSH (installed from the image)
 			out["windowOpen"] = s.setupCode() == "" && s.Uptime() < s.Window
 		}
 		if unlocked {
@@ -376,6 +377,9 @@ func (s *Setup) Handler() http.Handler {
 			Passphrase string   `json:"passphrase"`
 			Features   []string `json:"features"`
 			TimeZone   string   `json:"timeZone"`
+			SSH        *struct {
+				Password string `json:"password"`
+			} `json:"ssh"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 			writeError(w, http.StatusBadRequest, err)
@@ -403,10 +407,20 @@ func (s *Setup) Handler() http.Handler {
 			writeError(w, http.StatusBadRequest, errors.New("Unknown time zone"))
 			return
 		}
+		if in.SSH != nil && len([]rune(in.SSH.Password)) < 8 {
+			writeError(w, http.StatusBadRequest, errors.New("The SSH password must be at least 8 characters"))
+			return
+		}
 		s.owner = token(r)
 		if err := s.savePassphrase(in.Passphrase); err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
+		}
+		if in.SSH != nil {
+			if _, err := s.M.SetSSH(r.Context(), true, "", in.SSH.Password); err != nil {
+				writeError(w, http.StatusInternalServerError, fmt.Errorf("SSH: %w", err))
+				return
+			}
 		}
 		if in.TimeZone != "" && s.Exec != nil {
 			if out, err := s.Exec(r.Context(), "timedatectl", "set-timezone", in.TimeZone); err != nil && !errors.Is(err, exec.ErrNotFound) { // none: not a systemd board

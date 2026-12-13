@@ -91,7 +91,8 @@ func newSetup(t *testing.T, code string) (*Setup, *boardDocker, *clock, *httptes
 	t.Helper()
 	d := &boardDocker{health: "missing"}
 	dir := t.TempDir()
-	m := &Manager{Cat: realCatalogue(t), Board: Board{Model: "Raspberry Pi 5", Arch: "arm64", Memory: 8 << 30}, ComposeDir: dir, StateDir: dir, Run: d}
+	m := &Manager{Cat: realCatalogue(t), Board: Board{Model: "Raspberry Pi 5", Arch: "arm64", Memory: 8 << 30}, ComposeDir: dir, StateDir: dir, Run: d,
+		SSHUser: "cloud", Host: func(ctx context.Context, name string, args ...string) ([]byte, error) { return nil, nil }}
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -160,18 +161,27 @@ func TestSetupFlow(t *testing.T) {
 			t.Errorf("%s is offered in setup", id)
 		}
 	}
+	if post(t, owner, srv, "/api/setup", `{"passphrase":"correct horse battery","features":[],"ssh":{"password":"short"}}`) != 400 {
+		t.Error("a short SSH password was taken")
+	}
 	if post(t, owner, srv, "/api/setup", `{"passphrase":"short","features":[]}`) != 400 {
 		t.Error("a short passphrase was taken")
 	}
 	if post(t, owner, srv, "/api/setup", `{"passphrase":"correct horse battery","features":["signal"],"timeZone":"Not/AZone"}`) != 400 {
 		t.Error("a bad time zone was taken")
 	}
-	if post(t, owner, srv, "/api/setup", `{"passphrase":"correct horse battery","features":["signal"],"timeZone":"Europe/Athens"}`) != 202 {
+	if getState(t, owner, srv)["ssh"] != true {
+		t.Error("the SSH switch isn't offered on a board that manages SSH")
+	}
+	if post(t, owner, srv, "/api/setup", `{"passphrase":"correct horse battery","features":["signal"],"timeZone":"Europe/Athens","ssh":{"password":"look inside"}}`) != 202 {
 		t.Fatal("setup refused")
 	}
 	<-s.job.Done()
 	if !s.M.SetUp() {
 		t.Fatal("not set up")
+	}
+	if !s.M.SSH().On {
+		t.Error("SSH chosen in setup is off")
 	}
 	if !s.M.On(TLSFeature) || !s.M.On("signal") {
 		t.Fatal("HTTPS is not on from setup")

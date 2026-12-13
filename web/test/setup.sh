@@ -18,7 +18,7 @@ B() { docker exec phe-board "$@"; }
 for i in $(seq 1 60); do B docker info >/dev/null 2>&1 && break; sleep 1; done
 B docker load -q -i /t/phecloud.tar >/dev/null
 B docker tag phe-cloud:dev ghcr.io/phorepoc/phecloud:v0.2.0
-B sh -c 'mkdir -p /run/phehost && (/t/phehost -compose /t/cloud -state /t/state -socket /run/phehost/api.sock -setup-code /t/boot/cloud-setup.txt -recover-after 20s -hand-over 5s >/t/phehost.log 2>&1 &)'
+B sh -c 'mkdir -p /run/phehost && (/t/phehost -compose /t/cloud -state /t/state -socket /run/phehost/api.sock -setup-code /t/boot/cloud-setup.txt -ssh-user cloud -recover-after 20s -hand-over 5s >/t/phehost.log 2>&1 &)'
 sleep 2
 rm -f "$OUT/setup-owner-done" "$OUT/setup-stopped"
 fail() { echo "$1"; B tail -20 /t/phehost.log; exit 1; }
