@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# A board (the "HTTPS" feature, deploy/features/tls.yaml): Caddy's own internal CA signs a certificate for whatever name the
+# browser uses (cloud-companion.local, a router's name for the board, ...). A browser that asks for no name (an address typed
+# in) gets one for the board's address, PHECLOUD_BOARD_IP, which the host manager writes. Browsers warn until the board's root
+# certificate (the setup page's "Download certificate") is trusted.
+{
+	default_sni {$PHECLOUD_BOARD_IP}
+	skip_install_trust
+}
+https:// {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy phecloud:8080
+}

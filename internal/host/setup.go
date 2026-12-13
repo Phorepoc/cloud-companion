@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -199,12 +200,13 @@ func (s *Setup) join(ssid, password string) {
 	s.tickNet(ctx)
 }
 
-// Run serves the page while the phase needs it, until ctx ends.
+// Run serves the page while the phase needs it, until ctx ends. With HTTPS on, the port stays open after setup to send
+// browsers that type the board's name (http://cloud-companion.local/) on to https.
 func (s *Setup) Run(ctx context.Context) {
 	t := time.NewTicker(15 * time.Second)
 	defer t.Stop()
 	for {
-		s.serve(s.Phase() != PhaseOff)
+		s.serve(s.Phase() != PhaseOff || s.M.On(TLSFeature))
 		select {
 		case <-ctx.Done():
 			s.serve(false)
@@ -224,7 +226,7 @@ func (s *Setup) serve(on bool) {
 		if err != nil {
 			return // tried again on the next tick
 		}
-		s.srv = &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+		s.srv = &http.Server{Handler: s.withRedirect(s.Handler()), ReadHeaderTimeout: 10 * time.Second}
 		go s.srv.Serve(l)
 	case !on && s.srv != nil:
 		s.srv.Close()
@@ -274,7 +276,7 @@ func (s *Setup) Handler() http.Handler {
 		if unlocked {
 			var fs []FeatureInfo
 			for _, f := range s.M.Features() {
-				if !f.Core && !f.Later {
+				if !f.Core && !f.Later && !f.InSetup {
 					fs = append(fs, f)
 				}
 			}
@@ -293,11 +295,36 @@ func (s *Setup) Handler() http.Handler {
 				out["job"] = job.Status()
 			}
 			if phase == PhaseDone && owner {
-				out["open"] = s.ownerLink(r, restored)
+				out["open"] = s.ownerLink(r, restored, s.M.On(TLSFeature))
+				if s.M.On(TLSFeature) {
+					out["fallback"] = s.ownerLink(r, restored, false)
+					ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+					if _, fp, err := s.M.CARoot(ctx); err == nil {
+						out["fingerprint"] = fp
+					}
+					cancel()
+				}
 				out["restored"] = restored
 			}
 		}
 		writeJSON(w, http.StatusOK, out)
+	})
+	// the board's root certificate (HTTPS): phones and computers that trust it stop warning. Not a secret.
+	mux.HandleFunc("GET /api/ca.crt", func(w http.ResponseWriter, r *http.Request) {
+		if !s.M.On(TLSFeature) {
+			http.NotFound(w, r)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		b, _, err := s.M.CARoot(ctx)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+		w.Header().Set("Content-Disposition", `attachment; filename="cloud-companion.crt"`)
+		w.Write(b)
 	})
 	mux.HandleFunc("POST /api/unlock", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Secret string }
@@ -391,6 +418,13 @@ func (s *Setup) Handler() http.Handler {
 			if f := s.M.Cat.Get(id); f != nil && f.Later {
 				writeError(w, http.StatusBadRequest, fmt.Errorf("%s can be turned on after setup, in Settings", f.Title))
 				return
+			}
+		}
+		for _, id := range s.M.Cat.IDs() { // HTTPS and the like: on from the start, when the board can run them
+			if f := s.M.Cat.Get(id); f.InSetup && !slices.Contains(in.Features, id) {
+				if ok, _ := f.Fits(s.M.Board); ok {
+					in.Features = append(in.Features, id)
+				}
 			}
 		}
 		j, err := s.M.Choose(in.Features, nil)
@@ -591,19 +625,40 @@ func (s *Setup) unlocked(r *http.Request) bool {
 	return ok && s.now().Sub(t) < ttl
 }
 
-// ownerLink is Cloud Companion's pairing page with the first owner's code, at the address the browser used for this page.
-func (s *Setup) ownerLink(r *http.Request, restored bool) string {
+// withRedirect sends every request on to https at the same name once the page is off (HTTPS on: Run keeps the port open).
+func (s *Setup) withRedirect(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.Phase() == PhaseOff {
+			http.Redirect(w, r, "https://"+hostOnly(r)+r.URL.RequestURI(), http.StatusFound)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// hostOnly is the name the browser used, without the port ([...] around an IPv6 address).
+func hostOnly(r *http.Request) string {
 	host := r.Host
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	if strings.Contains(host, ":") {
+	if host = strings.Trim(host, "[]"); strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	if restored {
-		return "http://" + host + ":8080/"
+	return host
+}
+
+// ownerLink is Cloud Companion's pairing page with the first owner's code, at the address the browser used for this page:
+// https (Caddy, port 443) when HTTPS is on, else the web app's own port 8080.
+func (s *Setup) ownerLink(r *http.Request, restored, https bool) string {
+	base := "http://" + hostOnly(r) + ":8080/"
+	if https {
+		base = "https://" + hostOnly(r) + "/"
 	}
-	return "http://" + host + ":8080/#/pair?code=" + s.M.Value("core", "first-owner")
+	if restored {
+		return base
+	}
+	return base + "#/pair?code=" + s.M.Value("core", "first-owner")
 }
 
 var zoneName = regexp.MustCompile(`^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$`)

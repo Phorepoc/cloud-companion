@@ -169,6 +169,14 @@
     <h2 class="ok">Ready</h2>
     <p>Cloud Companion is running. Open it to finish setup. This browser becomes its owner.</p>
     <a id="open" class="button" href="#">Open Cloud Companion</a>
+    <div id="secure" class="hide" style="margin-top:1em">
+      <p class="muted">The connection is private (HTTPS), but your browser will warn you once, because the certificate is this device's own and not from a company the browser knows. That is expected: choose to continue (it may be under "Advanced").</p>
+      <p class="muted">To check that it really is your device, the certificate's SHA-256 fingerprint is:</p>
+      <p><code id="fingerprint" style="word-break:break-all"></code></p>
+      <p class="muted">To stop the warning on a phone or computer, download the certificate and install it there as a trusted certificate.</p>
+      <a id="cert" class="button plain" href="/api/ca.crt" download="cloud-companion.crt">Download certificate</a>
+      <p class="muted">If the page doesn't open, try <a id="fallback" href="#">the plain address</a>.</p>
+    </div>
   </section>
 
   <section id="recovery" class="card hide">
@@ -258,7 +266,12 @@ async function refresh() {
     else { $('lockText').textContent = 'Setup is only open for 30 minutes after the device starts. Restart it, or add a cloud-setup.txt file with a line code=... to the memory card.'; $('secretBox').classList.add('hide'); $('unlockBtn').classList.add('hide') }
     return show('locked')
   }
-  if (st.phase === 'done') { $('open').href = st.open; return show('done') }
+  if (st.phase === 'done') {
+    $('open').href = st.open
+    $('secure').classList.toggle('hide', !st.fallback)
+    if (st.fallback) { $('fallback').href = st.fallback; $('fallback').textContent = st.fallback.split('#')[0]; $('fingerprint').textContent = st.fingerprint || 'not ready yet, reload this page in a moment' }
+    return show('done')
+  }
   if (st.job && st.job.state === 'running') { $('workLine').textContent = lastLine(st.job); return show('working') }
   const net = st.network
   if (net && net.joining) { $('joinName').textContent = $('joinName2').textContent = net.joining; return show('joining') }

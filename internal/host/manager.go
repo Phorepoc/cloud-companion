@@ -55,6 +55,9 @@ type Manager struct {
 	Run        Runner
 	Host       func(ctx context.Context, name string, args ...string) ([]byte, error) // mount, lsblk (backups to a USB disk)
 
+	BoardIP func() string // the board's address (BoardIP), for the HTTPS feature's certificate; nil = none
+	TLSAddr string        // Caddy's port 443 on this machine ("127.0.0.1:443"); "" = never connected to (CARoot)
+
 	SSHUser string // the board's account remote login unlocks (ssh.go); "" = no switch (a server set up by hand)
 
 	// updates (update.go)
@@ -415,6 +418,11 @@ func (m *Manager) envFile(s State, ids []string) []byte {
 	for _, id := range ids {
 		for k, v := range m.Cat.Get(id).Env {
 			vars[k] = os.Expand(v, func(n string) string { return vars[n] })
+		}
+	}
+	if m.BoardIP != nil {
+		if ip := m.BoardIP(); ip != "" {
+			vars["PHECLOUD_BOARD_IP"] = ip
 		}
 	}
 	// the release the board runs (update.go): its images, not the compose files' fallback

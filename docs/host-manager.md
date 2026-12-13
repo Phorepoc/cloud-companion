@@ -61,7 +61,13 @@ database, mail and files, is still written to the card.
    can set up the board.
 4. Choose a **recovery passphrase**, the features you want, and your time zone. Setup requires an internet connection to
    download and start the components, and displays its progress.
-5. When Cloud Companion is ready, the page opens it, and you are signed in.
+5. When Cloud Companion is ready, the page opens it at `https://cloud-companion.local`, and you are signed in.
+
+The board serves Cloud Companion over HTTPS from the start, with a certificate it makes itself. Browsers warn once,
+because they don't know that certificate. The setup page shows its SHA-256 fingerprint, so you can compare it with the
+one your browser shows, and has a **Download certificate** button: install the certificate on a phone or computer as a
+trusted certificate, and the warning stops. After setup, `http://cloud-companion.local` sends you to the HTTPS address.
+You can turn HTTPS off in Settings, Features; Cloud Companion is then at `http://cloud-companion.local:8080`.
 
 To look into a board that doesn't come up, add a line `ssh=` followed by a password of at least 8 characters to
 `cloud-setup.txt` before starting it. SSH is switched on for the account `cloud` with that password (`ssh
@@ -86,6 +92,7 @@ files: [docker-compose.db.yml]   # extra compose files
 profiles: [db-postgres]
 conflicts: [mariadb]
 needs: { memory: 256M }          # and arch: [amd64] where it only runs there
+# in-setup: true                 # always switched on by setup (HTTPS); after-setup: true: only after setup
 settings:                        # generate: made by the manager; secret: never shown back
   - { key: password, label: Database password, env: PHECLOUD_DB_PASSWORD, generate: true, secret: true }
 env:

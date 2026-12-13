@@ -5,19 +5,21 @@
 // Cloud Companion at :8080.
 //   BASE=http://127.0.0.1 OUT=/out node --experimental-strip-types setup.ts
 //
-// Enters the setup code, the recovery passphrase and the time zone, sets up, opens Cloud Companion from "Ready" and becomes its
-// owner with the code already filled in. Then (setup.sh stops Cloud Companion) the recovery page comes, takes the passphrase and
+// Enters the setup code, the recovery passphrase and the time zone, sets up (HTTPS is on from setup), checks the board's
+// certificate on "Ready" (its fingerprint and the download), opens Cloud Companion over https and becomes its owner with the
+// code already filled in; then port 80 sends browsers on to https. Then (setup.sh stops Cloud Companion) the recovery page comes, takes the passphrase and
 // starts Cloud Companion again.
 
 import { firefox } from 'playwright'
 import assert from 'node:assert/strict'
 import { existsSync, writeFileSync } from 'node:fs'
+import { X509Certificate } from 'node:crypto'
 
 const BASE = process.env.BASE || 'http://127.0.0.1'
 const OUT = process.env.OUT || '.'
 const PASS = 'correct horse battery staple'
 const browser = await firefox.launch()
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', serviceWorkers: 'block', timezoneId: 'Europe/Athens' })
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', serviceWorkers: 'block', ignoreHTTPSErrors: true, timezoneId: 'Europe/Athens' })
 const page = await ctx.newPage()
 const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))
@@ -50,7 +52,21 @@ await page.screenshot({ path: `${OUT}/setup-2-working.png` })
 await visible('#done', 600000)
 await page.screenshot({ path: `${OUT}/setup-3-ready.png` })
 const link = await page.getAttribute('#open', 'href')
-assert.match(link || '', /^http:\/\/127\.0\.0\.1:8080\/#\/pair\?code=/, 'Open goes to the pairing page with the code')
+assert.match(link || '', /^https:\/\/127\.0\.0\.1\/#\/pair\?code=/, 'Open goes to the pairing page over https with the code')
+assert.match(await page.getAttribute('#fallback', 'href') || '', /^http:\/\/127\.0\.0\.1:8080\/#\/pair\?code=/, 'the plain address is there too')
+assert(await page.isVisible('#cert'), 'Download certificate is offered')
+const fp = (await page.textContent('#fingerprint'))?.trim() || ''
+assert.match(fp, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/, 'the fingerprint is shown: ' + fp)
+const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#cert')])
+const pem = await (await import('node:fs/promises')).readFile(await dl.path() as string)
+assert.equal(new X509Certificate(pem).fingerprint256, fp, 'the downloaded certificate is the one shown')
+// and it is the root of the certificate the https address serves (checked against Caddy's chain)
+const tls = await import('node:tls')
+const chain = await new Promise<string>((ok, no) => {
+  const c = tls.connect({ host: '127.0.0.1', port: 443, rejectUnauthorized: true, ca: pem, checkServerIdentity: () => undefined }, () => { ok('trusted'); c.end() })
+  c.on('error', no)
+})
+assert.equal(chain, 'trusted', 'the https address is signed by the downloaded certificate')
 
 await page.click('#open')
 await page.waitForSelector('[data-test=code]')
@@ -58,8 +74,19 @@ assert((await page.inputValue('[data-test=code]')).length >= 12, 'the code is fi
 await page.click('[data-test=pair]')
 for (let i = 0; i < 60 && !(await page.evaluate(() => window.__phe?.state.status === 'online' && window.__phe.state.admin)); i++) await page.waitForTimeout(500)
 assert(await page.evaluate(() => window.__phe.state.admin), 'this browser is the owner')
+assert(page.url().startsWith('https://127.0.0.1/'), 'paired over https: ' + page.url())
 await page.screenshot({ path: `${OUT}/setup-4-owner.png` })
 console.log('setup ok')
+
+// once someone has paired, the setup page goes and port 80 sends browsers on to https
+let to = ''
+for (let i = 0; i < 40 && !to.startsWith('https://'); i++) {
+  const r = await page.request.get(BASE + '/x?y=1', { maxRedirects: 0 }).catch(() => null)
+  to = r?.status() === 302 ? r.headers()['location'] || '' : ''
+  if (!to.startsWith('https://')) await page.waitForTimeout(1000)
+}
+assert.equal(to, 'https://127.0.0.1/x?y=1', 'port 80 redirects to https')
+console.log('redirect ok')
 
 // recovery: setup.sh stops Cloud Companion once this file is there
 writeFileSync(`${OUT}/setup-owner-done`, '')

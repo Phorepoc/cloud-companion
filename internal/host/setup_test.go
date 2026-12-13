@@ -4,16 +4,27 @@
 package host
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +36,25 @@ type boardDocker struct {
 	fakeDocker
 	hmu    sync.Mutex
 	health string
+	root   []byte // Caddy's root certificate (PEM); nil: not made yet
+}
+
+// testRoot is a self-signed certificate (PEM) and its SHA-256 fingerprint.
+func testRoot(t *testing.T) ([]byte, string) {
+	t.Helper()
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Caddy Local Authority"}, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(der)
+	fp := strings.ToUpper(hex.EncodeToString(sum[:]))
+	var parts []string
+	for i := 0; i < len(fp); i += 2 {
+		parts = append(parts, fp[i:i+2])
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), strings.Join(parts, ":")
 }
 
 func (d *boardDocker) Run(ctx context.Context, dir string, args []string, out io.Writer) error {
@@ -32,6 +62,13 @@ func (d *boardDocker) Run(ctx context.Context, dir string, args []string, out io
 		d.hmu.Lock()
 		defer d.hmu.Unlock()
 		io.WriteString(out, d.health+"\n")
+		return nil
+	}
+	if args[0] == "exec" && slices.Contains(args, caddyRoot) {
+		if d.root == nil {
+			return errors.New("no such file")
+		}
+		out.Write(d.root)
 		return nil
 	}
 	if args[0] == "logs" {
@@ -123,9 +160,6 @@ func TestSetupFlow(t *testing.T) {
 			t.Errorf("%s is offered in setup", id)
 		}
 	}
-	if post(t, owner, srv, "/api/setup", `{"passphrase":"correct horse battery","features":["tls"]}`) != 400 {
-		t.Error("HTTPS taken in setup: it needs the setup page's port")
-	}
 	if post(t, owner, srv, "/api/setup", `{"passphrase":"short","features":[]}`) != 400 {
 		t.Error("a short passphrase was taken")
 	}
@@ -139,6 +173,11 @@ func TestSetupFlow(t *testing.T) {
 	if !s.M.SetUp() {
 		t.Fatal("not set up")
 	}
+	if !s.M.On(TLSFeature) || !s.M.On("signal") {
+		t.Fatal("HTTPS is not on from setup")
+	}
+	root, fp := testRoot(t)
+	d.root = root
 	// done only when Cloud Companion is healthy
 	s.Tick(context.Background())
 	if s.Phase() != PhaseSetup {
@@ -147,8 +186,23 @@ func TestSetupFlow(t *testing.T) {
 	d.set("healthy")
 	s.Tick(context.Background())
 	st = getState(t, owner, srv)
-	if st["phase"] != PhaseDone || !strings.Contains(st["open"].(string), ":8080/#/pair?code="+s.M.Value("core", "first-owner")) || s.M.Value("core", "first-owner") == "" {
+	host := strings.TrimPrefix(srv.URL, "http://")
+	host = host[:strings.LastIndex(host, ":")]
+	code := s.M.Value("core", "first-owner")
+	if st["phase"] != PhaseDone || code == "" || st["open"] != "https://"+host+"/#/pair?code="+code || st["fallback"] != "http://"+host+":8080/#/pair?code="+code {
 		t.Fatalf("hand-over: %v", st)
+	}
+	if st["fingerprint"] != fp {
+		t.Errorf("fingerprint %v, want %s", st["fingerprint"], fp)
+	}
+	res, err := stranger.Get(srv.URL + "/api/ca.crt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !bytes.Equal(b, root) || res.Header.Get("Content-Type") != "application/x-x509-ca-cert" {
+		t.Errorf("ca.crt: %d %s %q", res.StatusCode, res.Header.Get("Content-Type"), b)
 	}
 	if getState(t, stranger, srv)["open"] != nil {
 		t.Error("the owner's link was shown to someone without the code")
@@ -170,6 +224,18 @@ func TestSetupFlow(t *testing.T) {
 	s.Tick(context.Background())
 	if s.Phase() != PhaseOff {
 		t.Fatalf("the page stayed: %s", s.Phase())
+	}
+	// the port stays (HTTPS is on) and sends browsers on to https
+	redir := httptest.NewServer(s.withRedirect(s.Handler()))
+	defer redir.Close()
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err = noFollow.Get(redir.URL + "/some/page?x=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusFound || res.Header.Get("Location") != "https://"+host+"/some/page?x=1" {
+		t.Errorf("port 80 after setup: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 
 	// recovery: unhealthy for more than 5 minutes
@@ -194,8 +260,8 @@ func TestSetupFlow(t *testing.T) {
 	if post(t, owner, srv, "/api/unlock", `{"secret":"correct horse battery"}`) != 200 {
 		t.Fatal("the passphrase did not unlock recovery")
 	}
-	res, _ := owner.Get(srv.URL + "/api/logs")
-	b, _ := io.ReadAll(res.Body)
+	res, _ = owner.Get(srv.URL + "/api/logs")
+	b, _ = io.ReadAll(res.Body)
 	res.Body.Close()
 	if !strings.Contains(string(b), "database is locked") {
 		t.Errorf("logs: %s", b)
@@ -344,5 +410,26 @@ func TestSetupPageServesItsStyles(t *testing.T) {
 	css := get("/setup.css")
 	if css.Code != 200 || !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") || css.Body.Len() == 0 {
 		t.Fatalf("/setup.css: %d %q, %d bytes", css.Code, css.Header().Get("Content-Type"), css.Body.Len())
+	}
+}
+
+// Without HTTPS (switched off later) the link is the web app's own port, and the certificate is not offered.
+func TestOwnerLinkWithoutHTTPS(t *testing.T) {
+	s, _, _, srv := newSetup(t, "")
+	r := httptest.NewRequest("GET", "http://cloud-companion.local/api/state", nil)
+	if got := s.ownerLink(r, true, false); got != "http://cloud-companion.local:8080/" {
+		t.Errorf("restored: %s", got)
+	}
+	r = httptest.NewRequest("GET", "http://[fe80::1]/api/state", nil)
+	if got := s.ownerLink(r, true, true); got != "https://[fe80::1]/" {
+		t.Errorf("IPv6: %s", got)
+	}
+	res, err := http.Get(srv.URL + "/api/ca.crt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 404 {
+		t.Errorf("ca.crt without HTTPS: %d", res.StatusCode)
 	}
 }

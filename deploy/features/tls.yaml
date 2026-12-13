@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 id: tls
 title: HTTPS
-about: "Serves Cloud Companion over HTTPS (Caddy) on ports 80 and 443."
+about: "Serves Cloud Companion over HTTPS (Caddy) on port 443, with the board's own certificate."
 profiles: [tls]
 needs: { memory: 64M }
-after-setup: true   # ports 80 and 443: the setup page has port 80 until setup is done
+in-setup: true   # on from setup (not asked); it can be turned off later
+env:
+  CADDYFILE: ./deploy/Caddyfile.board
+  # Caddy on the compose network: its X-Forwarded-* headers (https, the name the browser used) are believed
+  PHECLOUD_TRUSTED_PROXIES: 172.16.0.0/12

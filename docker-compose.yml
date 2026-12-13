@@ -57,6 +57,7 @@ services:
     mem_limit: 256m
     environment:
       PHECLOUD_DOMAIN: ${PHECLOUD_DOMAIN:-localhost}
+      PHECLOUD_BOARD_IP: ${PHECLOUD_BOARD_IP:-cloud-companion.local}   # a board (deploy/Caddyfile.board): its address
     ports:
       - "${PHECLOUD_HTTPS_PORT:-443}:443"
     volumes:

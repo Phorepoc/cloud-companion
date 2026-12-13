@@ -24,7 +24,8 @@ type Feature struct {
 	Title     string            `yaml:"title" json:"title"`
 	About     string            `yaml:"about" json:"about"`
 	Core      bool              `yaml:"core" json:"core,omitempty"`              // always on
-	Later     bool              `yaml:"after-setup" json:"afterSetup,omitempty"` // not offered in setup (needs the setup page's port 80)
+	Later     bool              `yaml:"after-setup" json:"afterSetup,omitempty"` // not offered in setup
+	InSetup   bool              `yaml:"in-setup" json:"inSetup,omitempty"`       // always switched on by setup (not asked); can go off later
 	Files     []string          `yaml:"files" json:"-"`                          // compose files beside docker-compose.yml
 	Profiles  []string          `yaml:"profiles" json:"-"`
 	Requires  []string          `yaml:"requires" json:"requires,omitempty"`

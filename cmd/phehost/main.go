@@ -14,9 +14,9 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -58,6 +58,7 @@ func main() {
 		return exec.CommandContext(ctx, name, args...).CombinedOutput()
 	}
 	m := &host.Manager{Cat: cat, Board: host.DetectBoard(), ComposeDir: *compose, StateDir: *stateDir, Run: host.ExecRunner{}, Host: hostExec,
+		BoardIP: host.BoardIP, TLSAddr: "127.0.0.1:443",
 		SSHUser: *sshUser, Releases: *releases, Binary: *binary, Restart: func() { log.Info("a new host manager is in place: handing over"); os.Exit(0) }}
 	if err := m.Load(); err != nil {
 		log.Error("state", "err", err)
