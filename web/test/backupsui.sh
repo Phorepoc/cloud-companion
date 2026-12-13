@@ -18,7 +18,14 @@ if [ "${UI_TEST:-}" = systemui ]; then
     'RUN apt-get update -q && apt-get install -y -q --no-install-recommends openssh-server >/dev/null && rm -rf /var/lib/apt/lists/* && useradd -m cloud && passwd -l cloud && mkdir -p /run/sshd' \
     | docker build -q -t phe-ui-board:test - >/dev/null
   printf '#!/bin/sh\ncase "$1 $2" in\n"enable --now") /usr/sbin/sshd ;;\n"disable --now") kill "$(cat /run/sshd.pid)" 2>/dev/null; true ;;\nesac\n' > "$W/systemctl"
-  chmod +x "$W/systemctl"; HOST_MOUNT="-v $W/systemctl:/usr/local/bin/systemctl:ro"
+  # the board's settings: hostname, hostnamectl, timedatectl and raspi-config keep their values in /w/board
+  mkdir -p "$W/bin" "$W/board"; mv "$W/systemctl" "$W/bin/"
+  echo cloud-companion > "$W/board/hostname"; echo Etc/UTC > "$W/board/tz"; echo GB > "$W/board/country"
+  printf '#!/bin/sh\ncat /w/board/hostname\n' > "$W/bin/hostname"
+  printf '#!/bin/sh\n[ "$1" = set-hostname ] && echo "$2" > /w/board/hostname\n' > "$W/bin/hostnamectl"
+  printf '#!/bin/sh\ncase "$1" in\nshow) cat /w/board/tz ;;\nlist-timezones) printf "Etc/UTC\\nEurope/Athens\\nEurope/London\\n" ;;\nset-timezone) echo "$2" > /w/board/tz ;;\nesac\n' > "$W/bin/timedatectl"
+  printf '#!/bin/sh\ncase "$2" in\nget_wifi_country) cat /w/board/country ;;\ndo_wifi_country) echo "$3" > /w/board/country ;;\nesac\n' > "$W/bin/raspi-config"
+  chmod +x "$W"/bin/*; HOST_MOUNT="-v $W/bin:/usr/local/bin:ro"
 fi
 docker run -d --name phe-ui-host -v phe-ui-sock:/run/phehost -v "$W":/w -v "$ROOT/deploy/features":/features:ro $HOST_MOUNT $HOST_IMAGE \
   /w/phehost -compose /w -features /features -state /w/state -socket /run/phehost/api.sock -listen 127.0.0.1:1 $HOST_ARGS >/dev/null

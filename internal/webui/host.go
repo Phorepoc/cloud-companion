@@ -83,6 +83,8 @@ func (h *hostAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /phe/host/backup/usb", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/backup/usb") })
 	mux.HandleFunc("GET /phe/host/ssh", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/ssh") })
 	mux.HandleFunc("PUT /phe/host/ssh", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "PUT", "/v1/ssh") })
+	mux.HandleFunc("GET /phe/host/settings", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/settings") })
+	mux.HandleFunc("PUT /phe/host/settings", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "PUT", "/v1/settings") })
 	mux.HandleFunc("GET /phe/host/system", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/system") })
 	mux.HandleFunc("GET /phe/host/update", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/update") })
 	mux.HandleFunc("PUT /phe/host/update", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "PUT", "/v1/update") })

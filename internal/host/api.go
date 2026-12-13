@@ -109,6 +109,32 @@ func (m *Manager) Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"available": true, "ssh": s})
 	})
+	// the board's settings (settings.go)
+	mux.HandleFunc("GET /v1/settings", func(w http.ResponseWriter, r *http.Request) {
+		if m.SSHUser == "" {
+			writeJSON(w, http.StatusOK, map[string]any{"available": false})
+			return
+		}
+		s, err := m.Settings(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"available": true, "settings": s})
+	})
+	mux.HandleFunc("PUT /v1/settings", func(w http.ResponseWriter, r *http.Request) {
+		var in BoardSettings
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		s, err := m.SetSettings(r.Context(), in)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"available": true, "settings": s})
+	})
 	// updates (update.go)
 	mux.HandleFunc("GET /v1/update", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, m.updateInfo())

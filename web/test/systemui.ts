@@ -3,7 +3,7 @@
 
 // Playwright test (Firefox) of Settings, System, run by backupsui.sh (UI_TEST=systemui) against a host manager on a board-like
 // container with a real sshd: remote login off by default; on the first time asks for a password (mistakes said on the page);
-// off; on again without asking. It is left on with its password in OUT/ssh-password: backupsui.sh then logs in for real.
+// off; on again without asking. The board's name, time zone and Wi-Fi country (fake tools in /w/board) change and stay. It is left on with its password in OUT/ssh-password: backupsui.sh then logs in for real.
 // Screenshots: OUT/system-*.png.
 
 import { firefox } from 'playwright'
@@ -64,6 +64,33 @@ assert.match(await text('[data-test=system-ssh-item]') || '', /Off/)
 await toggle() // on again: the same password, nothing asked
 await visible('[data-test=system-ssh-how]')
 assert.equal(await page.locator('[data-test=system-ssh-form]').count(), 0, 'the password was asked again')
+
+// the board's settings: a bad name is said on the page; a new name, time zone and Wi-Fi country stick
+await visible('[data-test=system-settings]')
+assert.match(await text('[data-test=system-name]') || '', /cloud-companion\.local/)
+assert.match(await text('[data-test=system-timezone]') || '', /Etc\/UTC/)
+assert.match(await text('[data-test=system-country]') || '', /United Kingdom/)
+await page.click('[data-test=system-name]')
+await field('system-name-field').fill('-home')
+await page.click('[data-test=system-name-save]')
+assert.match(await text('[data-test=system-error]') || '', /lowercase/)
+await field('system-name-field').fill('home-cloud')
+await page.click('[data-test=system-name-save]')
+await gone('[data-test=system-name-form]')
+assert.match(await text('[data-test=system-name]') || '', /home-cloud\.local/)
+assert.match(await text('[data-test=system-ssh-how]') || '', /ssh anna@home-cloud\.local/, 'the SSH line follows the new name')
+await page.click('[data-test=system-timezone]')
+await page.getByText('Europe/Athens', { exact: true }).click()
+await page.locator('[data-test=system-timezone]').getByText('Europe/Athens').waitFor({ timeout: 10000 })
+await page.click('[data-test=system-country]')
+await page.getByText('Greece', { exact: true }).click()
+await page.locator('[data-test=system-country]').getByText('Greece').waitFor({ timeout: 10000 })
+await page.reload()
+await visible('[data-test=system-settings]')
+assert.match(await text('[data-test=system-name]') || '', /home-cloud\.local/, 'the name after a reload')
+assert.match(await text('[data-test=system-timezone]') || '', /Europe\/Athens/)
+assert.match(await text('[data-test=system-country]') || '', /Greece/)
+await shot('5-settings')
 
 writeFileSync(`${OUT}/ssh-password`, 'anna ' + PASSWORD + '\n')
 await page.emulateMedia({ colorScheme: 'dark' })
