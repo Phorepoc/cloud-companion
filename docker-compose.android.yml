@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Android in the browser (docs/android.md): a Redroid container and the pheandroid stream bridge. Optional; start with  --profile android
 #   docker compose -f docker-compose.yml -f docker-compose.hub.yml -f docker-compose.android.yml --profile hub --profile tls --profile android up -d --build
-# Needs on the host: binder (the binder_linux module, or built in as on Raspberry Pi OS) and 4K memory pages; an image from deploy/android/Dockerfile.redroid-native (build it from the upstream Redroid image yourself);
-# the scrcpy server jar (Apache-2.0, https://github.com/Genymobile/scrcpy/releases, scrcpy-server-v<version>) on the host, nothing of either is shipped here.
+# Needs on the host: binder (the binder_linux module, or built in as on Raspberry Pi OS) and 4K memory pages; the Redroid image is the released phecloud-redroid (deploy/android/Dockerfile.redroid-native);
+# the scrcpy server jar (Apache-2.0, https://github.com/Genymobile/scrcpy) is in the bridge image.
 # Also set PHECLOUD_ANDROID_SECRET (any long random string) for phecloud and the bridge.
 services:
   redroid:
     profiles: ["android"]
-    image: ${PHE_REDROID_IMAGE:-phe-redroid-native:13}
+    image: ${PHE_REDROID_IMAGE:-ghcr.io/phorepoc/phecloud-redroid:${PHECLOUD_VERSION:-v0.2.0}}   # the released image; set PHE_REDROID_IMAGE for one built here
     container_name: phe-redroid
     privileged: true            # Redroid needs it (binder, mounts); the only privileged container of the stack, on an internal network
     cpus: ${PHE_REDROID_CPUS:-2}
@@ -47,8 +47,6 @@ services:
       PHE_ANDROID_PARK_AFTER: ${PHE_ANDROID_PARK_AFTER:-15m}   # 0 turns parking off
       PHE_ANDROID_PARK: ${PHE_ANDROID_PARK:-stop}
       PHE_ANDROID_SCRCPY_VERSION: ${PHE_SCRCPY_VERSION:-5.0.1}
-    volumes:
-      - ${PHE_SCRCPY_JAR:?path of the scrcpy server jar on the host}:/scrcpy-server.jar:ro
     depends_on:
       - redroid
       - dockerproxy

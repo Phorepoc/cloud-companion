@@ -15,17 +15,9 @@ Cloud Companion does not include the following components.
   - **Raspberry Pi 4 or 5 with 4 GB or more:** the Raspberry Pi OS kernel includes binder. A Pi 5 must start the 4 KB-page
     kernel: the Cloud Companion board image sets `kernel=kernel8.img` in `/boot/firmware/config.txt`. On another Pi 5
     system, add that line under `[pi5]` and restart. A 4 GB board runs Android, but slowly; 8 GB is better.
-- A Redroid image. Pull the Redroid image, then build the Cloud Companion image on top of it:
-
-  ```
-  docker build -t phe-redroid-native:13 -f deploy/android/Dockerfile.redroid-native deploy/android
-  ```
-
-  On x86_64, this build removes the layer that runs ARM apps, so only apps built for x86_64 can be installed. On a
-  Raspberry Pi, the image runs ARM apps. You are responsible for
-  checking the licences of the software in the Redroid image.
-- The scrcpy server file, `scrcpy-server-v<version>`, from <https://github.com/Genymobile/scrcpy/releases>. Its version
-  must match `PHE_SCRCPY_VERSION`. Default: `5.0.1`.
+- Nothing to download by hand: the release publishes the Redroid image (`phecloud-redroid`, upstream Redroid without its
+  x86 ARM-translation layer) and the bridge image with the scrcpy server in it. On x86_64 only apps built for x86_64 can be
+  installed; on a Raspberry Pi, ARM apps run. To use an image you built yourself, set `PHE_REDROID_IMAGE`.
 
 ## Turn on Android
 
@@ -35,20 +27,14 @@ Cloud Companion does not include the following components.
    export PHECLOUD_ANDROID_SECRET=$(openssl rand -hex 32)
    ```
 
-2. Set the path to the scrcpy server file:
-
-   ```
-   export PHE_SCRCPY_JAR=/path/to/scrcpy-server-v5.0.1
-   ```
-
-3. Start the containers:
+2. Start the containers:
 
    ```
    F="-f docker-compose.yml -f docker-compose.hub.yml -f docker-compose.android.yml --profile hub --profile tls --profile android"
    docker compose $F pull && docker compose $F up -d
    ```
 
-4. In the web app, open **Android**. Only owner devices can use it.
+3. In the web app, open **Android**. Only owner devices can use it.
 
 ## Use Android
 
