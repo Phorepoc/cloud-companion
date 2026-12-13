@@ -231,7 +231,9 @@ function lastLine(job) {
   const l = [...(job?.log || [])].reverse().find((x) => x.trim() && !x.startsWith('docker '))
   return l ? l.trim() : 'Working…'
 }
+let sending = false // Set up was pressed and its request is still out: keep the working card
 async function refresh() {
+  if (sending) return
   let st
   try { st = await call('GET', '/api/state') } catch { return }
   const b = st.board || {}
@@ -278,8 +280,10 @@ $('setup').onsubmit = async (e) => {
   e.preventDefault(); $('setupErr').textContent = ''
   if ($('pass1').value !== $('pass2').value) { $('setupErr').textContent = 'The passphrases don\'t match.'; return }
   const features = [...document.querySelectorAll('#features input:checked')].map((c) => c.value)
-  $('start').disabled = true
-  try { await call('POST', '/api/setup', { passphrase: $('pass1').value, features, timeZone: $('tz').value }); refresh() } catch (err) { $('setupErr').textContent = err.message } finally { $('start').disabled = false }
+  // the request saves the passphrase and starts the job, which takes a while on a board: show the work at once
+  sending = true; $('start').disabled = true; $('workTitle').textContent = 'Setting up'; $('workLine').textContent = 'Saving your choices…'; show('working')
+  try { await call('POST', '/api/setup', { passphrase: $('pass1').value, features, timeZone: $('tz').value }); refresh() }
+  catch (err) { sending = false; show('setup'); $('setupErr').textContent = err.message } finally { sending = false; $('start').disabled = false }
 }
 $('network').onsubmit = async (e) => {
   e.preventDefault(); $('netErr').textContent = ''

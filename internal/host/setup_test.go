@@ -159,7 +159,14 @@ func TestSetupFlow(t *testing.T) {
 	if post(t, stranger, srv, "/api/unlock", `{"secret":"PINE-APPLE-42"}`) != 403 || getState(t, stranger, srv)["open"] != nil {
 		t.Error("the page unlocked for someone new once setup was done")
 	}
+	owned := false
+	s.Owned = func() bool { return owned }
 	ck.add(11 * time.Minute)
+	s.Tick(context.Background())
+	if s.Phase() != PhaseDone || getState(t, owner, srv)["open"] == nil {
+		t.Fatalf("the link went before anyone paired: %s", s.Phase())
+	}
+	owned = true
 	s.Tick(context.Background())
 	if s.Phase() != PhaseOff {
 		t.Fatalf("the page stayed: %s", s.Phase())

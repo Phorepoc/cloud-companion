@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"os/exec"
 	"os/signal"
 	"strconv"
@@ -95,7 +96,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	su := &host.Setup{M: m, Listen: *listen, CodeFile: *codeFile, Uptime: uptime, Window: 30 * time.Minute, Unhealthy: *recoverAfter,
-		HandOver: *handOver, Exec: hostExec}
+		HandOver: *handOver, Exec: hostExec,
+		Owned: func() bool { _, err := os.Stat(filepath.Join(filepath.Dir(*sock), "owned")); return err == nil }}
 	if _, err := exec.LookPath("nmcli"); err == nil && *wifi != "" {
 		su.Net, su.HotspotAt = &host.Network{Exec: su.Exec, Iface: *wifi, SSID: "Cloud setup"}, 90*time.Second
 	}

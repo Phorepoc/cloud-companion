@@ -35,6 +35,7 @@ type hostAPI struct {
 }
 
 func newHostAPI(a *auth, sock string) *hostAPI {
+	go markOwned(a, filepath.Dir(sock))
 	return &hostAPI{a: a, sock: sock, c: &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
@@ -146,4 +147,19 @@ func (h *hostAPI) do(ctx context.Context, method, path string, body io.Reader) (
 		req.Header.Set("Content-Type", "application/json")
 	}
 	return h.c.Do(req)
+}
+
+// markOwned tells the host manager, through the socket's folder that a board mounts here, once the server has an owner: its setup page
+// keeps the link with the first-owner code until then (internal/host/setup.go). Elsewhere there is no folder and this stops at once.
+func markOwned(a *auth, dir string) {
+	for {
+		if _, err := os.Stat(dir); err != nil {
+			return
+		}
+		if !a.st.Uninitialised() {
+			os.WriteFile(filepath.Join(dir, "owned"), nil, 0o644)
+			return
+		}
+		time.Sleep(3 * time.Second)
+	}
 }

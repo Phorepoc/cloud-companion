@@ -61,6 +61,7 @@ type Setup struct {
 	Exec      func(ctx context.Context, name string, args ...string) ([]byte, error) // timedatectl, systemctl
 	Window    time.Duration                                                          // without a code: setup is open this long after boot (30 min)
 	Unhealthy time.Duration                                                          // recovery after this long unhealthy (5 min)
+	Owned     func() bool                                                            // Cloud Companion has its first owner; nil: after HandOver
 	HandOver  time.Duration                                                          // the done page stays this long (10 min)
 	Net       *Network                                                               // nil: the network is not the manager's (a plain server)
 	HotspotAt time.Duration                                                          // no network this long after boot: the setup hotspot (90 s)
@@ -134,7 +135,8 @@ func (s *Setup) Tick(ctx context.Context) {
 			s.phase, s.doneAt = PhaseDone, now
 		}
 	case PhaseDone, PhaseOff:
-		if s.phase == PhaseDone && now.Sub(s.doneAt) > s.HandOver {
+		// the done page (with the first-owner link) stays until someone has paired, and at least HandOver
+		if s.phase == PhaseDone && now.Sub(s.doneAt) > s.HandOver && (s.Owned == nil || s.Owned()) {
 			s.phase = PhaseOff
 		}
 		if healthy || s.M.Busy() {
