@@ -8,6 +8,8 @@
     <h1>Updates</h1>
     <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can install updates" text="Open this page on an admin device." />
     <HdStatusState v-else-if="available === null" state="loading" title="Connecting to the server" text="One moment…" />
+    <p v-else-if="!available && unreachable" class="ph-muted" data-test="updates-unreachable">This server's system manager
+      isn't answering yet. It can take a few minutes after the server starts; this page keeps trying.</p>
     <p v-else-if="!available" class="ph-muted" data-test="updates-by-hand">This server wasn't installed from a Cloud Companion image.
       Update it with <code>git pull</code> and <code>docker compose pull &amp;&amp; docker compose up -d</code>.</p>
     <template v-else>
@@ -43,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
 import { HdButton, HdListItem, HdStatusState, HdSwitch } from '@etesian-design/vue'
 import { state, apiCall } from '../cloud'
 
@@ -53,6 +55,7 @@ interface Info { version: string; auto: boolean; checked?: string; available?: R
 interface Job { id: string; kind?: string; state: 'running' | 'done' | 'failed'; error?: string; log: string[] | null }
 
 const available = ref<boolean | null>(null)
+const unreachable = ref(false)
 const info = reactive<Info>({ version: '', auto: true })
 const job = ref<Job | null>(null)
 const error = ref('')
@@ -99,6 +102,7 @@ async function load() {
   try {
     const h = await apiCall('GET', '/phe/host')
     available.value = !!h.available
+    unreachable.value = !h.available && !!h.board
     if (h.available) {
       take(await apiCall('GET', '/phe/host/update'))
       // opened (or reloaded) while an update is being installed: follow it, rather than offering "Update now" again
@@ -107,7 +111,7 @@ async function load() {
     }
   } catch (e) {
     error.value = (e as Error).message
-    if (available.value === null) available.value = false
+    if (available.value === null) { available.value = false; unreachable.value = true }
   }
 }
 async function check() {
@@ -149,6 +153,9 @@ async function follow(j: Job) {
 
 // the page can open before the connection says this device is the owner (a reload, a link): load once it does
 watch(() => state.admin, (a) => { if (a && available.value === null) load() }, { immediate: true })
+// a board whose manager isn't up yet (first boot waits for the network): try again until it answers
+const retry = setInterval(() => { if (unreachable.value && state.admin) load() }, 5000)
+onBeforeUnmount(() => clearInterval(retry))
 </script>
 
 <style scoped>

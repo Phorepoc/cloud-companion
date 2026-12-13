@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"time"
 )
@@ -53,8 +54,9 @@ func (h *hostAPI) routes(mux *http.ServeMux) {
 		defer cancel()
 		res, err := h.do(ctx, "GET", "/v1/system", nil)
 		if err != nil {
-			// no socket here is a server set up by hand; anything else is a board whose manager can't be reached
-			_, statErr := os.Stat(h.sock)
+			// a board mounts the socket's folder into this container (docker-compose.board.yml), so the folder is there even while
+			// the manager is stopped or restarting and its socket is gone; a server set up by hand has neither
+			_, statErr := os.Stat(filepath.Dir(h.sock))
 			if statErr == nil {
 				slog.Warn("the host manager doesn't answer", "socket", h.sock, "err", err)
 			}

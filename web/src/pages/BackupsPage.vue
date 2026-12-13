@@ -9,6 +9,8 @@
     <h1>Backups</h1>
     <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can change backups" text="Open this page on an admin device." />
     <HdStatusState v-else-if="available === null" state="loading" title="Connecting to the server" text="One moment…" />
+    <p v-else-if="!available && unreachable" class="ph-muted" data-test="backups-unreachable">This server's system manager
+      isn't answering yet. It can take a few minutes after the server starts; this page keeps trying.</p>
     <p v-else-if="!available" class="ph-muted" data-test="backups-by-hand">This server wasn't installed from a Cloud Companion image, so
       backups can't be managed here. Back up its Docker volumes with your own tools.</p>
     <template v-else>
@@ -120,7 +122,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
 import { HdButton, HdListItem, HdRadioButton, HdStatusState, HdTextField } from '@etesian-design/vue'
 import { state, apiCall } from '../cloud'
 
@@ -136,6 +138,7 @@ const KINDS = [
   { value: 'rest', title: 'restic REST server', text: 'If you already run one.' },
 ]
 const available = ref<boolean | null>(null)
+const unreachable = ref(false)
 const on = ref(false)
 const at = ref('03:30')
 const atInput = ref('03:30')
@@ -250,6 +253,7 @@ async function load() {
   try {
     const h = await apiCall('GET', '/phe/host')
     available.value = !!h.available
+    unreachable.value = !h.available && !!h.board
     if (!h.available) return
     const b = await apiCall('GET', '/phe/host/backup')
     on.value = !!b.on
@@ -261,7 +265,7 @@ async function load() {
     loadDisks()
   } catch (e) {
     error.value = (e as Error).message
-    if (available.value === null) available.value = false
+    if (available.value === null) { available.value = false; unreachable.value = true }
   }
 }
 
@@ -325,6 +329,9 @@ async function rejoin() {
   } catch { /* nothing running, or an older manager: the page works as before */ }
 }
 watch(() => state.admin, async (a) => { if (a && available.value === null) { await load(); if (available.value) rejoin() } }, { immediate: true })
+// a board whose manager isn't up yet (first boot waits for the network): try again until it answers
+const retry = setInterval(() => { if (unreachable.value && state.admin) load() }, 5000)
+onBeforeUnmount(() => clearInterval(retry))
 </script>
 
 <style scoped>

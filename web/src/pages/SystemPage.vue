@@ -10,7 +10,7 @@
     <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can see this page" text="Open this page on an admin device." />
     <HdStatusState v-else-if="available === null" state="loading" title="Connecting to the server" text="One moment…" />
     <p v-else-if="!available && unreachable" class="ph-muted" data-test="system-unreachable">This server's system manager
-      isn't answering. Restart the server; if this stays, its log says why.</p>
+      isn't answering yet. It can take a few minutes after the server starts; this page keeps trying.</p>
     <p v-else-if="!available" class="ph-muted" data-test="system-by-hand">This server wasn't installed from a Cloud Companion image.
       Manage it with your own login and tools.</p>
     <template v-else>
@@ -65,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
 import { HdButton, HdListItem, HdSelectionDialog, HdStatusState, HdSwitch, HdTextField } from '@etesian-design/vue'
 import { state, apiCall } from '../cloud'
 
@@ -158,6 +158,9 @@ function turnOn() {
 
 // the page can open before the connection says this device is the owner (a reload, a link): load once it does
 watch(() => state.admin, (a) => { if (a && available.value === null) load() }, { immediate: true })
+// a board whose manager isn't up yet (first boot waits for the network): try again until it answers
+const retry = setInterval(() => { if (unreachable.value && state.admin) load() }, 5000)
+onBeforeUnmount(() => clearInterval(retry))
 </script>
 
 <style scoped>

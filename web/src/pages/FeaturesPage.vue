@@ -8,6 +8,8 @@
     <h1>Features</h1>
     <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can change features" text="Open this page on an admin device." />
     <HdStatusState v-else-if="available === null" state="loading" title="Connecting to the server" text="One moment…" />
+    <p v-else-if="!available && unreachable" class="ph-muted" data-test="features-unreachable">This server's system manager
+      isn't answering yet. It can take a few minutes after the server starts; this page keeps trying.</p>
     <template v-else-if="!available">
       <p class="ph-muted" data-test="features-by-hand">This server wasn't installed from a Cloud Companion image, so its features are set in
         its compose files. See “Optional services” in the README.</p>
@@ -51,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
 import { HdStatusState } from '@etesian-design/vue'
 import { state, apiCall } from '../cloud'
 
@@ -61,6 +63,7 @@ interface Job { id: string; kind?: string; feature?: string; state: 'running' | 
 interface Board { model?: string; arch?: string; memory?: number }
 
 const available = ref<boolean | null>(null)
+const unreachable = ref(false)
 const board = ref<Board>({})
 const features = ref<Feature[]>([])
 const loadError = ref('')
@@ -101,6 +104,7 @@ async function load() {
   try {
     const h = await apiCall('GET', '/phe/host')
     available.value = !!h.available
+    unreachable.value = !h.available && !!h.board
     board.value = h.system?.board || {}
     if (!h.available) return
     const fs: Feature[] = (await apiCall('GET', '/phe/host/features')).features || []
@@ -108,7 +112,7 @@ async function load() {
     loadError.value = ''
   } catch (e) {
     loadError.value = (e as Error).message
-    if (available.value === null) available.value = false
+    if (available.value === null) { available.value = false; unreachable.value = true }
   }
 }
 
@@ -190,6 +194,9 @@ async function rejoin() {
   } catch { /* nothing running, or an older manager */ }
 }
 watch(() => state.admin, async (a) => { if (a && available.value === null) { await load(); if (available.value) rejoin() } }, { immediate: true })
+// a board whose manager isn't up yet (first boot waits for the network): try again until it answers
+const retry = setInterval(() => { if (unreachable.value && state.admin) load() }, 5000)
+onBeforeUnmount(() => clearInterval(retry))
 </script>
 
 <style scoped>
