@@ -65,7 +65,7 @@ type auth struct {
 	sess map[string]*pending
 	fail map[string][]time.Time
 	used map[string]time.Time // v2 signatures seen in the last two minutes: each is good for one request
-	lg   *loginState              // name and password sign-in (login.go)
+	lg   *loginState          // name and password sign-in (login.go)
 }
 
 func newAuth(st *store.Store) *auth {

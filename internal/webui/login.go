@@ -22,7 +22,6 @@ package webui
 // with a growing wait (backoff); the answer for a wrong name and a wrong password is the same, and takes as long.
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
@@ -33,7 +32,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"image/png"
 	"net"
 	"net/http"
 	"net/netip"
@@ -454,10 +452,7 @@ func (a *auth) loginRoutes(mux *http.ServeMux) {
 		img := ""
 		if c, err := qr.Encode(uri, qr.M); err == nil {
 			c.Scale = 6
-			var b bytes.Buffer
-			if png.Encode(&b, c.Image()) == nil {
-				img = "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes())
-			}
+			img = "data:image/png;base64," + base64.StdEncoding.EncodeToString(c.PNG())
 		}
 		reply(w, 200, map[string]any{"secret": s, "uri": uri, "qr": img})
 	})
