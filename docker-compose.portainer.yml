@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Portainer CE, for the Services page (Settings, Services) and its own pages at https://<this server>:9443. Start with
+#   docker compose -f docker-compose.yml -f docker-compose.portainer.yml up -d
+# Set PHECLOUD_PORTAINER_PASSWORD to the password for Portainer's admin account (used the first time Portainer starts; Cloud
+# Companion signs in with it). Portainer manages the whole Docker engine, so it has the Docker socket, read and write: anyone who
+# can sign in to it controls this machine.
+services:
+  phecloud:
+    environment:
+      PHECLOUD_PORTAINER_URL: http://portainer:9000
+      PHECLOUD_PORTAINER_USER: admin
+      PHECLOUD_PORTAINER_PASSWORD: ${PHECLOUD_PORTAINER_PASSWORD:?}
+      PHECLOUD_PORTAINER_PUBLIC_PORT: ${PHE_PORTAINER_PORT:-9443}   # the link to Portainer's own pages: this server's name on that port
+  portainer:
+    image: portainer/portainer-ce:2.45.6@sha256:5f54937b7cd8db38d917f529153ad77bdd79752fc6beef9b34b45c6ef305ab9f   # amd64, arm64
+    container_name: phe-portainer
+    command: ["-H", "unix:///var/run/docker.sock", "--admin-password-file", "/run/secrets/portainer_admin", "--http-enabled"]
+    cpus: 1
+    mem_limit: 256m
+    ports:
+      - "${PHE_PORTAINER_BIND:-0.0.0.0}:${PHE_PORTAINER_PORT:-9443}:9443"   # Portainer's own pages, over HTTPS with its own certificate; port 9000 stays inside
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock   # the whole engine: Portainer starts, stops and changes any container
+      - phecloud-portainer:/data
+    secrets: [portainer_admin]
+    restart: unless-stopped
+secrets:
+  portainer_admin:
+    environment: PHECLOUD_PORTAINER_PASSWORD
+volumes:
+  phecloud-portainer:

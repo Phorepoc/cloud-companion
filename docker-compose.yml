@@ -45,6 +45,11 @@ services:
       # PHECLOUD_FIRST_OWNER_CODE: ${PHECLOUD_FIRST_OWNER_CODE:-}
       PHECLOUD_CATALOGUE_LIBRARY: /library
       PHECLOUD_CATALOGUE_SCAN_INTERVAL: ${PHECLOUD_CATALOGUE_SCAN_INTERVAL:-900}   # seconds between automatic rescans; 0 = only when you press Rescan
+      # Settings, Services: a Portainer of your own (docs/portainer.md); empty = set it in the web app, or docker-compose.portainer.yml
+      PHECLOUD_PORTAINER_URL: ${PHECLOUD_PORTAINER_URL:-}
+      PHECLOUD_PORTAINER_TOKEN: ${PHECLOUD_PORTAINER_TOKEN:-}
+      PHECLOUD_PORTAINER_INSECURE: ${PHECLOUD_PORTAINER_INSECURE:-}   # true: accept Portainer's self-signed certificate
+      PHECLOUD_PORTAINER_PUBLIC_URL: ${PHECLOUD_PORTAINER_PUBLIC_URL:-}   # the link to Portainer's own pages, if not its URL above
     restart: unless-stopped
     # environment:
     #   PHECLOUD_PLAIN_LISTEN: ":7401"   # development only: plain TCP for client/test/run.sh

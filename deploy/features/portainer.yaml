@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+id: portainer
+title: Portainer
+about: "Portainer, to manage every container on your server. Settings, Services lists them, Cloud Companion's own and the others."
+files: [docker-compose.portainer.yml]
+needs: { memory: 256M, arch: [amd64, arm64] }
+settings:
+  - { key: password, label: "Password for Portainer's admin account (you sign in to Portainer with it)", env: PHECLOUD_PORTAINER_PASSWORD, required: true, secret: true }
+url: https://www.portainer.io/
+logo: portainer
