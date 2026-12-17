@@ -7,6 +7,6 @@ needs: { memory: 7G }   # an 8 GB board (its MemTotal reads a little under 8 GiB
 settings:
   - { key: password, label: Stream password, env: PHECLOUD_BROWSER_PASSWORD, generate: true, secret: true }
   - { key: secret, label: Extension secret, env: PHECLOUD_BROWSER_SECRET, generate: true, secret: true }
-  - { key: ip, label: "This server's address on your network (the picture goes straight to your devices)", env: PHE_BROWSER_IP, required: true }
+  - { key: ip, label: "This server's address on your network (the picture goes straight to your devices)", env: PHE_BROWSER_IP, required: true, kind: ip }
 url: https://www.mozilla.org/firefox/
 logo: firefox

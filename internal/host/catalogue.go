@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"net"
+	"net/url"
 	"path"
 	"slices"
 	"sort"
@@ -77,6 +79,30 @@ type Setting struct {
 	Generate bool   `yaml:"generate" json:"generate,omitempty"` // made by the manager (passwords between containers): never asked
 	Secret   bool   `yaml:"secret" json:"secret,omitempty"`     // never shown back
 	Required bool   `yaml:"required" json:"required,omitempty"`
+	Kind     string `yaml:"kind" json:"kind,omitempty"` // "ip": an address of this network, kept bare (no scheme, port or path)
+}
+
+// Clean is the value as the containers need it: an "ip" setting typed as a link (https://192.168.1.20/) loses the scheme,
+// port and path. An error says what is wrong with it.
+func (s Setting) Clean(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if s.Kind != "ip" || v == "" {
+		return v, nil
+	}
+	h := v
+	if u, err := url.Parse(v); err == nil && u.Host != "" {
+		h = u.Host
+	} else if i := strings.IndexByte(h, '/'); i >= 0 {
+		h = h[:i]
+	}
+	if x, _, err := net.SplitHostPort(h); err == nil {
+		h = x
+	}
+	h = strings.Trim(h, "[]")
+	if net.ParseIP(h) == nil {
+		return v, fmt.Errorf("%s must be an IP address, such as 192.168.1.20 (not %q)", s.Label, v)
+	}
+	return h, nil
 }
 
 // Board is what the features are checked against.

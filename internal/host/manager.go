@@ -185,7 +185,11 @@ func (m *Manager) Choose(want []string, values map[string]map[string]string) (*J
 			vals := next.Features[x]
 			for _, s := range g.Settings {
 				if v, ok := values[x][s.Key]; ok && !s.Generate {
-					vals[s.Key] = v
+					c, err := s.Clean(v)
+					if err != nil {
+						return next, fmt.Errorf("%s: %w", g.Title, err)
+					}
+					vals[s.Key] = c
 				}
 				if s.Generate && vals[s.Key] == "" {
 					vals[s.Key] = randomSecret()
@@ -412,7 +416,11 @@ func (m *Manager) envFile(s State, ids []string) []byte {
 	for _, id := range ids {
 		f := m.Cat.Get(id)
 		for _, st := range f.Settings {
-			vars[st.Env] = s.Features[id][st.Key]
+			v := s.Features[id][st.Key]
+			if c, err := st.Clean(v); err == nil { // a value saved before it was checked (a link for an address)
+				v = c
+			}
+			vars[st.Env] = v
 		}
 	}
 	for _, id := range ids {
