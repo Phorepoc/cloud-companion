@@ -97,6 +97,7 @@ func Handler(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) ht
 	(&weatherAPI{a: a, st: s.Store, v: vault, w: weather.New()}).routes(mux)
 	(&feedsAPI{a: a, st: s.Store, f: feeds.New(), live: s}).routes(mux)
 	(&prefsAPI{a: a, st: s.Store, live: s}).routes(mux)
+	newServicesAPI(a, s.Store, vault).routes(mux)
 	newHostAPI(a, envOr("PHECLOUD_HOST_SOCKET", "/run/phehost/api.sock")).routes(mux)
 	filesDir := os.Getenv("PHECLOUD_FILES_DIR")
 	if filesDir == "" {
