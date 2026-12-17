@@ -45,6 +45,8 @@ Catalogue store. Neither Phorepoc nor Etesian is required.
 - **Mail, calendar and contacts for older phones** (optional). A hub provides Exchange ActiveSync, CalDAV and CardDAV.
 - **Android in a browser tab** (optional). An Android system runs on your server and streams to a web page, with touch,
   keyboard, sound and clipboard.
+- **Services** (optional). See every container on your server, including your own, and start, stop and restart them
+  through Portainer. See [Services and Portainer](docs/portainer.md).
 
 <p align="center">
   <img src=".github/readme/browser.png" width="760" alt="The Browser page of Cloud Companion showing the Wikipedia article on the Nokia 701, with tabs, back and forward buttons and an address bar above it">
@@ -157,6 +159,7 @@ You configure Cloud Companion with environment variables in `docker-compose.yml`
 | `PHECLOUD_DLNA_LISTEN`, `PHECLOUD_DLNA_NAME` | Turns on the DLNA media server for TVs and players on your home network (for example `:8200`), and sets the name they show. See [Files and photos](docs/files.md). |
 | `PHECLOUD_ANDROID_SECRET` | Turns on the Android stream. See [Android](docs/android.md). |
 | `PHECLOUD_CATALOGUE_DIR`, `PHECLOUD_CATALOGUE_MAX_FILE` | Folder for uploaded and kept installation files, and the largest file size in bytes. Default folder: `/data/catalogue`. See [Catalogue](docs/catalogue.md). |
+| `PHECLOUD_PORTAINER_URL`, `PHECLOUD_PORTAINER_TOKEN` | A Portainer server for **Settings → Services**. See [Services and Portainer](docs/portainer.md). |
 | `PHECLOUD_FILES_DIR` | Folder for Files and the Music library: the owner's files, shared by every paired device. Public share links are served at `/s/<token>`. Default: `/data/files`. |
 
 Your devices, keys and certificate are stored in the `phecloud-data` volume. Back up this volume regularly;
