@@ -193,6 +193,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd deploy/images/pi/deploy
-          for f in *.img.xz; do mv "$f" "cloud-companion-raspberry-pi-v${{ needs.release.outputs.version }}.img.xz"; done
-          sha256sum ./*.img.xz | sed "s|  ./|  |" > SHA256SUMS.image
-          gh release upload "v${{ needs.release.outputs.version }}" ./*.img.xz SHA256SUMS.image
+          for f in *.img.gz; do mv "$f" "cloud-companion-raspberry-pi-v${{ needs.release.outputs.version }}.img.gz"; done
+          sha256sum ./*.img.gz | sed "s|  ./|  |" > SHA256SUMS.image
+          gh release upload "v${{ needs.release.outputs.version }}" ./*.img.gz SHA256SUMS.image

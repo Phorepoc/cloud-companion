@@ -22,7 +22,7 @@ only the features your hardware supports. For example, Browser requires 8 GB of 
 
 **On a Raspberry Pi 4 or 5**
 
-1. Download `cloud-companion-raspberry-pi-vX.Y.Z.img.xz` from the release page.
+1. Download `cloud-companion-raspberry-pi-vX.Y.Z.img.gz` from the release page.
 2. Flash the image with Raspberry Pi Imager. You can add your Wi-Fi details in Raspberry Pi Imager.
 
 The image has no login account. You manage the board from the setup page and from Cloud Companion.
