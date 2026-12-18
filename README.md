@@ -47,6 +47,8 @@ Catalogue store. Neither Phorepoc nor Etesian is required.
   keyboard, sound and clipboard.
 - **Services** (optional). See every container on your server, including your own, and start, stop and restart them
   through Portainer. See [Services and Portainer](docs/portainer.md).
+- **AI models** (optional). Language models on your server through Ollama and Open WebUI, with an OpenAI-compatible API
+  for your phone's assistant. See [AI models](docs/ai.md).
 
 <p align="center">
   <img src=".github/readme/browser.png" width="760" alt="The Browser page of Cloud Companion showing the Wikipedia article on the Nokia 701, with tabs, back and forward buttons and an address bar above it">
@@ -160,6 +162,7 @@ You configure Cloud Companion with environment variables in `docker-compose.yml`
 | `PHECLOUD_ANDROID_SECRET` | Turns on the Android stream. See [Android](docs/android.md). |
 | `PHECLOUD_CATALOGUE_DIR`, `PHECLOUD_CATALOGUE_MAX_FILE` | Folder for uploaded and kept installation files, and the largest file size in bytes. Default folder: `/data/catalogue`. See [Catalogue](docs/catalogue.md). |
 | `PHECLOUD_PORTAINER_URL`, `PHECLOUD_PORTAINER_TOKEN` | A Portainer server for **Settings → Services**. See [Services and Portainer](docs/portainer.md). |
+| `PHECLOUD_AI_URL`, `PHECLOUD_AI_KIND`, `PHECLOUD_AI_PUBLIC_URL` | Open WebUI or Ollama of your own, for paired phones. See [AI models](docs/ai.md). |
 | `PHECLOUD_FILES_DIR` | Folder for Files and the Music library: the owner's files, shared by every paired device. Public share links are served at `/s/<token>`. Default: `/data/files`. |
 
 Your devices, keys and certificate are stored in the `phecloud-data` volume. Back up this volume regularly;
