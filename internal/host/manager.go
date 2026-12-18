@@ -68,6 +68,11 @@ type Manager struct {
 	Restart    func()        // hands over to a new manager (exits: systemd starts it)
 	HealthWait time.Duration // how long a new release may take to be healthy; 0 = ten minutes
 
+	// the activity page (usage.go)
+	ProcRoot    string // "" = /proc
+	ThermalFile string // "" = thermal zone 0
+	usage       sampler
+
 	mu    sync.Mutex // the state and the compose project
 	jmu   sync.Mutex
 	umu   sync.Mutex // update.json (editUpdate)

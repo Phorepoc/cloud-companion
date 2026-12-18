@@ -8,6 +8,7 @@ package webui
 // by hand. Only these calls go through, only for an admin device.
 //
 //	GET    /phe/host                 -> {available, system?}
+//	GET    /phe/host/usage           -> the manager's /v1/usage (processor, memory, processes)
 //	GET    /phe/host/features        -> the manager's /v1/features
 //	POST   /phe/host/features/{id}   {settings} -> a job
 //	DELETE /phe/host/features/{id}   -> a job
@@ -73,6 +74,7 @@ func (h *hostAPI) routes(mux *http.ServeMux) {
 		json.NewDecoder(res.Body).Decode(&sys)
 		reply(w, 200, map[string]any{"available": true, "system": sys})
 	})
+	mux.HandleFunc("GET /phe/host/usage", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/usage") })
 	mux.HandleFunc("GET /phe/host/features", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/features") })
 	mux.HandleFunc("POST /phe/host/features/{id}", func(w http.ResponseWriter, r *http.Request) {
 		h.passID(w, r, "POST", "/v1/features/")

@@ -86,5 +86,50 @@ await page.route(/\/phe\/host\/jobs\/bb11cc22dd33/, (r) => r.fulfill({ json: { .
 await page.waitForSelector('[data-test=features-waiting]', { state: 'detached', timeout: 15000 })
 await page.unroute(/\/phe\/host\/jobs$/); await page.unroute(/\/phe\/host\/jobs\/bb11cc22dd33/)
 console.log('features waiting ok')
+
+// an installed feature's settings can be changed: its sheet has Settings, the dialog saves, and a secret left empty is sent empty
+// (the manager keeps the saved one). Portainer is shown installed by a stand-in feature list.
+await page.route(/\/phe\/host\/features$/, async (r) => {
+  const res = await r.fetch(); const j = await res.json()
+  for (const f of j.features) if (f.id === 'portainer') f.on = true
+  await r.fulfill({ json: j })
+})
+let sent: any = null
+await page.route(/\/phe\/host\/features\/portainer$/, async (r) => { sent = r.request().postDataJSON(); await r.fulfill({ status: 202, json: { id: 'aa11bb22cc33', kind: 'enable', feature: 'portainer', state: 'done', log: [] } }) })
+await page.route(/\/phe\/host\/jobs\/aa11bb22cc33/, (r) => r.fulfill({ json: { id: 'aa11bb22cc33', kind: 'enable', feature: 'portainer', state: 'done', log: [] } }))
+await page.reload()
+await page.waitForSelector('[data-test=feature-details-portainer]', { timeout: 30000 })
+await page.click('[data-test=feature-details-portainer]')
+await page.click('[data-test=feature-edit-portainer]')
+await page.waitForSelector('[data-test=feature-settings]')
+await page.waitForSelector('[data-test=feature-sheet]', { state: 'hidden' })
+await page.waitForTimeout(400) // the dialog's opening
+assert.match(await page.textContent('[data-test=feature-settings-ok]') || '', /Save/, 'an installed feature saves, not installs')
+assert.match(await page.textContent('[data-test=feature-settings]') || '', /Leave empty to keep the current one/)
+await page.screenshot({ path: `${OUT}/features-edit.png` })
+await page.click('[data-test=feature-settings-ok]')
+for (let i = 0; i < 20 && !sent; i++) await page.waitForTimeout(250)
+assert.deepEqual(sent, { settings: {} }, 'the empty password is not sent as a new one')
+await page.unroute(/\/phe\/host\/features$/); await page.unroute(/\/phe\/host\/features\/portainer$/); await page.unroute(/\/phe\/host\/jobs\/aa11bb22cc33/)
+console.log('features settings ok')
+
+// Activity: the board's processor, memory and processes, from the host manager, refreshed while open
+await page.goto(BASE + '/#/settings/activity')
+await page.waitForSelector('[data-test=activity-processes] tbody tr', { timeout: 30000 })
+assert.match(await page.textContent('[data-test=activity-cpu]') || '', /\d%/, 'the processor use shows')
+assert.match(await page.textContent('[data-test=activity-memory]') || '', /GB|MB/, 'the memory use shows')
+assert(await page.locator('[data-test=activity-processes] tbody tr').count() > 3, 'the processes are listed')
+await page.waitForTimeout(4500) // two refreshes: the graphs have points
+assert((await page.locator('.ph-act__graph polyline').first().getAttribute('points') || '').split(' ').length >= 2, 'the graph grows')
+await page.fill('input[data-test=activity-search], [data-test=activity-search] input', 'phecloud')
+assert(await page.locator('[data-test=activity-processes] tbody tr').count() >= 1, 'search finds Cloud Companion')
+assert.match(await page.textContent('[data-test=activity-processes] tbody') || '', /phe-cloud/, 'its container is named')
+await page.fill('input[data-test=activity-search], [data-test=activity-search] input', '')
+await page.screenshot({ path: `${OUT}/activity.png`, fullPage: true })
+await page.emulateMedia({ colorScheme: 'dark' })
+await page.screenshot({ path: `${OUT}/activity-dark.png`, fullPage: true })
+await page.setViewportSize({ width: 400, height: 900 })
+await page.screenshot({ path: `${OUT}/activity-narrow.png`, fullPage: true })
+console.log('activity ok')
 assert.deepEqual(errors, [], 'no page errors')
 await browser.close()

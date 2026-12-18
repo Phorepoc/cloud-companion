@@ -16,6 +16,7 @@
           <BackupsPage v-else-if="id === 'backups'" />
           <UpdatesPage v-else-if="id === 'updates'" />
           <SystemPage v-else-if="id === 'system'" />
+          <ActivityPage v-else-if="id === 'activity'" />
           <BrowserSettingsPage v-else-if="id === 'webbrowser'" />
           <ServicesPage v-else-if="id === 'services'" />
           <DeviceSettings v-else :part="id" />
@@ -41,6 +42,7 @@ const FeaturesPage = defineAsyncComponent(() => import('./FeaturesPage.vue'))
 const BackupsPage = defineAsyncComponent(() => import('./BackupsPage.vue'))
 const UpdatesPage = defineAsyncComponent(() => import('./UpdatesPage.vue'))
 const SystemPage = defineAsyncComponent(() => import('./SystemPage.vue'))
+const ActivityPage = defineAsyncComponent(() => import('./ActivityPage.vue'))
 const BrowserSettingsPage = defineAsyncComponent(() => import('./BrowserSettingsPage.vue'))
 const ServicesPage = defineAsyncComponent(() => import('./ServicesPage.vue'))
 
