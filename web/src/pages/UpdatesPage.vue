@@ -163,7 +163,7 @@ onBeforeUnmount(() => clearInterval(retry))
 .ph-up__hero { display: flex; gap: var(--ph-s4); align-items: flex-start; padding: var(--ph-s4); margin: var(--ph-s3) 0; border-radius: 16px; background: var(--ph-surface, rgba(127, 127, 127, 0.08)); }
 .ph-up__hero p { margin: 0 0 var(--ph-s3); }
 .ph-up__text { flex: 1; min-width: 0; }
-.ph-up__mark { flex: none; width: 44px; height: 44px; border-radius: 30%; display: grid; place-items: center; font-size: 22px; font-weight: 700; color: #fff; background: #3E8E1E; }
+.ph-up__mark { flex: none; width: 44px; height: 44px; -webkit-mask: var(--hd-squircle-mask) center / 100% 100% no-repeat; mask: var(--hd-squircle-mask) center / 100% 100% no-repeat; display: grid; place-items: center; font-size: 22px; font-weight: 700; color: #fff; background: #3E8E1E; }
 .ph-up__hero--new .ph-up__mark { background: #1C51AF; }
 .ph-up__hero--bad .ph-up__mark { background: #D6222A; }
 .ph-up__job { color: var(--ph-text-muted); }
