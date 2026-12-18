@@ -1,7 +1,7 @@
 // Copyright The Phorepoc Authors
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// Settings → Services through the real UI (services.sh: a fake Portainer next to Cloud Companion, internal/fakes/portainer). Portainer
+// Settings → Services through the real UI (services.sh: a fake Portainer and Open WebUI next to Cloud Companion, internal/fakes). Portainer
 // comes with an access token and five containers: phe-cloud, phe-caddy and phecloud-worker (Cloud Companion's compose project), whoami
 // (the stack "tools", running) and backup-job (stopped). As a person would: a wrong token is refused and nothing is kept; the right
 // one connects; the containers are listed under Cloud Companion and Other services; whoami's log shows; stopping asks first, and
@@ -44,6 +44,10 @@ await page.waitForFunction(() => window.__phe?.state.status === 'online', null, 
 
 await page.goto(BASE + '/#/settings/services')
 await page.waitForSelector('[data-test=svc-form]')
+await page.waitForSelector('[data-test=svc-ai]')
+assert.match(await text('[data-test=svc-ai-text]'), /^Open WebUI at http:\/\/192\.168\.1\.20:3000\. Phones paired/)
+assert.equal(await page.getAttribute('[data-test=svc-ai-open]', 'href'), 'http://192.168.1.20:3000')
+step('AI models: where Open WebUI is, answering (the fake Open WebUI)')
 await page.fill('[data-test=svc-url] input', SERVER)
 await page.fill('[data-test=svc-token] input', 'ptr_wrong')
 await page.click('[data-test=svc-connect]')

@@ -1,7 +1,7 @@
 // Copyright The Phorepoc Authors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package fakes holds stand-ins for the outside services Cloud Companion talks to (Nextcloud, Immich, Matrix, XMPP, IRC, Signal, SIP, Portainer),
+// Package fakes holds stand-ins for the outside services Cloud Companion talks to (Nextcloud, Immich, Matrix, XMPP, IRC, Signal, SIP, Portainer, Open WebUI),
 // for the browser suites (web/test): each answers just what the suites send, the way the real service does, so CI downloads and starts
 // nothing but the app and this program. The real services stay in the integration scripts (testdata/*/test.sh), run by hand when one
 // of them updates.

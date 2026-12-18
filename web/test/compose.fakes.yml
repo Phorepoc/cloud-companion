@@ -13,4 +13,4 @@ services:
     command: ${FAKES:-all}
     networks:
       default:
-        aliases: [nextcloud, immich, matrix, xmpp, irc, signal-cli, asterisk, portainer]
+        aliases: [nextcloud, immich, matrix, xmpp, irc, signal-cli, asterisk, portainer, open-webui]

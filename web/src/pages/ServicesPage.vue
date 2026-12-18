@@ -6,6 +6,13 @@
 <template>
   <q-page class="ph-page ph-svc" data-test="services">
     <h1>Services</h1>
+    <section v-if="state.admin && ai?.configured" class="ph-card" aria-labelledby="svc-h-ai" data-test="svc-ai">
+      <h2 id="svc-h-ai">AI models</h2>
+      <div class="ph-svc__head">
+        <p class="ph-muted ph-svc__lead" data-test="svc-ai-text">{{ ai.kind === 'ollama' ? 'Ollama' : 'Open WebUI' }} at {{ ai.url }}<template v-if="!ai.reachable"> is not answering.</template><template v-else>. Phones paired with this server find it there; each needs an API key from Open WebUI, under Settings, Account.</template></p>
+        <HdButton v-if="ai.kind !== 'ollama'" :href="ai.url" target="_blank" rel="noopener noreferrer" data-test="svc-ai-open">Open Open WebUI</HdButton>
+      </div>
+    </section>
     <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can see this page" text="Open this page on an admin device." />
     <HdStatusState v-else-if="cfg === null && !error" state="loading" title="Connecting to the server" text="One moment…" />
     <template v-else-if="cfg && !cfg.configured">
@@ -118,6 +125,8 @@ interface Endpoint { id: number; name: string; up: boolean }
 interface Stack { id: number; name: string; endpoint: number; active: boolean }
 interface List { configured: boolean; open?: string; endpoints: Endpoint[]; endpoint?: number; containers: Container[]; stacks: Stack[] }
 
+interface AI { configured: boolean; kind?: string; url?: string; reachable?: boolean }
+const ai = ref<AI | null>(null)
 const cfg = ref<PortainerConfig | null>(null)
 const list = ref<List | null>(null)
 const endpoint = ref<number | null>(null)
@@ -197,7 +206,11 @@ async function askOk() {
   if (!a || busy.value) return
   try { await a.run() } catch (e) { error.value = (e as Error).message } finally { asking.value = null }
 }
-onMounted(() => { if (state.admin) void loadAll() })
+onMounted(() => {
+  if (!state.admin) return
+  void loadAll()
+  apiCall('GET', '/phe/ai').then((a) => { ai.value = a as AI }, () => { ai.value = null }) // (docs/ai.md) shown only when set up
+})
 </script>
 
 <style scoped>
