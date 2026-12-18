@@ -7,10 +7,14 @@
   <q-page class="ph-page ph-svc" data-test="services">
     <h1>Services</h1>
     <section v-if="state.admin && ai?.configured" class="ph-card" aria-labelledby="svc-h-ai" data-test="svc-ai">
-      <h2 id="svc-h-ai">AI models</h2>
+      <h2 id="svc-h-ai">AI</h2>
       <div class="ph-svc__head">
-        <p class="ph-muted ph-svc__lead" data-test="svc-ai-text">{{ ai.kind === 'ollama' ? 'Ollama' : 'Open WebUI' }} at {{ ai.url }}<template v-if="!ai.reachable"> is not answering.</template><template v-else>. Phones paired with this server find it there; each needs an API key from Open WebUI, under Settings, Account.</template></p>
-        <HdButton v-if="ai.kind !== 'ollama'" :href="ai.url" target="_blank" rel="noopener noreferrer" data-test="svc-ai-open">Open Open WebUI</HdButton>
+        <p class="ph-muted ph-svc__lead" data-test="svc-ai-text">
+          <template v-if="ai.gateway">Cloud Companion's AI gateway reaches {{ ai.gateway.providers.map((p) => p.name).join(', ') }}. Paired phones use it with no key.</template>
+          <template v-if="ai.url">{{ ai.gateway ? ' ' : '' }}{{ ai.kind === 'ollama' ? 'Ollama' : 'Open WebUI' }} at {{ ai.url }}<template v-if="!ai.reachable"> is not answering.</template><template v-else>.</template></template>
+        </p>
+        <HdButton data-test="svc-ai-settings" @click="openAI">AI settings</HdButton>
+        <HdButton v-if="ai.url && ai.kind !== 'ollama'" :href="ai.url" target="_blank" rel="noopener noreferrer" data-test="svc-ai-open">Open Open WebUI</HdButton>
       </div>
     </section>
     <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can see this page" text="Open this page on an admin device." />
@@ -114,7 +118,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { HdButton, HdStatusState } from '@etesian-design/vue'
+import { useRoute, useRouter } from 'vue-router'
 import { state, apiCall } from '../cloud'
+import { settingsPage } from '../settingsNav'
 import { toast } from '../toast'
 import PortainerForm from '../components/PortainerForm.vue'
 import type { PortainerConfig } from '../components/PortainerForm.vue'
@@ -125,8 +131,14 @@ interface Endpoint { id: number; name: string; up: boolean }
 interface Stack { id: number; name: string; endpoint: number; active: boolean }
 interface List { configured: boolean; open?: string; endpoints: Endpoint[]; endpoint?: number; containers: Container[]; stacks: Stack[] }
 
-interface AI { configured: boolean; kind?: string; url?: string; reachable?: boolean }
+interface AI { configured: boolean; kind?: string; url?: string; reachable?: boolean; gateway?: { path: string; url: string; providers: { id: string; kind: string; name: string }[] } }
 const ai = ref<AI | null>(null)
+const route = useRoute()
+const router = useRouter()
+function openAI() { // the AI page of Settings, beside this one
+  settingsPage.value = 'ai'
+  if (route.path.startsWith('/settings')) router.replace('/settings/ai')
+}
 const cfg = ref<PortainerConfig | null>(null)
 const list = ref<List | null>(null)
 const endpoint = ref<number | null>(null)

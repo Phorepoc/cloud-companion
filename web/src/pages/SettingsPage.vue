@@ -1,6 +1,6 @@
 <!-- Copyright The Phorepoc Authors
      SPDX-License-Identifier: AGPL-3.0-only -->
-<!-- Settings: one place for this device and, for the owner, the server (Connections, Devices, Features, Services, Catalogue, Weather, Security). The Etesian
+<!-- Settings: one place for this device and, for the owner, the server (Connections, Devices, Features, AI, Services, Catalogue, Weather, Security). The Etesian
      Settings split (@etesian-design/shell XSettingsSplit): on a wide window or screen a side panel of grouped pages with search
      and the page beside it, as iPad and macOS settings; narrower, the list drills down and the page has Back. Each page has its address
      (/settings/connections); the old /connections, /devices and /catalogue open their page here. -->
@@ -19,6 +19,7 @@
           <ActivityPage v-else-if="id === 'activity'" />
           <BrowserSettingsPage v-else-if="id === 'webbrowser'" />
           <ServicesPage v-else-if="id === 'services'" />
+          <AIPage v-else-if="id === 'ai'" />
           <DeviceSettings v-else :part="id" />
         </template>
       </XSettingsSplit>
@@ -45,6 +46,7 @@ const SystemPage = defineAsyncComponent(() => import('./SystemPage.vue'))
 const ActivityPage = defineAsyncComponent(() => import('./ActivityPage.vue'))
 const BrowserSettingsPage = defineAsyncComponent(() => import('./BrowserSettingsPage.vue'))
 const ServicesPage = defineAsyncComponent(() => import('./ServicesPage.vue'))
+const AIPage = defineAsyncComponent(() => import('./AIPage.vue'))
 
 const route = useRoute()
 const router = useRouter()

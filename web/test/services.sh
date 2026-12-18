@@ -5,8 +5,8 @@
 # Screenshots: web/test/out/services-*.png
 set -eu
 export FAKES='portainer open-webui'
-# the AI models card: Open WebUI as Cloud Companion reaches it, and as phones are told (docs/ai.md)
-export PHECLOUD_AI_URL=http://open-webui:3000 PHECLOUD_AI_PUBLIC_URL=http://192.168.1.20:3000
+# AI (docs/ai.md): Open WebUI as Cloud Companion reaches it and as phones are told; the board's Ollama (the fake's /ollama)
+export PHECLOUD_AI_URL=http://open-webui:3000 PHECLOUD_AI_PUBLIC_URL=http://192.168.1.20:3000 PHECLOUD_AI_OLLAMA_URL=http://open-webui:3000/ollama
 ROOT=$(pwd); OUT=$ROOT/web/test/out; mkdir -p "$OUT"
 DC="docker compose -p phesvc -f docker-compose.yml -f docker-compose.build.yml -f web/test/compose.passkey.yml -f web/test/compose.fakes.yml"
 $DC down -v >/dev/null 2>&1 || true

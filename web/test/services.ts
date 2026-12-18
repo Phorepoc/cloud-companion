@@ -5,7 +5,8 @@
 // comes with an access token and five containers: phe-cloud, phe-caddy and phecloud-worker (Cloud Companion's compose project), whoami
 // (the stack "tools", running) and backup-job (stopped). As a person would: a wrong token is refused and nothing is kept; the right
 // one connects; the containers are listed under Cloud Companion and Other services; whoami's log shows; stopping asks first, and
-// the state follows; Start brings it back; Open Portainer links to Portainer; Disconnect forgets it.
+// the state follows; Start brings it back; Open Portainer links to Portainer; Disconnect forgets it. Settings, AI: the board's Ollama, a
+// service connected (a wrong key refused), an API key that lists both services' models and streams a chat through the gateway.
 //   BASE=http://localhost:8080 CODE=<admin code> SERVER=http://portainer:9000 TOKEN=<access token> OUT=/out node --experimental-strip-types services.ts
 import { chromium, type Page } from 'playwright'
 import assert from 'node:assert/strict'
@@ -13,6 +14,7 @@ import assert from 'node:assert/strict'
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
 const { CODE, SERVER, TOKEN } = process.env
+const AIKEY = process.env.AIKEY || 'sk-fake-open-webui-key' // internal/fakes/openwebui
 assert(CODE && SERVER && TOKEN, 'CODE, SERVER and TOKEN are required')
 const t0 = Date.now()
 const step = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${s}`)
@@ -45,9 +47,50 @@ await page.waitForFunction(() => window.__phe?.state.status === 'online', null, 
 await page.goto(BASE + '/#/settings/services')
 await page.waitForSelector('[data-test=svc-form]')
 await page.waitForSelector('[data-test=svc-ai]')
-assert.match(await text('[data-test=svc-ai-text]'), /^Open WebUI at http:\/\/192\.168\.1\.20:3000\. Phones paired/)
+assert.match(await text('[data-test=svc-ai-text]'), /AI gateway reaches This server\. Paired phones use it with no key\.\s+Open WebUI at http:\/\/192\.168\.1\.20:3000\./)
 assert.equal(await page.getAttribute('[data-test=svc-ai-open]', 'href'), 'http://192.168.1.20:3000')
-step('AI models: where Open WebUI is, answering (the fake Open WebUI)')
+step('AI: the gateway and where Open WebUI is, answering (the fake Open WebUI)')
+
+// Settings, AI: the board's Ollama is there; a service with a wrong key is refused, the right one connects; an API key works once made
+await page.click('[data-test=svc-ai-settings]')
+await page.waitForSelector('[data-test=ai-row-local]')
+assert.match(await text('[data-test=ai-state-local]'), /1 model/)
+await page.click('[data-test=ai-add]')
+await page.waitForSelector('[data-test=ai-form]')
+await page.click('[data-test=ai-kind]')
+await page.click('.q-menu .q-item:has-text("OpenAI-compatible server")')
+await page.fill('[data-test=ai-name] input', 'Home server')
+await page.fill('[data-test=ai-url] input', 'http://open-webui:3000/v1')
+await page.fill('[data-test=ai-key] input', 'sk-wrong')
+await page.click('[data-test=ai-save]')
+await page.waitForSelector('[data-test=ai-form-error]')
+assert.match(await text('[data-test=ai-form-error]'), /refused the API key/)
+await shot(page, 'ai-add')
+await page.fill('[data-test=ai-key] input', AIKEY)
+await page.click('[data-test=ai-save]')
+await page.waitForSelector('[data-test=ai-row-custom]')
+assert.match(await text('[data-test=ai-state-custom]'), /1 model/)
+await page.waitForSelector('[data-test=ai-form]', { state: 'detached' })
+assert.ok(!(await page.innerText('body')).includes(AIKEY), 'the key is never shown back')
+step('AI: a wrong key refused, the right one connects; the key is not shown')
+await page.click('[data-test=ai-newkey]')
+await page.fill('[data-test=ai-keyname] input', 'Laptop')
+await page.click('[data-test=ai-makekey]')
+await page.waitForSelector('[data-test=ai-made-key]')
+const made = await text('[data-test=ai-made-key]')
+assert.match(made, /^sk-phe-/)
+await shot(page, 'ai-key')
+await page.click('[data-test=ai-done]')
+await page.waitForSelector('[data-test=ai-key-Laptop]')
+const models = await page.evaluate(async (k) => (await fetch('/phe/ai/v1/models', { headers: { Authorization: 'Bearer ' + k } })).json(), made)
+assert.deepEqual(models.data.map((m: { id: string }) => m.id).sort(), ['custom/qwen3:1.7b', 'local/llama3.2:1b'])
+const answer = await page.evaluate(async (k) => (await fetch('/phe/ai/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + k },
+  body: JSON.stringify({ model: 'local/llama3.2:1b', stream: true, messages: [{ role: 'user', content: 'hello there' }] }) })).text(), made)
+assert.match(answer, /"content":"hello "/)
+await shot(page, 'ai')
+step('AI: an API key lists both services\' models and streams a chat through the gateway')
+await page.goto(BASE + '/#/settings/services')
+await page.waitForSelector('[data-test=svc-form]')
 await page.fill('[data-test=svc-url] input', SERVER)
 await page.fill('[data-test=svc-token] input', 'ptr_wrong')
 await page.click('[data-test=svc-connect]')
