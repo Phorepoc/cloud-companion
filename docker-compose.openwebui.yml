@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Open WebUI, an optional chat page for the models of Cloud Companion's AI gateway, at http://<this server>:3000. Its one connection is
+# the gateway (an OpenAI-compatible API, with the key PHE_AI_GATEWAY_KEY the host manager makes), so the AI services are set up once,
+# in Cloud Companion (Settings, AI), and Open WebUI shows whatever the gateway has. Start with
+#   docker compose -f docker-compose.yml -f docker-compose.openwebui.yml up -d
+# Set PHECLOUD_AI_ADMIN_EMAIL and PHECLOUD_AI_ADMIN_PASSWORD for its admin account (made the first time it starts; signing up is then
+# closed). Docs: docs/ai.md.
+services:
+  phecloud:
+    environment:
+      PHECLOUD_AI_GATEWAY_KEY: ${PHE_AI_GATEWAY_KEY:?}   # the key Open WebUI uses
+      PHECLOUD_AI_KIND: open-webui
+      PHECLOUD_AI_URL: http://open-webui:8080
+      PHECLOUD_AI_PUBLIC_PORT: ${PHE_AI_PORT:-3000}      # where a paired phone is told its page is
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.14.2@sha256:61c582c36a63cc69b43787a596a026882df69a110bb3d0a51ce34a707f62ab2e   # amd64, arm64
+    container_name: phe-open-webui
+    environment:
+      # Read the first time Open WebUI starts, then kept in its database: the gateway's address and key never change, and the owner's
+      # other changes in Open WebUI's admin settings stay (ENABLE_PERSISTENT_CONFIG is left on).
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_OPENAI_API: "true"
+      OPENAI_API_BASE_URLS: http://phecloud:8080/phe/ai/v1
+      OPENAI_API_KEYS: ${PHE_AI_GATEWAY_KEY:?}
+      ENABLE_API_KEYS: "true"            # its own API keys (Settings, Account), for clients that want Open WebUI's tools and knowledge
+      WEBUI_ADMIN_EMAIL: ${PHECLOUD_AI_ADMIN_EMAIL:?}
+      WEBUI_ADMIN_PASSWORD: ${PHECLOUD_AI_ADMIN_PASSWORD:?}
+      WEBUI_ADMIN_NAME: Owner
+      ENABLE_SIGNUP: "false"
+      WEBUI_SECRET_KEY_FILE: /app/backend/data/.webui_secret_key   # kept with the data, so sign-ins outlive an update
+    volumes:
+      - phecloud-open-webui:/app/backend/data
+    ports:
+      - "${PHE_AI_BIND:-0.0.0.0}:${PHE_AI_PORT:-3000}:8080"
+    depends_on: [phecloud]
+    restart: unless-stopped
+volumes:
+  phecloud-open-webui:

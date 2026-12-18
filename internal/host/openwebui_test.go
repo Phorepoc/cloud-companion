@@ -50,7 +50,7 @@ func TestOpenWebUIAdminCanChange(t *testing.T) {
 
 	set := func(email, pw string) map[string]any {
 		b, _ := json.Marshal(map[string]any{"settings": map[string]string{"email": email, "password": pw}})
-		code, j := call(t, srv, "POST", "/v1/features/ai", string(b))
+		code, j := call(t, srv, "POST", "/v1/features/open-webui", string(b))
 		if code != http.StatusAccepted {
 			return map[string]any{"state": "refused", "code": code, "reply": j}
 		}
@@ -69,14 +69,14 @@ func TestOpenWebUIAdminCanChange(t *testing.T) {
 	if st := set("new@example.org", ""); st["state"] != "done" || o.email != "new@example.org" || o.password != "second-password-12" {
 		t.Fatalf("email with the password kept: %v; open webui has %q %q", st, o.email, o.password)
 	}
-	if f := m.state.Features["ai"]; f["email"] != "new@example.org" || f["password"] != "second-password-12" {
+	if f := m.state.Features["open-webui"]; f["email"] != "new@example.org" || f["password"] != "second-password-12" {
 		t.Errorf("saved: %v", f)
 	}
 	// changed in Open WebUI itself: refused, and the saved ones stay
 	o.mu.Lock()
 	o.password = "set-in-open-webui-12"
 	o.mu.Unlock()
-	if st := set("new@example.org", "third-password-12"); st["state"] != "failed" || m.state.Features["ai"]["password"] != "second-password-12" {
+	if st := set("new@example.org", "third-password-12"); st["state"] != "failed" || m.state.Features["open-webui"]["password"] != "second-password-12" {
 		t.Errorf("a change Open WebUI refused was kept: %v", st)
 	}
 }

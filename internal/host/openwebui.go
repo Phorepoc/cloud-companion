@@ -11,11 +11,11 @@ import (
 	"time"
 )
 
-// openWebUIAdmin carries a changed admin email or password of the AI feature into Open WebUI, as portainerPassword does for
+// openWebUIAdmin carries a changed admin email or password of the Open WebUI feature into Open WebUI, as portainerPassword does for
 // Portainer: Open WebUI makes its admin account from WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD only when it has no account
 // yet, so a change is made through its API, signed in with the ones before. The API keys made for phones stay valid.
 func (m *Manager) openWebUIAdmin(ctx context.Context, prev, next State, j io.Writer) error {
-	was, now := prev.Features["ai"], next.Features["ai"]
+	was, now := prev.Features["open-webui"], next.Features["open-webui"]
 	if was == nil || now == nil || was["password"] == "" || (was["password"] == now["password"] && was["email"] == now["email"]) {
 		return nil
 	}

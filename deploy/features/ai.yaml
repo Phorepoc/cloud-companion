@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 id: ai
-title: AI models
-about: "Language models on your server: Ollama runs them, Open WebUI gives them a chat page, accounts and an OpenAI-compatible API your phone's assistant can use."
+title: AI models on this server
+about: "Ollama runs language models on this board for Cloud Companion's AI gateway. Optional: the gateway can use OpenAI, Anthropic, Nous Portal, OpenRouter or another Ollama without it (Settings, AI)."
 files: [docker-compose.ai.yml]
-needs: { memory: 4G, arch: [amd64, arm64] }   # a small model (1-4B) and Open WebUI; bigger models need more
+needs: { memory: 4G, arch: [amd64, arm64] }   # a small model (1-4B); bigger models need more
 settings:
-  - { key: email, label: "Open WebUI admin email", env: PHECLOUD_AI_ADMIN_EMAIL, required: true }
-  - { key: password, label: "Open WebUI admin password", env: PHECLOUD_AI_ADMIN_PASSWORD, required: true, secret: true, min: 12 }
   - { key: model, label: "First model to download (an Ollama name; empty: qwen3:1.7b)", env: PHE_AI_MODEL }
-url: https://openwebui.com/
+url: https://ollama.com/
 logo: ollama

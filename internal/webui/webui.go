@@ -98,7 +98,7 @@ func Handler(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) ht
 	(&feedsAPI{a: a, st: s.Store, f: feeds.New(), live: s}).routes(mux)
 	(&prefsAPI{a: a, st: s.Store, live: s}).routes(mux)
 	newServicesAPI(a, s.Store, vault).routes(mux)
-	newAIAPI(a).routes(mux)
+	newAIAPI(a, s.Store, vault).routes(mux)
 	newHostAPI(a, envOr("PHECLOUD_HOST_SOCKET", "/run/phehost/api.sock")).routes(mux)
 	filesDir := os.Getenv("PHECLOUD_FILES_DIR")
 	if filesDir == "" {

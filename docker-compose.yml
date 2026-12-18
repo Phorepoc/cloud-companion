@@ -50,7 +50,9 @@ services:
       PHECLOUD_PORTAINER_TOKEN: ${PHECLOUD_PORTAINER_TOKEN:-}
       PHECLOUD_PORTAINER_INSECURE: ${PHECLOUD_PORTAINER_INSECURE:-}   # true: accept Portainer's self-signed certificate
       PHECLOUD_PORTAINER_PUBLIC_URL: ${PHECLOUD_PORTAINER_PUBLIC_URL:-}   # the link to Portainer's own pages, if not its URL above
-      # Settings, AI: language models of your own for the phones (docs/ai.md); or docker-compose.ai.yml
+      # AI (docs/ai.md): the gateway's services are connected in Settings, AI. These are optional: an Ollama the gateway always has
+      # (docker-compose.ai.yml sets it on a board), and an Open WebUI or Ollama of your own that phones are told about as well.
+      PHECLOUD_AI_OLLAMA_URL: ${PHECLOUD_AI_OLLAMA_URL:-}   # an Ollama, as this server reaches it: the gateway's connection "local"
       PHECLOUD_AI_URL: ${PHECLOUD_AI_URL:-}         # Open WebUI's (or Ollama's) address, as this server reaches it
       PHECLOUD_AI_KIND: ${PHECLOUD_AI_KIND:-}       # open-webui (default) or ollama
       PHECLOUD_AI_PUBLIC_URL: ${PHECLOUD_AI_PUBLIC_URL:-}   # the address phones use, if not the one above

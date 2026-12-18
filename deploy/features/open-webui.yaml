@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+id: open-webui
+title: Open WebUI
+about: "A chat page in the browser for the models of Cloud Companion's AI gateway, with its own accounts. Optional: phones and the gateway work without it."
+files: [docker-compose.openwebui.yml]
+needs: { memory: 1G, arch: [amd64, arm64] }
+settings:
+  - { key: email, label: "Open WebUI admin email", env: PHECLOUD_AI_ADMIN_EMAIL, required: true }
+  - { key: password, label: "Open WebUI admin password", env: PHECLOUD_AI_ADMIN_PASSWORD, required: true, secret: true, min: 12 }
+  - { key: gateway, label: "Gateway key", env: PHE_AI_GATEWAY_KEY, generate: true, secret: true }
+url: https://openwebui.com/
