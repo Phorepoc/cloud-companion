@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Language models on this server: Ollama runs them, Open WebUI puts accounts, a chat page and an OpenAI-compatible API
+# (/api/chat/completions, /api/models, with an API key) in front, at http://<this server>:3000. Start with
+#   docker compose -f docker-compose.yml -f docker-compose.ai.yml up -d
+# Set PHECLOUD_AI_ADMIN_EMAIL and PHECLOUD_AI_ADMIN_PASSWORD for Open WebUI's admin account (made the first time Open WebUI
+# starts; signing up is then closed), and PHE_AI_MODEL for the first model ai-pull downloads (default qwen3:1.7b).
+# Ollama has no accounts, so its port stays inside: everything from outside goes through Open WebUI. Docs: docs/ai.md.
+services:
+  phecloud:
+    environment:
+      PHECLOUD_AI_KIND: open-webui
+      PHECLOUD_AI_URL: http://open-webui:8080
+      PHECLOUD_AI_PUBLIC_PORT: ${PHE_AI_PORT:-3000}   # what a paired phone is told: this server's name on that port
+  ollama:
+    image: ollama/ollama:0.40.24@sha256:f9a92abdf334d4b28a0f4549ba42b155382ed8cfb154e9a88411daa61fad8c60   # amd64, arm64
+    container_name: phe-ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 5m        # a model leaves memory five minutes after its last answer
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - phecloud-ollama:/root/.ollama
+    restart: unless-stopped
+  ai-pull:   # downloads the first model (a no-op when it is there already), then exits
+    image: ollama/ollama:0.40.24@sha256:f9a92abdf334d4b28a0f4549ba42b155382ed8cfb154e9a88411daa61fad8c60
+    container_name: phe-ai-pull
+    entrypoint: ["/bin/sh", "-c", "for i in $$(seq 60); do ollama list >/dev/null 2>&1 && break; sleep 2; done; ollama pull \"$$PHE_AI_MODEL\""]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      PHE_AI_MODEL: ${PHE_AI_MODEL:-qwen3:1.7b}
+    depends_on: [ollama]
+    restart: "no"
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.14.2@sha256:61c582c36a63cc69b43787a596a026882df69a110bb3d0a51ce34a707f62ab2e   # amd64, arm64
+    container_name: phe-open-webui
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      ENABLE_OPENAI_API: "false"         # only this server's models; others can be added in Open WebUI's admin settings
+      ENABLE_API_KEYS: "true"            # Settings, Account, API keys: what the phone uses
+      WEBUI_ADMIN_EMAIL: ${PHECLOUD_AI_ADMIN_EMAIL:?}
+      WEBUI_ADMIN_PASSWORD: ${PHECLOUD_AI_ADMIN_PASSWORD:?}
+      WEBUI_ADMIN_NAME: Owner
+      ENABLE_SIGNUP: "false"
+      WEBUI_SECRET_KEY_FILE: /app/backend/data/.webui_secret_key   # kept with the data, so sign-ins outlive an update
+    volumes:
+      - phecloud-open-webui:/app/backend/data
+    ports:
+      - "${PHE_AI_BIND:-0.0.0.0}:${PHE_AI_PORT:-3000}:8080"
+    depends_on: [ollama]
+    restart: unless-stopped
+volumes:
+  phecloud-ollama:
+  phecloud-open-webui:

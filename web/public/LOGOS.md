@@ -16,6 +16,7 @@ Icons gives. They are trademarks of their owners and are used only to name the s
 | HTTPS | Caddy | Simple Icons `caddy` |
 | Android apps | Redroid (Android) | Simple Icons `android` |
 | Portainer | Portainer CE | Simple Icons `portainer` |
+| AI models | Ollama and Open WebUI | Simple Icons `ollama` |
 
 Simple Icons has no Stalwart (mail, contacts and calendar) logo, and Stalwart's own logo carries no licence that allows
 redistributing it, so that card shows the title's initial on a plain tile instead.

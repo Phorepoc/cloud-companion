@@ -58,6 +58,7 @@ type Manager struct {
 	BoardIP   func() string // the board's address (BoardIP), for the HTTPS feature's certificate; nil = none
 	TLSAddr   string        // Caddy's port 443 on this machine ("127.0.0.1:443"); "" = never connected to (CARoot)
 	Portainer string        // Portainer's own pages on this machine (portainer.go); "" = https://127.0.0.1:9443
+	OpenWebUI string        // Open WebUI on this machine, the AI feature (openwebui.go); "" = http://127.0.0.1:3000
 
 	SSHUser string // the board's account remote login unlocks (ssh.go); "" = no switch (a server set up by hand)
 
@@ -326,6 +327,9 @@ func (m *Manager) run(kind, feature string, plan func() (State, error)) *Job {
 		err = m.apply(ctx, next, j)
 		if err == nil {
 			err = m.portainerPassword(ctx, prev, next, j)
+		}
+		if err == nil {
+			err = m.openWebUIAdmin(ctx, prev, next, j)
 		}
 		if err == nil {
 			err = m.save(next)
