@@ -53,6 +53,8 @@
           <p>{{ shown.about }}</p>
           <p v-if="note(shown)" class="ph-small ph-muted" :data-test="'feature-note-' + shown.id">{{ note(shown) }}</p>
           <p v-if="shown.on" class="ph-small" :data-test="'feature-installed-' + shown.id">{{ shown.core ? 'Always on' : 'Installed' }}</p>
+          <HdListItem v-if="shown.on && !shown.core && (shown.settings || []).some((x) => !x.generate)" title="Settings" :subtitle="settingsSummary(shown)"
+                      drilldown :disabled="!canSwitch(shown)" :data-test="'feature-edit-' + shown.id" @click="ask(shown)" />
           <HdListItem v-if="shown.url" :title="'More about ' + shown.title" subtitle="Opens its website" :href="shown.url" target="_blank" rel="noopener noreferrer"
                       drilldown :data-test="'feature-info-' + shown.id" />
         </div>
@@ -65,11 +67,12 @@
           <q-card-section class="ph-formcol">
             <h2>{{ askFor?.title }}</h2>
             <q-input v-for="s in askSettings" :key="s.key" v-model="values[s.key]" :label="s.label" outlined :type="s.secret ? 'password' : 'text'"
+                     :hint="s.secret && askFor?.on ? 'Leave empty to keep the current one' : s.min ? `At least ${s.min} characters` : undefined"
                      :data-test="'feature-setting-' + s.key" />
           </q-card-section>
           <q-card-actions align="right">
             <q-btn flat no-caps label="Cancel" @click="asking = false" />
-            <q-btn unelevated no-caps color="primary" label="Install" type="submit" data-test="feature-settings-ok" />
+            <q-btn unelevated no-caps color="primary" :label="askFor?.on ? 'Save' : 'Install'" type="submit" data-test="feature-settings-ok" />
           </q-card-actions>
         </form>
       </q-card>
@@ -97,7 +100,7 @@ function rowText(f: Feature) {
   return f.about
 }
 
-interface Setting { key: string; label: string; generate?: boolean; secret?: boolean; required?: boolean }
+interface Setting { key: string; label: string; generate?: boolean; secret?: boolean; required?: boolean; min?: number }
 interface Feature { id: string; title: string; about: string; core?: boolean; on: boolean; fits: boolean; why?: string; requiredBy?: string[]; settings?: Setting[]; url?: string; logo?: { src: string; color: string }; values?: Record<string, string>; needs?: { memory?: string } }
 interface Job { id: string; kind?: string; feature?: string; state: 'running' | 'done' | 'failed'; error?: string; log: string[] }
 interface Board { model?: string; arch?: string; memory?: number }
@@ -162,14 +165,19 @@ const askSettings = computed(() => (askFor.value?.settings || []).filter((s) => 
 
 function flip(f: Feature, on: boolean) {
   if (!on) return run(f, 'DELETE')
-  if ((f.settings || []).some((s) => !s.generate)) {
-    askFor.value = f
-    for (const k of Object.keys(values)) delete values[k]
-    Object.assign(values, f.values || {})
-    asking.value = true
-    return
-  }
+  if ((f.settings || []).some((s) => !s.generate)) return ask(f)
   run(f, 'POST', {})
+}
+// the settings dialog: before installing, or to change them on a feature that is on (a secret is never shown back: empty keeps it)
+function ask(f: Feature) {
+  open.value = '' // the sheet closes: the dialog is the one thing on screen
+  askFor.value = f
+  for (const k of Object.keys(values)) delete values[k]
+  Object.assign(values, f.values || {})
+  asking.value = true
+}
+function settingsSummary(f: Feature) {
+  return (f.settings || []).filter((s) => !s.generate).map((s) => s.label.replace(/ \(.*\)$/, '')).join(', ')
 }
 function confirmSettings() {
   asking.value = false

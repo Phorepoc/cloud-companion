@@ -19,14 +19,15 @@ access tokens private.
 **On a Cloud Companion board**
 
 1. Open **Settings → Features**.
-2. Select **Portainer**, then enter a password for Portainer's `admin` account. You sign in to Portainer with this password,
-   and Cloud Companion uses it to connect.
+2. Select **Portainer**, then enter a password of at least 12 characters for Portainer's `admin` account. You sign in to
+   Portainer with this password, and Cloud Companion uses it to connect.
 
 Portainer's own pages are at `https://<your board>:9443`. Portainer uses its own certificate, so your browser shows a
 warning the first time.
 
-Cloud Companion signs in with the password you entered when you turned on Portainer. Do not change the `admin` password
-in Portainer itself, or the Services page cannot connect.
+To change the password, open **Settings → Features**, select **Portainer**, then **Settings**. Cloud Companion changes it
+in Portainer too. Change it there rather than in Portainer itself: if it is changed in Portainer, the Services page cannot
+connect until you change it back in Portainer.
 
 **With Docker Compose**
 

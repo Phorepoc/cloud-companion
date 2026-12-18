@@ -80,12 +80,16 @@ type Setting struct {
 	Secret   bool   `yaml:"secret" json:"secret,omitempty"`     // never shown back
 	Required bool   `yaml:"required" json:"required,omitempty"`
 	Kind     string `yaml:"kind" json:"kind,omitempty"` // "ip": an address of this network, kept bare (no scheme, port or path)
+	Min      int    `yaml:"min" json:"min,omitempty"`   // the fewest characters it takes (a password the service checks the length of)
 }
 
 // Clean is the value as the containers need it: an "ip" setting typed as a link (https://192.168.1.20/) loses the scheme,
 // port and path. An error says what is wrong with it.
 func (s Setting) Clean(v string) (string, error) {
 	v = strings.TrimSpace(v)
+	if v != "" && len([]rune(v)) < s.Min {
+		return v, fmt.Errorf("%s needs at least %d characters", s.Label, s.Min)
+	}
 	if s.Kind != "ip" || v == "" {
 		return v, nil
 	}

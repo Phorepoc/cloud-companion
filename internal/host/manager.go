@@ -55,8 +55,9 @@ type Manager struct {
 	Run        Runner
 	Host       func(ctx context.Context, name string, args ...string) ([]byte, error) // mount, lsblk (backups to a USB disk)
 
-	BoardIP func() string // the board's address (BoardIP), for the HTTPS feature's certificate; nil = none
-	TLSAddr string        // Caddy's port 443 on this machine ("127.0.0.1:443"); "" = never connected to (CARoot)
+	BoardIP   func() string // the board's address (BoardIP), for the HTTPS feature's certificate; nil = none
+	TLSAddr   string        // Caddy's port 443 on this machine ("127.0.0.1:443"); "" = never connected to (CARoot)
+	Portainer string        // Portainer's own pages on this machine (portainer.go); "" = https://127.0.0.1:9443
 
 	SSHUser string // the board's account remote login unlocks (ssh.go); "" = no switch (a server set up by hand)
 
@@ -184,7 +185,8 @@ func (m *Manager) Choose(want []string, values map[string]map[string]string) (*J
 			}
 			vals := next.Features[x]
 			for _, s := range g.Settings {
-				if v, ok := values[x][s.Key]; ok && !s.Generate {
+				// a secret is never shown back, so a change of the other settings leaves it empty: it keeps the saved one
+				if v, ok := values[x][s.Key]; ok && !s.Generate && !(s.Secret && strings.TrimSpace(v) == "" && vals[s.Key] != "") {
 					c, err := s.Clean(v)
 					if err != nil {
 						return next, fmt.Errorf("%s: %w", g.Title, err)
@@ -317,6 +319,9 @@ func (m *Manager) run(kind, feature string, plan func() (State, error)) *Job {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
 		err = m.apply(ctx, next, j)
+		if err == nil {
+			err = m.portainerPassword(ctx, prev, next, j)
+		}
 		if err == nil {
 			err = m.save(next)
 		}
