@@ -153,6 +153,9 @@ func (m *Manager) Features() []FeatureInfo {
 func (m *Manager) enabled(s State) []string {
 	ids := make([]string, 0, len(s.Features))
 	for id := range s.Features {
+		if m.Cat.Get(id) == nil { // left out of the catalogue (Catalogue.Skipped): its setting is kept for a manager that knows it
+			continue
+		}
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)

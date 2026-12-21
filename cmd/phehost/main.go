@@ -49,6 +49,9 @@ func main() {
 		log.Error("catalogue", "err", err)
 		os.Exit(1)
 	}
+	for _, why := range cat.Skipped {
+		log.Warn("a feature was left out", "why", why)
+	}
 	if err := os.MkdirAll(*stateDir, 0o700); err != nil {
 		log.Error("state", "err", err)
 		os.Exit(1)

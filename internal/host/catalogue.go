@@ -120,6 +120,9 @@ type Board struct {
 type Catalogue struct {
 	byID map[string]*Feature
 	ids  []string // sorted
+	// Skipped says why features were left out: a feature file the manager can't use (one from a newer release left beside an
+	// older manager, say) costs that feature, never the manager.
+	Skipped []string
 }
 
 // LoadCatalogue reads every *.yaml of dir and checks that the catalogue holds together: unique ids, known requirements and
@@ -131,48 +134,70 @@ func LoadCatalogue(fsys fs.FS, dir string) (*Catalogue, error) {
 	}
 	c := &Catalogue{byID: map[string]*Feature{}}
 	for _, n := range names {
-		b, err := fs.ReadFile(fsys, n)
+		f, err := readFeature(fsys, n)
+		if err == nil {
+			if _, dup := c.byID[f.ID]; dup {
+				err = fmt.Errorf("%s: feature %q twice", n, f.ID)
+			}
+		}
 		if err != nil {
-			return nil, err
+			c.Skipped = append(c.Skipped, err.Error())
+			continue
 		}
-		var f Feature
-		if err := yaml.Unmarshal(b, &f); err != nil {
-			return nil, fmt.Errorf("%s: %w", n, err)
-		}
-		if f.ID == "" || f.Title == "" {
-			return nil, fmt.Errorf("%s: id and title are required", n)
-		}
-		if _, dup := c.byID[f.ID]; dup {
-			return nil, fmt.Errorf("%s: feature %q twice", n, f.ID)
-		}
-		if _, err := ParseSize(f.Needs.Memory); err != nil {
-			return nil, fmt.Errorf("%s: %w", n, err)
-		}
-		for _, s := range f.Settings {
-			if s.Key == "" || s.Env == "" {
-				return nil, fmt.Errorf("%s: a setting needs key and env", n)
+		c.byID[f.ID] = f
+	}
+	// a feature naming one that isn't there goes too (and so may one naming it)
+	for again := true; again; {
+		again = false
+		for id, f := range c.byID {
+			for _, r := range append(slices.Clone(f.Requires), f.Conflicts...) {
+				if c.byID[r] == nil {
+					c.Skipped = append(c.Skipped, fmt.Sprintf("feature %q names unknown feature %q", id, r))
+					delete(c.byID, id)
+					again = true
+					break
+				}
 			}
 		}
-		if f.Logo != "" {
-			if f.Icon, err = logo(f.Logo); err != nil {
-				return nil, fmt.Errorf("%s: %w", n, err)
-			}
-		}
-		c.byID[f.ID] = &f
-		c.ids = append(c.ids, f.ID)
+	}
+	for id := range c.byID {
+		c.ids = append(c.ids, id)
 	}
 	sort.Strings(c.ids)
-	for _, f := range c.byID {
-		for _, r := range append(slices.Clone(f.Requires), f.Conflicts...) {
-			if c.byID[r] == nil {
-				return nil, fmt.Errorf("feature %q names unknown feature %q", f.ID, r)
-			}
-		}
-		if _, err := c.Closure([]string{f.ID}); err != nil {
+	for _, id := range c.ids {
+		if _, err := c.Closure([]string{id}); err != nil {
 			return nil, err
 		}
 	}
 	return c, nil
+}
+
+func readFeature(fsys fs.FS, n string) (*Feature, error) {
+	b, err := fs.ReadFile(fsys, n)
+	if err != nil {
+		return nil, err
+	}
+	var f Feature
+	if err := yaml.Unmarshal(b, &f); err != nil {
+		return nil, fmt.Errorf("%s: %w", n, err)
+	}
+	if f.ID == "" || f.Title == "" {
+		return nil, fmt.Errorf("%s: id and title are required", n)
+	}
+	if _, err := ParseSize(f.Needs.Memory); err != nil {
+		return nil, fmt.Errorf("%s: %w", n, err)
+	}
+	for _, s := range f.Settings {
+		if s.Key == "" || s.Env == "" {
+			return nil, fmt.Errorf("%s: a setting needs key and env", n)
+		}
+	}
+	if f.Logo != "" {
+		if f.Icon, err = logo(f.Logo); err != nil {
+			return nil, fmt.Errorf("%s: %w", n, err)
+		}
+	}
+	return &f, nil
 }
 
 func (c *Catalogue) Get(id string) *Feature { return c.byID[id] }

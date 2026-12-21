@@ -231,6 +231,21 @@ func TestUpdateGoesBackWhenUnhealthy(t *testing.T) {
 	if c := m.UpdateConfig(); c.Last == nil || c.Last.OK || c.Available == nil {
 		t.Errorf("a failed update is not kept to try again: %+v", c)
 	}
+	// exactly as before: a feature file the release added would stop the old manager (2026-12-20: "no logo ollama")
+	if _, err := os.Stat(filepath.Join(m.ComposeDir, "deploy/features/x.txt")); !os.IsNotExist(err) {
+		t.Error("a file the failed release added was left behind")
+	}
+	if _, err := os.Stat(filepath.Join(m.ComposeDir, "deploy/features")); !os.IsNotExist(err) {
+		t.Error("a folder the failed release added was left behind")
+	}
+	if read(t, filepath.Join(m.ComposeDir, "deploy/hub/.env.zpush")) != "written on the board" {
+		t.Error("a file written on the board was lost")
+	}
+	// the output outlives the job (the manager restarts and the job is only memory)
+	m2 := &Manager{StateDir: m.StateDir}
+	if c := m2.UpdateConfig(); c.Last == nil || !strings.Contains(strings.Join(c.Last.Log, "\n"), "putting the previous files back") {
+		t.Errorf("the failed update's output was not kept: %+v", c.Last)
+	}
 }
 
 func TestUpdateRefusesDamagedDownload(t *testing.T) {

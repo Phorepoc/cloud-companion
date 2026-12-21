@@ -26,6 +26,9 @@ func realCatalogue(t *testing.T) *Catalogue {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(c.Skipped) > 0 { // the shipped catalogue is whole: leaving features out is for files of another release
+		t.Fatalf("features left out: %v", c.Skipped)
+	}
 	return c
 }
 
@@ -50,7 +53,7 @@ func TestCatalogueShipped(t *testing.T) {
 			t.Errorf("%s: logo %q not loaded: %+v", id, f.Logo, f.Icon)
 		}
 	}
-	if _, err := LoadCatalogue(fstest.MapFS{"x.yaml": {Data: []byte("id: x\ntitle: X\nlogo: nosuchbrand\n")}}, "."); err == nil {
+	if c, err := LoadCatalogue(fstest.MapFS{"x.yaml": {Data: []byte("id: x\ntitle: X\nlogo: nosuchbrand\n")}}, "."); err != nil || c.Get("x") != nil || len(c.Skipped) != 1 {
 		t.Error("an unknown logo is accepted")
 	}
 	ids, err := c.Closure([]string{"hub-legacy"})
@@ -59,20 +62,45 @@ func TestCatalogueShipped(t *testing.T) {
 	}
 }
 
-func TestCatalogueErrors(t *testing.T) {
+// A feature file the manager can't use costs that feature, never the manager: an update rolled back on 2026-12-20 left a newer
+// release's ai.yaml (logo "ollama") beside the older manager, which then would not start at all.
+func TestCatalogueLeavesOutWhatItCantUse(t *testing.T) {
 	for name, files := range map[string]map[string]string{
+		"unknown logo":        {"a.yaml": "id: a\ntitle: A\nlogo: ollama-from-the-future\n"},
 		"unknown requirement": {"a.yaml": "id: a\ntitle: A\nrequires: [b]\n"},
-		"cycle":               {"a.yaml": "id: a\ntitle: A\nrequires: [b]\n", "b.yaml": "id: b\ntitle: B\nrequires: [a]\n"},
+		"requires a bad one":  {"a.yaml": "id: a\ntitle: A\nrequires: [b]\n", "b.yaml": "id: b\ntitle: B\nlogo: nosuchbrand\n"},
 		"twice":               {"a.yaml": "id: a\ntitle: A\n", "b.yaml": "id: a\ntitle: B\n"},
 		"bad size":            {"a.yaml": "id: a\ntitle: A\nneeds: { memory: lots }\n"},
+		"not yaml":            {"a.yaml": "id: [\n"},
 	} {
-		fsys := fstest.MapFS{}
+		fsys := fstest.MapFS{"core.yaml": {Data: []byte("id: core\ntitle: Core\ncore: true\n")}}
 		for n, s := range files {
 			fsys[n] = &fstest.MapFile{Data: []byte(s)}
 		}
-		if _, err := LoadCatalogue(fsys, "."); err == nil {
-			t.Errorf("%s: loaded", name)
+		c, err := LoadCatalogue(fsys, ".")
+		if err != nil {
+			t.Errorf("%s: the manager would not start: %v", name, err)
+			continue
 		}
+		if c.Get("core") == nil || len(c.Skipped) == 0 {
+			t.Errorf("%s: ids %v, left out %v", name, c.IDs(), c.Skipped)
+		}
+		if name != "twice" && c.Get("a") != nil {
+			t.Errorf("%s: the bad feature was kept", name)
+		}
+	}
+	cycle := fstest.MapFS{"a.yaml": {Data: []byte("id: a\ntitle: A\nrequires: [b]\n")}, "b.yaml": {Data: []byte("id: b\ntitle: B\nrequires: [a]\n")}}
+	if _, err := LoadCatalogue(cycle, "."); err == nil {
+		t.Error("a requirement cycle loaded")
+	}
+}
+
+// A feature switched on whose file was left out is not run (and not lost): the rest of the board still applies.
+func TestEnabledSkipsUnknownFeatures(t *testing.T) {
+	m := &Manager{Cat: realCatalogue(t)}
+	ids := m.enabled(State{Features: map[string]map[string]string{"core": {}, "ai": {}, "from-the-future": {}}})
+	if slices.Contains(ids, "from-the-future") || !slices.Contains(ids, "core") {
+		t.Errorf("enabled = %v", ids)
 	}
 }
 

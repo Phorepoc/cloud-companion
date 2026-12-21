@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -58,7 +59,11 @@ type UpdateRun struct {
 	To    string    `json:"to"`
 	OK    bool      `json:"ok"`
 	Error string    `json:"error,omitempty"`
+	Log   []string  `json:"log,omitempty"` // the update job's output (its last lines): a failure can be read after the manager restarted
 }
+
+// updateLogKeep is how many lines of an update's output UpdateRun keeps.
+const updateLogKeep = 300
 
 // DefaultReleases is the project's releases on GitHub's API.
 const DefaultReleases = "https://api.github.com/repos/phorepoc/cloud-companion/releases"
@@ -315,6 +320,10 @@ func (m *Manager) update(c UpdateConfig, j *Job) (restart bool, err error) {
 		if err != nil {
 			run.Error = err.Error()
 		}
+		run.Log = j.Status().Log
+		if len(run.Log) > updateLogKeep {
+			run.Log = run.Log[len(run.Log)-updateLogKeep:]
+		}
 		m.editUpdate(func(c *UpdateConfig) {
 			if err == nil {
 				c.Available, c.Board = nil, nil
@@ -503,7 +512,8 @@ func (m *Manager) keepPrevious(keep string) error {
 	return nil
 }
 
-// putBack puts the kept board files and manager in place again.
+// putBack puts the kept board files and manager in place again, exactly: a file the failed release added is removed too (an
+// older manager reads every feature file it finds). Files written on the board (boardWritten) stay.
 func (m *Manager) putBack(keep string, j *Job) {
 	fmt.Fprintln(j, "putting the previous files back")
 	ents, _ := os.ReadDir(m.ComposeDir)
@@ -512,14 +522,38 @@ func (m *Manager) putBack(keep string, j *Job) {
 			os.Remove(filepath.Join(m.ComposeDir, e.Name()))
 		}
 	}
-	kept, _ := os.ReadDir(filepath.Join(keep, "files"))
-	for _, e := range kept {
-		// copied over, not swapped: deploy also holds files written on the board (the hub's .env files)
+	deploy, kept := filepath.Join(m.ComposeDir, "deploy"), filepath.Join(keep, "files", "deploy")
+	var dirs []string
+	filepath.WalkDir(deploy, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(deploy, p)
+		if d.IsDir() {
+			dirs = append(dirs, p)
+			return nil
+		}
+		if _, err := os.Lstat(filepath.Join(kept, rel)); os.IsNotExist(err) && !boardWritten(rel) {
+			os.Remove(p)
+		}
+		return nil
+	})
+	for i := len(dirs) - 1; i > 0; i-- { // folders the release added, now empty (deploy itself stays)
+		os.Remove(dirs[i])
+	}
+	ents, _ = os.ReadDir(filepath.Join(keep, "files"))
+	for _, e := range ents {
 		copyTree(filepath.Join(keep, "files", e.Name()), filepath.Join(m.ComposeDir, e.Name()))
 	}
 	if m.Binary != "" {
 		replaceFile(filepath.Join(keep, "phehost"), m.Binary)
 	}
+}
+
+// boardWritten: a file under deploy that the board writes (the hub's .env files), not one a release brings.
+func boardWritten(rel string) bool {
+	rel = filepath.ToSlash(rel)
+	return strings.HasPrefix(rel, "hub/.env")
 }
 
 // putBoardFiles unpacks the new board files over ComposeDir and puts the new manager in place.
