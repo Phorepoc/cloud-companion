@@ -388,16 +388,18 @@ func (m *Manager) update(c UpdateConfig, j *Job) (restart bool, err error) {
 	return newBoard, nil
 }
 
-// waitHealthy waits for Cloud Companion's health check (up to ten minutes: a Pi takes its time on a first start).
+// waitHealthy waits for Cloud Companion itself (up to ten minutes: a Pi takes its time on a first start): its health check and
+// the core features' containers (status.go). A feature's containers are not waited for: one that fails shows on the Features
+// page and never rolls the update back.
 func (m *Manager) waitHealthy(ctx context.Context, j *Job) error {
 	deadline := time.Now().Add(m.healthWait())
 	for {
-		h := m.Health(ctx)
-		if h == "healthy" || h == "running" {
+		p := m.coreProblem(ctx)
+		if p == "" {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("Cloud Companion is %s", h)
+			return errors.New(p)
 		}
 		select {
 		case <-ctx.Done():

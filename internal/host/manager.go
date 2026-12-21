@@ -397,9 +397,11 @@ func (m *Manager) services(ctx context.Context, ids []string) ([]string, error) 
 	return strings.Fields(out.String()), nil
 }
 
-// ComposeArgs is the docker command line for the features (pull and start what changed, remove what is no longer used).
+// ComposeArgs is the docker command line for the features (pull and start what changed, remove what is no longer used). No
+// --wait: it waits for every container, and one feature's (or Android parked by its bridge right after the start) failed whole
+// updates. Cloud Companion itself is waited for by waitHealthy; the features show how they are doing (status.go).
 func ComposeArgs(c *Catalogue, ids []string) []string {
-	return append(projectArgs(c, ids), "up", "-d", "--pull", "missing", "--remove-orphans", "--wait")
+	return append(projectArgs(c, ids), "up", "-d", "--pull", "missing", "--remove-orphans")
 }
 
 // projectArgs is "compose" with the project, the files and the profiles of the features.

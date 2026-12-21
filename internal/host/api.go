@@ -43,6 +43,15 @@ func (m *Manager) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/features", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"features": m.Features()})
 	})
+	// how each installed feature is doing (status.go)
+	mux.HandleFunc("GET /v1/features/status", func(w http.ResponseWriter, r *http.Request) {
+		st, err := m.FeatureStatuses(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"features": st})
+	})
 	mux.HandleFunc("POST /v1/features/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Settings map[string]string `json:"settings"`

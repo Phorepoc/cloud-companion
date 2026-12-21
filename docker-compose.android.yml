@@ -16,6 +16,8 @@ services:
     volumes:
       - redroid-data:/data
     restart: unless-stopped
+    labels:
+      cloud.phorepoc.on-demand: "true"   # stopped by the bridge while nobody watches: "parked" on the Features page, not failed
   # Parking: the bridge stops the Android container after PHE_ANDROID_PARK_AFTER without a viewer and starts it with the next one. It talks to Docker only through this
   # proxy, which allows container start / stop / pause / inspect and nothing else (no create, exec, images, volumes).
   dockerproxy:

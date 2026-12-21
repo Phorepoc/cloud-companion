@@ -10,6 +10,7 @@ package webui
 //	GET    /phe/host                 -> {available, system?}
 //	GET    /phe/host/usage           -> the manager's /v1/usage (processor, memory, processes)
 //	GET    /phe/host/features        -> the manager's /v1/features
+//	GET    /phe/host/features/status -> the manager's /v1/features/status (how each installed feature is doing)
 //	POST   /phe/host/features/{id}   {settings} -> a job
 //	DELETE /phe/host/features/{id}   -> a job
 //	GET    /phe/host/jobs            -> the jobs still running (a page opened during one follows it)
@@ -76,6 +77,7 @@ func (h *hostAPI) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /phe/host/usage", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/usage") })
 	mux.HandleFunc("GET /phe/host/features", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/features") })
+	mux.HandleFunc("GET /phe/host/features/status", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/features/status") })
 	mux.HandleFunc("POST /phe/host/features/{id}", func(w http.ResponseWriter, r *http.Request) {
 		h.passID(w, r, "POST", "/v1/features/")
 	})

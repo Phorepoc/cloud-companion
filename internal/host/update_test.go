@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,12 +31,25 @@ type updateDocker struct {
 	dir    string
 	broken string
 	calls  []string
+	ctrs   string // docker inspect's lines (status.go's format) of the project's containers; "" = docker lists none
 }
 
 func (d *updateDocker) Run(ctx context.Context, dir string, args []string, out io.Writer) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.calls = append(d.calls, strings.Join(args, " "))
+	if d.ctrs != "" && args[0] == "ps" && slices.Contains(args, "{{.ID}}") {
+		io.WriteString(out, "a1 b2 c3\n")
+		return nil
+	}
+	if d.ctrs != "" && slices.Contains(args, "config") {
+		io.WriteString(out, "phecloud\n")
+		return nil
+	}
+	if d.ctrs != "" && args[0] == "inspect" && args[2] == inspectFormat {
+		io.WriteString(out, d.ctrs)
+		return nil
+	}
 	if args[0] == "inspect" {
 		env, _ := os.ReadFile(filepath.Join(d.dir, ".env"))
 		if d.broken != "" && strings.Contains(string(env), `PHECLOUD_VERSION="`+d.broken+`"`) {
@@ -245,6 +259,30 @@ func TestUpdateGoesBackWhenUnhealthy(t *testing.T) {
 	m2 := &Manager{StateDir: m.StateDir}
 	if c := m2.UpdateConfig(); c.Last == nil || !strings.Contains(strings.Join(c.Last.Log, "\n"), "putting the previous files back") {
 		t.Errorf("the failed update's output was not kept: %+v", c.Last)
+	}
+}
+
+// Only Cloud Companion itself decides: Android parked by its bridge and a feature that crashed don't roll the update back
+// (2026-12-20: compose up --wait saw phe-redroid stopped and v0.14.0 went back to v0.13.0).
+func TestUpdateIgnoresFeatureContainers(t *testing.T) {
+	g := newFakeGitHub(t)
+	g.release("v0.4.0", "", "new compose", "new manager", false)
+	m, d, _ := newUpdateManager(t, g)
+	d.ctrs = "/phe-cloud|phecloud|running|0|0|2026-12-20T01:46:00Z|healthy|\n" +
+		"/phe-redroid|redroid|exited|137|0|2026-12-20T01:46:01Z||true\n" +
+		"/phe-signal-cli|signal-cli|restarting|1|7|2026-12-20T01:46:02Z||\n"
+	if st := runUpdate(t, m); st.State != "done" {
+		t.Fatalf("a feature's container failed the update: %+v", st)
+	}
+	if strings.Contains(strings.Join(d.calls, "\n"), "--wait") {
+		t.Error("compose up still waits for every container")
+	}
+	// Cloud Companion itself not running does fail it
+	g.release("v0.5.0", "", "newer compose", "newer manager", false)
+	d.ctrs = "/phe-cloud|phecloud|restarting|1|3|2026-12-20T01:46:00Z||\n"
+	m.HealthWait = 100 * time.Millisecond
+	if st := runUpdate(t, m); st.State != "failed" || !strings.Contains(st.Error, "phe-cloud is restarting") {
+		t.Fatalf("Cloud Companion restarting passed: %+v", st)
 	}
 }
 
