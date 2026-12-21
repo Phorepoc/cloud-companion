@@ -5,8 +5,10 @@ package main
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTicketAndMessages(t *testing.T) {
@@ -124,5 +126,26 @@ func TestPageStyles(t *testing.T) {
 	}
 	if len(pageCSS()) == 0 {
 		t.Fatal("no stylesheet to serve at /page.css")
+	}
+}
+
+func TestParkNowWaitsForAFreshStart(t *testing.T) {
+	now := time.Date(2026, 12, 20, 1, 46, 0, 0, time.UTC)
+	run := func(ago time.Duration) ctState { return ctState{Running: true, StartedAt: now.Add(-ago)} }
+	if parkNow(run(5*time.Second), now, 0) {
+		t.Error("a container compose started seconds ago was parked")
+	}
+	if !parkNow(run(parkAfter+time.Second), now, 0) {
+		t.Error("a container running parkAfter without a viewer was not parked")
+	}
+	if parkNow(run(time.Hour), now, 1) {
+		t.Error("a container with a viewer was parked")
+	}
+	if parkNow(ctState{Running: true, Paused: true, StartedAt: now.Add(-time.Hour)}, now, 0) {
+		t.Error("a paused container was parked again")
+	}
+	var st struct{ State ctState }
+	if err := json.Unmarshal([]byte(`{"State":{"Running":true,"Paused":false,"StartedAt":"2026-12-20T01:45:55.123456789Z"}}`), &st); err != nil || st.State.StartedAt.IsZero() {
+		t.Fatalf("Docker's StartedAt not read: %v %+v", err, st)
 	}
 }

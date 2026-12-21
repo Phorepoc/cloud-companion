@@ -50,7 +50,10 @@ var (
 
 func touchViewer() { lastSeen.Store(time.Now().UnixNano()) }
 
-type ctState struct{ Running, Paused bool }
+type ctState struct {
+	Running, Paused bool
+	StartedAt       time.Time // when the container last started (Docker's zero time when it never did)
+}
 
 func dockerCall(method, path string) (int, []byte, error) {
 	req, err := http.NewRequest(method, dockerURL+path, nil)
@@ -149,6 +152,13 @@ func ensureDevice(ctx context.Context, notify func(phase string)) error {
 	return fmt.Errorf("the Android container did not finish booting in 4 minutes")
 }
 
+// parkNow: the container is parked only once it has run parkAfter without a viewer. A container started by someone else (the
+// host manager's compose up during an update, a reboot) gets its full parkAfter: parked seconds after compose started it,
+// compose's --wait saw it exit and rolled the update back.
+func parkNow(st ctState, now time.Time, viewing int32) bool {
+	return st.Running && !st.Paused && viewing == 0 && now.Sub(st.StartedAt) >= parkAfter
+}
+
 // parker stops (or pauses) the container after parkAfter without a viewer.
 func parker() {
 	touchViewer()
@@ -162,7 +172,7 @@ func parker() {
 		}
 		dev.Lock()
 		st, err := containerState()
-		if err == nil && st.Running && !st.Paused && viewers.Load() == 0 {
+		if err == nil && parkNow(st, time.Now(), viewers.Load()) {
 			exec.Command("adb", "disconnect", serial).Run()
 			path, what := "/containers/"+url.PathEscape(container)+"/stop?t=10", "stopped"
 			if parkMode == "pause" {
