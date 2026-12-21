@@ -71,6 +71,19 @@ await flip('on')
 writeFileSync(`${OUT}/features-on-done`, '')
 for (let i = 0; i < 120 && !existsSync(`${OUT}/features-checked`); i++) await page.waitForTimeout(500)
 assert(existsSync(`${OUT}/features-checked`), 'features.sh checked the containers')
+// how each feature is doing: Signal's container was stopped by features.sh, so its row and sheet say what went wrong
+await page.reload()
+await page.waitForSelector('[data-test=feature-signal][data-state=failing]', { timeout: 30000 })
+assert.equal(await page.locator('[data-test=feature-core]').getAttribute('data-state'), 'ok', 'Cloud Companion itself is fine')
+assert.match(await page.textContent('[data-test=feature-signal]') || '', /Not working: phe-signal-cli (is stopped|stopped: )/)
+await page.screenshot({ path: `${OUT}/features-failing.png`, fullPage: true })
+await page.click('[data-test=feature-details-signal]')
+assert.match(await page.textContent('[data-test=feature-health-signal]') || '', /Not working[\s\S]*phe-signal-cli[\s\S]*last started/)
+assert.equal(await page.locator('[data-test=feature-logs-signal]').count(), 1, 'the end of its logs shows')
+await page.locator('[data-test=feature-logs-signal]').scrollIntoViewIfNeeded()
+await page.screenshot({ path: `${OUT}/features-failing-sheet.png` })
+await page.getByRole('button', { name: 'Close' }).click()
+console.log('features status ok')
 await flip('off')
 // opened during a backup (started at night, or in another browser): the switches wait for it, and say why
 const backup = { id: 'bb11cc22dd33', kind: 'backup', state: 'running', log: [] }
@@ -112,6 +125,34 @@ for (let i = 0; i < 20 && !sent; i++) await page.waitForTimeout(250)
 assert.deepEqual(sent, { settings: {} }, 'the empty password is not sent as a new one')
 await page.unroute(/\/phe\/host\/features$/); await page.unroute(/\/phe\/host\/features\/portainer$/); await page.unroute(/\/phe\/host\/jobs\/aa11bb22cc33/)
 console.log('features settings ok')
+
+// Android parked by its bridge (nobody watching): "Parked", not a failure. Shown by stand-in answers: a board here has no binder.
+await page.route(/\/phe\/host\/features$/, async (r) => {
+  const res = await r.fetch(); const j = await res.json()
+  for (const f of j.features) if (f.id === 'android') { f.on = true; f.fits = true }
+  await r.fulfill({ json: j })
+})
+await page.route(/\/phe\/host\/features\/status$/, async (r) => {
+  const res = await r.fetch(); const j = await res.json()
+  j.features.push({ id: 'android', state: 'parked', message: "Parked while nobody uses it: it starts again when it's opened", containers: [
+    { name: 'phe-redroid', service: 'redroid', state: 'parked', exitCode: 137, startedAt: new Date(Date.now() - 3 * 3600e3).toISOString() },
+    { name: 'phe-dockerproxy', service: 'dockerproxy', state: 'running', startedAt: new Date(Date.now() - 3 * 3600e3).toISOString() },
+    { name: 'phe-android', service: 'android', state: 'running', startedAt: new Date(Date.now() - 3 * 3600e3).toISOString() }] })
+  await r.fulfill({ json: j })
+})
+await page.reload()
+await page.waitForSelector('[data-test=feature-android][data-state=parked]', { timeout: 30000 })
+assert.match(await page.textContent('[data-test=feature-android]') || '', /Parked: starts when it is opened/)
+await page.click('[data-test=feature-details-android]')
+assert.match(await page.textContent('[data-test=feature-health-android]') || '', /Parked[\s\S]*phe-redroid · parked/)
+assert.equal(await page.locator('[data-test=feature-logs-android]').count(), 0, 'no logs for a parked feature')
+await page.screenshot({ path: `${OUT}/features-parked-sheet.png` })
+await page.emulateMedia({ colorScheme: 'dark' })
+await page.screenshot({ path: `${OUT}/features-parked-sheet-dark.png` })
+await page.emulateMedia({ colorScheme: 'light' })
+await page.getByRole('button', { name: 'Close' }).click()
+await page.unroute(/\/phe\/host\/features$/); await page.unroute(/\/phe\/host\/features\/status$/)
+console.log('features parked ok')
 
 // Activity: the board's processor, memory and processes, from the host manager, refreshed while open
 await page.goto(BASE + '/#/settings/activity')

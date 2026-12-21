@@ -31,6 +31,8 @@ P=$!
 for i in $(seq 1 900); do [ -e "$OUT/features-on-done" ] && break; kill -0 $P 2>/dev/null || break; sleep 1; done
 [ -e "$OUT/features-on-done" ] || { wait $P || true; fail "switching on failed"; }
 B docker ps --format '{{.Names}}' | grep -qx phe-signal-cli || fail "Signal's container is not running"
+# Signal's container stops (a crash, in short): the page says so, and Cloud Companion carries on
+B docker stop phe-signal-cli >/dev/null
 touch "$OUT/features-checked"
 wait $P || fail "switching off failed"
 ! B docker ps -a --format '{{.Names}}' | grep -qx phe-signal-cli || fail "Signal's container is still there"

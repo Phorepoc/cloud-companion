@@ -76,6 +76,11 @@ You can turn HTTPS off in Settings, Features; Cloud Companion is then at `http:/
 
 Turning a feature off stops it and keeps its data. If a change fails, the board returns to its previous state.
 
+Each installed feature shows how it is doing. If a feature stops working, its row says **Not working** and what happened;
+select it to see its containers and their latest log lines. **Parked** means the feature is stopped while nobody uses it
+and starts again when you open it, as Android apps do. A feature that stops working never stops Cloud Companion or an
+update.
+
 ### Feature definitions
 
 Each feature is defined in a file in `deploy/features/`, which names the compose files and profiles it enables:
@@ -130,9 +135,10 @@ During an update, the board:
 
 1. Makes a backup, if backups are on. If the backup fails, the update stops and nothing changes.
 2. Downloads and verifies the new files.
-3. Starts the new version and waits up to ten minutes for it to work.
+3. Starts the new version and waits up to ten minutes for Cloud Companion to work. Features are not waited for: if one
+   does not start, the Features page shows it.
 
-If the new version does not start, the board restores the previous version and the page reports the failure. No data is
+If Cloud Companion does not start, the board restores the previous version and the page reports the failure. No data is
 lost.
 
 Debian security updates install automatically. The board never restarts on its own.
@@ -166,6 +172,7 @@ forwards only the owner's requests. The API uses JSON over HTTP.
 |---|---|
 | `GET /v1/system` | Returns the board, memory, disk, storage type (`sd`, `usb` or `nvme`) and versions. |
 | `GET /v1/features` | Returns every feature, whether it is on, and whether the board can run it. |
+| `GET /v1/features/status` | Returns how each installed feature is doing: its containers (running, starting, parked, restarting, stopped), exit codes, restarts, last start, a plain message and the end of the logs of the containers that are not well. |
 | `POST /v1/features/{id}` | Turns a feature on with its settings. Returns a job. |
 | `DELETE /v1/features/{id}` | Turns a feature off. |
 | `GET`, `PUT /v1/backup` | Returns the backup settings (without secrets) and the SFTP key; changes the settings. |
