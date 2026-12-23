@@ -187,6 +187,10 @@ and open it on the phone. Android asks once whether your browser may install app
   restarts and stops it, for an admin device.
 - **AI** lists the AI services your server reaches, adds, changes and removes them, and makes and revokes the keys
   other apps use them with, for an admin device.
+- **Connections** lists the accounts your server copies from and sends through, adds one of any kind, tests, syncs
+  and removes it, makes the logins for older phones, sets which message goes to which account and who receives it,
+  and merges contacts that look like the same person, for an admin device. Signing in at a service itself (Google,
+  Microsoft, Nextcloud) opens your browser.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
 

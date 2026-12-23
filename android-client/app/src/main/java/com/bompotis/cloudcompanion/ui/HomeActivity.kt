@@ -78,6 +78,7 @@ class HomeActivity : Screen() {
             "backups" -> startActivity(Intent(this, BackupsActivity::class.java))
             "features" -> startActivity(Intent(this, FeaturesActivity::class.java))
             "services" -> startActivity(Intent(this, ServicesActivity::class.java))
+            "connections" -> startActivity(Intent(this, ConnectionsActivity::class.java))
             "ai" -> startActivity(Intent(this, AiActivity::class.java))
             "devices" -> startActivity(Intent(this, DevicesActivity::class.java))
             else -> PlaceholderActivity.start(this, s)

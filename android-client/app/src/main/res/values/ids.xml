@@ -20,4 +20,5 @@
     <item name="form_problem" type="id" />
     <item name="service_log" type="id" />
     <item name="made_key" type="id" />
+    <item name="sign_picture" type="id" />
 </resources>
