@@ -105,6 +105,30 @@ abstract class Screen : Activity(), Session.Listener {
 
     private var wasOnline = false
 
+    // ---- Back inside a screen (up a folder, from a feed's posts to the feeds) ----
+
+    private var ownBack = false
+    private val backCallback: Any? = if (android.os.Build.VERSION.SDK_INT >= 33) android.window.OnBackInvokedCallback { onBack() } else null
+
+    /** While [on], Back runs [onBack] instead of leaving the screen. */
+    protected fun ownBack(on: Boolean) {
+        if (on == ownBack) return
+        ownBack = on
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val cb = backCallback as android.window.OnBackInvokedCallback
+            if (on) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
+            else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
+        }
+    }
+
+    protected open fun onBack() {}
+
+    // Android 12: Back comes here
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (ownBack) onBack() else super.onBackPressed()
+    }
+
     /** The app (re)connected while this screen is in view: time to load again. */
     protected open fun onOnline() {}
 }

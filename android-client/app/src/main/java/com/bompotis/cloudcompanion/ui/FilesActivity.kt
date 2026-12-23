@@ -90,10 +90,7 @@ class FilesActivity : Screen() {
     override fun onOnline() = load()
 
     // Back goes up a folder, and leaves from the top
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (path.isEmpty()) super.onBackPressed() else go(path.substringBeforeLast('/', ""))
-    }
+    override fun onBack() = go(path.substringBeforeLast('/', ""))
 
     private fun go(to: String) {
         path = to
@@ -143,6 +140,7 @@ class FilesActivity : Screen() {
 
     private fun render() {
         val parts = path.split('/').filter { it.isNotEmpty() }
+        ownBack(parts.isNotEmpty())
         header.title.text = if (parts.isEmpty()) getString(R.string.files) else if (parts.size == 1) mountName(parts[0]) else parts.last()
         upload.visibility = if (readOnly) View.GONE else View.VISIBLE
         // the way back up, as links: at the top the title already says Files

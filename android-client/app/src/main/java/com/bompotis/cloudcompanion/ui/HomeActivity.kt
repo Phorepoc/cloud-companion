@@ -69,6 +69,7 @@ class HomeActivity : Screen() {
             "files" -> startActivity(Intent(this, FilesActivity::class.java))
             "photos" -> startActivity(Intent(this, PhotosActivity::class.java))
             "calendar" -> startActivity(Intent(this, CalendarActivity::class.java))
+            "feeds" -> startActivity(Intent(this, FeedsActivity::class.java))
             else -> PlaceholderActivity.start(this, s)
         }
     }

@@ -176,4 +176,28 @@
     <string name="event_ends_before">The event cannot end before it starts.</string>
     <string name="event_added">Event added</string>
     <string name="event_saved">Event saved</string>
+    <string name="feeds">Feeds</string>
+    <string name="mark_all_read">All read</string>
+    <string name="mark_unread">Unread</string>
+    <string name="all_posts">All posts</string>
+    <string name="starred">Starred</string>
+    <string name="starred_one">Starred</string>
+    <string name="star">Star</string>
+    <string name="unstar">Remove the star</string>
+    <string name="all_read">All read</string>
+    <plurals name="unread_posts">
+        <item quantity="one">%1$d unread post</item>
+        <item quantity="other">%1$d unread posts</item>
+    </plurals>
+    <plurals name="post_count">
+        <item quantity="one">%1$d post</item>
+        <item quantity="other">%1$d posts</item>
+    </plurals>
+    <string name="feed_error">Could not be read: %1$s</string>
+    <string name="could_not_load">Could not load: %1$s</string>
+    <string name="no_feeds_owner">No feeds yet. Add one in the web app\'s Feeds page.</string>
+    <string name="no_feeds">No feeds yet. The owner adds them.</string>
+    <string name="no_posts">No posts here.</string>
+    <string name="open_in_browser">Open in browser</string>
+    <string name="no_browser">This phone has no browser to open that with.</string>
 </resources>
