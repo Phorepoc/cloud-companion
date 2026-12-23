@@ -5,7 +5,6 @@ package com.bompotis.cloudcompanion.ui
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -178,13 +177,6 @@ class ConnectActivity : Activity() {
         }
     }
 
-    /**
-     * A server at home is on the local network, which Android (17 and later) only lets an app reach with the user's
-     * leave: it is asked for here, once, before the first request.
-     */
-    private fun needsLocalNetwork(a: ServerAddress) = Build.VERSION.SDK_INT >= 37 && ServerAddress.isLocal(a.base.host) &&
-        checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
-
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) checkAddress() else say(getString(R.string.local_network_needed))
@@ -192,7 +184,7 @@ class ConnectActivity : Activity() {
 
     private fun checkAddress() = run {
         val a = ServerAddress.parse(address.text.toString())
-        if (needsLocalNetwork(a)) return@run requestPermissions(arrayOf(LOCAL_NETWORK), 1)
+        if (LocalNetwork.needed(this, a)) return@run requestPermissions(arrayOf(LocalNetwork.PERMISSION), 1) // asked once, before the first request
         // the server says whether it has a password to sign in with; this is also the check that it is there at all
         hasPassword = try { session.hasPassword(a) } catch (e: ApiException) { if (e.status == 0) throw e else false }
         server = a
@@ -231,6 +223,5 @@ class ConnectActivity : Activity() {
         const val STEP_ADDRESS = 0
         const val STEP_SIGN_IN = 1
         const val STEP_SECOND = 2
-        const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
     }
 }

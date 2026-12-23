@@ -10,7 +10,7 @@
     <string name="address_text">Enter the address of your Cloud Companion server: the one you open its web app at.</string>
     <string name="address_hint">cloud.example.org</string>
     <string name="next">Next</string>
-    <string name="local_network_needed">This server is on your home network. Allow the app to reach devices on the local network, then try again: without it Android blocks the connection.</string>
+    <string name="local_network_needed">This server is on your home network, and Android blocks the connection until the app may reach devices on the local network. Allow it when asked, or in the phone\'s Settings: Apps, Cloud Companion, Permissions, Nearby devices.</string>
     <string name="server_is">Server: %1$s</string>
     <string name="other_server">Use another server</string>
     <string name="sign_in">Sign in</string>

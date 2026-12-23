@@ -4,6 +4,7 @@ package com.bompotis.cloudcompanion.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -43,13 +44,25 @@ abstract class Screen : Activity(), Session.Listener {
         }
         val t = Ui.text(this, 14f, Ui.NEGATIVE)
         strip.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        strip.addView(Ui.link(this, getString(R.string.try_again)).apply { setOnClickListener { session.retryNow() } })
+        strip.addView(Ui.link(this, getString(R.string.try_again)).apply { setOnClickListener { retry() } })
         root.addView(strip)
         offline = strip
         offlineText = t
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         Ui.setupWindow(this, root, header.view, bottom)
+    }
+
+    // A server at home that cannot be reached may be Android keeping the app off the local network (the user took the
+    // leave back in Settings): it is asked for again before the next try.
+    private fun retry() {
+        val a = session.address
+        if (a != null && LocalNetwork.needed(this, a)) requestPermissions(arrayOf(LocalNetwork.PERMISSION), 1) else session.retryNow()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) session.retryNow() else offlineText?.setText(R.string.local_network_needed)
     }
 
     override fun onStart() {
@@ -75,11 +88,19 @@ abstract class Screen : Activity(), Session.Listener {
             finish()
             return
         }
-        val away = session.status == Session.Status.OFFLINE
-        offline?.visibility = if (away) View.VISIBLE else View.GONE
-        offlineText?.text = session.error.ifEmpty { getString(R.string.not_connected) }
+        // said from the first failed try until the server answers: the tries in between do not take the strip away
+        when (session.status) {
+            Session.Status.OFFLINE -> { offline?.visibility = View.VISIBLE; offlineText?.text = offlineReason() }
+            Session.Status.ONLINE -> offline?.visibility = View.GONE
+            else -> {}
+        }
         if (session.status == Session.Status.ONLINE && !wasOnline) { wasOnline = true; onOnline() }
         if (session.status != Session.Status.ONLINE) wasOnline = false
+    }
+
+    private fun offlineReason(): String {
+        val a = session.address
+        return if (a != null && LocalNetwork.needed(this, a)) getString(R.string.local_network_needed) else session.error.ifEmpty { getString(R.string.not_connected) }
     }
 
     private var wasOnline = false
