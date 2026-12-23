@@ -185,6 +185,8 @@ and open it on the phone. Android asks once whether your browser may install app
   removes them, for an admin device.
 - **Services** lists the containers on your server through Portainer, shows a container's recent log, and starts,
   restarts and stops it, for an admin device.
+- **AI** lists the AI services your server reaches, adds, changes and removes them, and makes and revokes the keys
+  other apps use them with, for an admin device.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
 
