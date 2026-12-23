@@ -252,7 +252,7 @@ for (const [name, make, state] of troubles) {
   await until(`${name}: the passkey signs in at home`, owner)
   await page.goto(HOME + '/#/settings/tailscale')
   await visible(`[data-test=tailscale][data-state=${state}]`)
-  if (['offline', 'expired', 'stopped'].includes(name)) assert.match(await text('[data-test=ts-home]'), /isn't needed at home/, name)
+  if (['offline', 'expired', 'stopped'].includes(name)) assert.match(await text('[data-test=ts-home]'), /doesn't need Tailscale/, name)
 }
 rmSync(`${FAKE}/down`)
 

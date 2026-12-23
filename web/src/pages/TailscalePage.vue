@@ -162,7 +162,7 @@
           <q-card-section class="ph-ts__dlg">
             <template v-if="asking === 'disconnect'">
               <h2>Disconnect from Tailscale?</h2>
-              <p>Your devices can't reach this server through Tailscale until you connect it again. {{ ts?.home }}</p>
+              <p>Your devices can't reach this server through Tailscale until you connect it again. Its address at home keeps working.</p>
             </template>
             <template v-else-if="asking === 'renew'">
               <h2>Sign in again?</h2>

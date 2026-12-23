@@ -33,7 +33,7 @@ const (
 	tailscaleAdmin = "https://console.tailscale.com/admin/"
 
 	// the address at home needs nothing from Tailscale: said wherever Tailscale is what fails
-	tailscaleHome      = "Tailscale isn't needed at home: the address you use there keeps working, with this server's own certificate."
+	tailscaleHome      = "If Tailscale has a problem, use the address you use at home. It has this server's own certificate and doesn't need Tailscale."
 	tailscaleHomePlain = "HTTPS is turned off in Settings, Features, so Tailscale's address is the only one with HTTPS. Turn HTTPS on there to have a second way in if Tailscale has a problem."
 )
 
