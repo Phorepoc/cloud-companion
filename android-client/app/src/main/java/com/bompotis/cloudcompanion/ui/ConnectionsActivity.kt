@@ -100,22 +100,6 @@ class ConnectionsActivity : ServerScreen("connections") {
 
     private fun title(text: Int) = body.addView(Ui.text(this, 14f, Ui.SECONDARY, Ui.bold).apply { setText(text); setPadding(d(4), d(8), d(4), d(6)) })
 
-    // a row with its own actions at the end
-    private fun LinearLayout.row(name: CharSequence, title: CharSequence, subtitle: CharSequence, vararg actions: Pair<CharSequence, () -> Unit>) {
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = d(52); setPadding(0, d(6), 0, d(6)) }
-        row.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(Ui.text(context, 16f).apply { text = title })
-            if (subtitle.isNotEmpty()) addView(Ui.text(context, 13f, Ui.SECONDARY).apply { text = subtitle })
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        for ((label, onClick) in actions) row.addView(Ui.text(context, 15f, color).apply {
-            text = label; gravity = Gravity.CENTER; minHeight = d(44); setPadding(d(12), 0, d(4), 0); isClickable = true; isEnabled = !busy; alpha = if (busy) 0.5f else 1f
-            contentDescription = "$label $name"
-            setOnClickListener { onClick() }
-        })
-        addView(row)
-    }
-
     override fun show() {
         val r = routing ?: return
         body.removeAllViews()

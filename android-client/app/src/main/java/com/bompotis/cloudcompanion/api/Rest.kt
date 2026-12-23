@@ -165,6 +165,18 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
         return j.optJSONArray("files").objects().map { MailFile(it.text("id"), it.text("name"), it.optLong("size")) }
     }
 
+    /** Sends a form with one file in it as its part [part] (the catalogue's uploads); the server's answer. */
+    fun form(creds: Creds, path: String, fields: List<Pair<String, String>>, part: String, file: Upload): JSONObject {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+        for ((k, v) in fields) form.addFormDataPart(k, v)
+        form.addFormDataPart(part, file.name, object : RequestBody() {
+            override fun contentType(): MediaType? = file.type.toMediaTypeOrNull()
+            override fun contentLength() = file.length
+            override fun writeTo(sink: BufferedSink) { file.open().use { sink.writeAll(it.source()) } }
+        })
+        return send(creds, "POST", path, form.build(), null)
+    }
+
     /** The whole address of a ticket's address, for another app to open (a video player). */
     fun absolute(address: String): String = this.address.url(address).toString()
 

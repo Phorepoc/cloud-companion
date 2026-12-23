@@ -197,6 +197,22 @@ abstract class ServerScreen(sectionId: String) : Screen() {
     }
 
     /** One of a few choices, each with a line saying what it is: the platform's own radio button, the chosen one marked. */
+    /** A row with its own actions at the end, each named after [name] for a screen reader. */
+    protected fun LinearLayout.row(name: CharSequence, title: CharSequence, subtitle: CharSequence, vararg actions: Pair<CharSequence, () -> Unit>) {
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = d(52); setPadding(0, d(6), 0, d(6)) }
+        row.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Ui.text(context, 16f).apply { text = title })
+            if (subtitle.isNotEmpty()) addView(Ui.text(context, 13f, Ui.SECONDARY).apply { text = subtitle })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        for ((label, onClick) in actions) row.addView(Ui.text(context, 15f, color).apply {
+            text = label; gravity = Gravity.CENTER; minHeight = d(44); setPadding(d(12), 0, d(4), 0); isClickable = true; isEnabled = !busy; alpha = if (busy) 0.5f else 1f
+            contentDescription = "$label $name"
+            setOnClickListener { onClick() }
+        })
+        addView(row)
+    }
+
     protected fun LinearLayout.option(title: CharSequence, text: CharSequence, chosen: Boolean, onPick: () -> Unit) {
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(6), 0, d(6)); minimumHeight = d(52); isClickable = true }
         row.addView(android.widget.RadioButton(context).apply { isChecked = chosen; isClickable = false; contentDescription = title })

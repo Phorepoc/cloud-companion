@@ -191,6 +191,9 @@ and open it on the phone. Android asks once whether your browser may install app
   and removes it, makes the logins for older phones, sets which message goes to which account and who receives it,
   and merges contacts that look like the same person, for an admin device. Signing in at a service itself (Google,
   Microsoft, Nextcloud) opens your browser.
+- **Catalogue** makes and removes the app lists your server hosts for the Catalogue app, uploads an install file
+  from the phone, publishes, edits and deletes the files of the library, and merges in other lists, for an admin
+  device.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
 
