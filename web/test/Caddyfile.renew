@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# web/test/certrenew.sh only: the board's Caddy (deploy/Caddyfile.board) with a certificate that is made again about a minute
+# after it was made, so a test can sit through a renewal. (Two hours with a renewal window of 99 %: a shorter life counts as
+# "about to expire" to Caddy, which then makes a new certificate at every connection.)
+{
+	default_sni renew
+	skip_install_trust
+}
+https:// {
+	tls {
+		on_demand
+		renewal_window_ratio 0.99
+		issuer internal {
+			lifetime 2h
+			sign_with_root
+		}
+	}
+	reverse_proxy phecloud:8080
+}

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# The board's certificate (web/test/certrenew.sh): Caddy as on a board, and a second one whose certificate is renewed while
+# the test watches. Nothing is published on the host: the test's browser is on the same network.
+services:
+  phecloud:
+    environment:
+      PHECLOUD_TRUSTED_PROXIES: 172.16.0.0/12
+  caddy:
+    ports: !override []
+  renew:
+    image: caddy:2
+    container_name: phe-caddy-renew
+    cpus: 1
+    mem_limit: 256m
+    volumes:
+      - ./web/test/Caddyfile.renew:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - phecloud
