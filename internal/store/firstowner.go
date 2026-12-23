@@ -26,13 +26,22 @@ type queryer interface {
 	Exec(q string, args ...any) (sql.Result, error)
 }
 
+// registered counts who has been registered: owners, passkeys and admin devices.
+func registered(q queryer) (n int, err error) {
+	err = q.QueryRow(`SELECT (SELECT COUNT(*) FROM owner)+(SELECT COUNT(*) FROM passkeys)+(SELECT COUNT(*) FROM devices WHERE admin=1)`).Scan(&n)
+	return n, err
+}
+
 // uninitialised reports whether nobody has been registered yet.
 func uninitialised(q queryer) bool {
-	var n int
-	if q.QueryRow(`SELECT (SELECT COUNT(*) FROM owner)+(SELECT COUNT(*) FROM passkeys)+(SELECT COUNT(*) FROM devices WHERE admin=1)`).Scan(&n) != nil {
-		return false // when unsure, behave as initialised: no first-owner code works
-	}
-	return n == 0
+	n, err := registered(q)
+	return err == nil && n == 0 // when unsure, behave as initialised: no first-owner code works
+}
+
+// Owned reports whether the server has an owner, a passkey or an admin device; an error when the database can't say.
+func (s *Store) Owned() (bool, error) {
+	n, err := registered(s.db)
+	return n > 0, err
 }
 
 // Uninitialised reports whether the server has no owner, no passkey and no admin device yet.

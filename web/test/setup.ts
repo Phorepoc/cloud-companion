@@ -7,12 +7,12 @@
 //
 // Enters the setup code, the recovery passphrase and the time zone, sets up (HTTPS is on from setup), checks the board's
 // certificate on "Ready" (its fingerprint and the download), opens Cloud Companion over https and becomes its owner with the
-// code already filled in; then port 80 sends browsers on to https. Then (setup.sh stops Cloud Companion) the recovery page comes, takes the passphrase and
+// code already filled in (after a restart before that, "Continue setup" leads there again); then port 80 sends browsers on to https. Then (setup.sh stops Cloud Companion) the recovery page comes, takes the passphrase and
 // starts Cloud Companion again.
 
 import { firefox } from 'playwright'
 import assert from 'node:assert/strict'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { X509Certificate } from 'node:crypto'
 
 const BASE = process.env.BASE || 'http://127.0.0.1'
@@ -101,6 +101,30 @@ const chain = await new Promise<string>((ok, no) => {
 })
 assert.equal(chain, 'trusted', 'the https address is signed by the downloaded certificate')
 
+// the board restarts before anyone has opened Cloud Companion: the recovery passphrase leads back to "Ready", with the same link
+async function restart() {
+  writeFileSync(`${OUT}/setup-restart`, '')
+  for (let i = 0; i < 60 && !existsSync(`${OUT}/setup-restarted`); i++) await page.waitForTimeout(500)
+  assert(existsSync(`${OUT}/setup-restarted`), 'setup.sh restarted the board')
+  rmSync(`${OUT}/setup-restarted`)
+}
+await restart()
+for (let i = 0; i < 60; i++) {
+  if (await page.request.get(BASE + '/', { maxRedirects: 0 }).then((r) => r.status() === 200).catch(() => false)) break
+  await page.waitForTimeout(1000)
+}
+await page.goto(BASE + '/')
+await visible('#locked')
+assert.equal(await page.textContent('#lockTitle'), 'Continue setup')
+await page.screenshot({ path: `${OUT}/setup-7-continue.png` })
+await page.fill('#secret', 'PINE-APPLE-42')
+await page.click('#unlockBtn')
+await errShown('#unlockErr')
+await page.fill('#secret', PASS)
+await page.click('#unlockBtn')
+await visible('#done')
+assert.equal(await page.getAttribute('#open', 'href'), link, 'the same link after the restart')
+
 await page.click('#open')
 await page.waitForSelector('[data-test=code]')
 assert((await page.inputValue('[data-test=code]')).length >= 12, 'the code is filled in')
@@ -119,6 +143,15 @@ for (let i = 0; i < 40 && !to.startsWith('https://'); i++) {
   if (!to.startsWith('https://')) await page.waitForTimeout(1000)
 }
 assert.equal(to, 'https://127.0.0.1/x?y=1', 'port 80 redirects to https')
+// a restart with an owner: the setup doesn't come back
+await restart()
+let answers = 0
+for (let i = 0; i < 25; i++) {
+  const r = await page.request.get(BASE + '/', { maxRedirects: 0 }).catch(() => null)
+  if (r) { answers++; assert.equal(r.status(), 302, 'after a restart with an owner the setup page stays away') }
+  await page.waitForTimeout(1000)
+}
+assert(answers > 10, 'port 80 answered')
 console.log('redirect ok')
 
 // recovery: setup.sh stops Cloud Companion once this file is there

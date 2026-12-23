@@ -99,3 +99,43 @@ func TestHostAPI(t *testing.T) {
 		t.Error("a bad id went through")
 	}
 }
+
+// The manager hears that there is no owner, again after it was started again, and that there is one, once.
+func TestMarkOwned(t *testing.T) {
+	st := store.OpenTest(t)
+	sock := filepath.Join(t.TempDir(), "api.sock")
+	said := make(chan string, 10)
+	manager := func() *http.Server {
+		l, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hs := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			said <- r.Method + " " + r.URL.Path
+			w.WriteHeader(http.StatusNoContent)
+		})}
+		go hs.Serve(l)
+		return hs
+	}
+	hs := manager()
+	ended := make(chan struct{})
+	go func() { markOwned(newAuth(st), sock); close(ended) }()
+	if got := <-said; got != "DELETE /v1/owned" {
+		t.Fatalf("without an owner: %s", got)
+	}
+	hs.Close()
+	hs = manager()
+	defer hs.Close()
+	if got := <-said; got != "DELETE /v1/owned" {
+		t.Fatalf("to a manager that was started again: %s", got)
+	}
+	if _, _, err := st.NewDevice("first", true); err != nil {
+		t.Fatal(err)
+	}
+	for got := range said {
+		if got == "POST /v1/owned" {
+			break
+		}
+	}
+	<-ended
+}

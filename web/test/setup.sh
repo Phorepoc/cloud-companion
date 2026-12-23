@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-only
 # A board's first boot and recovery: the host manager (phehost) in its own Docker daemon with a setup code on its "card"; the
-# owner sets up in the browser, becomes Cloud Companion's owner, and after Cloud Companion is stopped uses the recovery page
+# owner sets up in the browser, becomes Cloud Companion's owner, and after Cloud Companion is stopped uses the recovery page. The
+# board also restarts before it has its owner, and after
 # (Docker, privileged; repo root)
 set -eu
 ROOT=$(pwd); OUT=$ROOT/web/test/out; mkdir -p "$OUT"; W=$(mktemp -d)
@@ -18,15 +19,20 @@ B() { docker exec phe-board "$@"; }
 for i in $(seq 1 60); do B docker info >/dev/null 2>&1 && break; sleep 1; done
 B docker load -q -i /t/phecloud.tar >/dev/null
 B docker tag phe-cloud:dev ghcr.io/phorepoc/phecloud:v0.2.0
-B sh -c 'mkdir -p /run/phehost && (/t/phehost -compose /t/cloud -state /t/state -socket /run/phehost/api.sock -setup-code /t/boot/cloud-setup.txt -ssh-user cloud -recover-after 20s -hand-over 5s >/t/phehost.log 2>&1 &)'
+manager() { B sh -c 'mkdir -p /run/phehost && (/t/phehost -compose /t/cloud -state /t/state -socket /run/phehost/api.sock -setup-code /t/boot/cloud-setup.txt -ssh-user cloud -recover-after 20s -hand-over 5s >>/t/phehost.log 2>&1 &)'; }
+manager
 sleep 2
-rm -f "$OUT/setup-owner-done" "$OUT/setup-stopped"
+rm -f "$OUT"/setup-owner-done "$OUT"/setup-stopped "$OUT"/setup-restart*
 fail() { echo "$1"; B tail -20 /t/phehost.log; exit 1; }
 docker run --rm --network container:phe-board --ipc=host -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp \
   -e BASE=http://127.0.0.1 -e OUT=/out mcr.microsoft.com/playwright:v1.49.1-noble \
   sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning setup.ts' &
 P=$!
-for i in $(seq 1 900); do [ -e "$OUT/setup-owner-done" ] && break; kill -0 $P 2>/dev/null || break; sleep 1; done
+for i in $(seq 1 900); do
+  # the power goes, as far as it can with the browser in the board's network: the manager and Cloud Companion start again
+  if [ -e "$OUT/setup-restart" ]; then B pkill -9 phehost || true; B docker kill phe-cloud >/dev/null; B docker start phe-cloud >/dev/null; manager; mv "$OUT/setup-restart" "$OUT/setup-restarted"; fi
+  [ -e "$OUT/setup-owner-done" ] && break; kill -0 $P 2>/dev/null || break; sleep 1
+done
 [ -e "$OUT/setup-owner-done" ] || { wait $P || true; fail "setup failed"; }
 B docker stop phe-cloud >/dev/null
 touch "$OUT/setup-stopped"

@@ -107,10 +107,7 @@ func (s *Setup) Start() {
 	s.fails, s.lockUntil = map[string]int{}, map[string]time.Time{}
 	s.ts = s.loadTailscale()
 	if s.M.SetUp() {
-		s.phase = PhaseOff
-		if s.ts != nil { // the board went off before its owner was done here: on with Tailscale, or to "Ready"
-			s.phase, s.doneAt, s.restored = PhaseDone, s.now(), s.ts.Restored
-		}
+		s.phase = PhaseOff // without an owner, resume brings the page back
 	} else {
 		s.phase = PhaseSetup
 	}
@@ -141,13 +138,16 @@ func (s *Setup) Tick(ctx context.Context) {
 			s.phase, s.doneAt = PhaseDone, now
 			// Tailscale is on in the backup too: this board has to be connected again, as its identity there isn't in a backup
 			if s.ts == nil && s.restored && s.M.On(TailscaleFeature) {
-				s.saveTailscale(&tailscaleStep{Restored: true})
+				s.saveTailscale(&tailscaleStep{})
 			}
 		}
 	case PhaseDone, PhaseOff:
+		s.resume()
 		// the done page (with the first-owner link) stays until someone has paired, and at least HandOver
 		if s.phase == PhaseDone && now.Sub(s.doneAt) > s.HandOver && (s.Owned == nil || s.Owned()) {
 			s.phase = PhaseOff
+		}
+		if s.phase == PhaseOff && s.ts != nil && s.Owned != nil && s.Owned() {
 			s.saveTailscale(nil)
 		}
 		if healthy || s.M.Busy() {
@@ -160,10 +160,17 @@ func (s *Setup) Tick(ctx context.Context) {
 	case PhaseRecovery:
 		if healthy && (s.job == nil || s.job.Status().State != "running") {
 			s.phase, s.badSince = PhaseOff, time.Time{}
-			if s.ts != nil { // the setup wasn't finished before
-				s.phase, s.doneAt = PhaseDone, now
-			}
+			s.resume()
 		}
+	}
+}
+
+// resume brings the page back on a board that is set up and has no owner: it went off before its owner had opened Cloud Companion,
+// who has no other way to the first owner's code. Cloud Companion itself says that there is no owner; until it has, or when it
+// can't, the page stays away. s.mu is held.
+func (s *Setup) resume() {
+	if s.phase == PhaseOff && s.M.unowned.Load() {
+		s.phase, s.doneAt, s.restored = PhaseDone, s.now(), false
 	}
 }
 
@@ -282,7 +289,7 @@ func (s *Setup) Handler() http.Handler {
 		s.mu.Lock()
 		phase, job, unlocked, restored, owner := s.phase, s.job, s.unlocked(r), s.restored, s.isOwner(r)
 		var step *tailscaleStep
-		if s.ts != nil && phase == PhaseDone {
+		if s.ts != nil && phase == PhaseDone && owner {
 			x := *s.ts
 			step = &x
 		}
@@ -296,8 +303,8 @@ func (s *Setup) Handler() http.Handler {
 			}
 			out["windowOpen"] = s.setupCode() == "" && s.Uptime() < s.Window
 		}
-		if step != nil {
-			out["resume"] = !owner // the recovery passphrase lets this browser go on
+		if phase == PhaseDone && !owner && s.M.unowned.Load() {
+			out["resume"] = true // the recovery passphrase lets this browser go on
 		}
 		if unlocked {
 			var fs []FeatureInfo
@@ -371,7 +378,7 @@ func (s *Setup) Handler() http.Handler {
 		}
 		ok := false
 		switch s.phase {
-		case PhaseSetup: // once set up, nobody new gets in: the owner's link is for the browser that ran it
+		case PhaseSetup: // once set up, the code opens nothing: the owner's link is for the browser that ran it
 			if c := s.setupCode(); c != "" {
 				ok = subtle.ConstantTimeCompare([]byte(strings.TrimSpace(in.Secret)), []byte(c)) == 1
 			} else {
@@ -379,8 +386,8 @@ func (s *Setup) Handler() http.Handler {
 			}
 		case PhaseRecovery:
 			ok = s.checkPassphrase(in.Secret)
-		case PhaseDone: // closed, or restarted, while connecting Tailscale: who chose the passphrase in setup goes on
-			ok = s.ts != nil && s.checkPassphrase(in.Secret)
+		case PhaseDone: // restarted, or in another browser, before there is an owner: who chose the passphrase in setup goes on
+			ok = s.M.unowned.Load() && s.checkPassphrase(in.Secret)
 		}
 		if !ok {
 			if s.fails[from]++; s.fails[from] >= 10 {
@@ -544,7 +551,7 @@ func (s *Setup) Handler() http.Handler {
 				writeError(w, http.StatusBadRequest, fmt.Errorf("%s: %s", f.Title, why))
 				return
 			}
-			add, step = []string{f.ID}, &tailscaleStep{Restored: true}
+			add, step = []string{f.ID}, &tailscaleStep{}
 		}
 		j, err := s.M.Restore(in.Dest, in.Snapshot, add...)
 		if err != nil {
@@ -697,6 +704,9 @@ func (s *Setup) unlocked(r *http.Request) bool {
 // withRedirect sends every request on to https at the same name once the page is off (HTTPS on: Run keeps the port open).
 func (s *Setup) withRedirect(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.resume()
+		s.mu.Unlock()
 		if s.Phase() == PhaseOff {
 			http.Redirect(w, r, "https://"+hostOnly(r)+r.URL.RequestURI(), http.StatusFound)
 			return

@@ -30,6 +30,16 @@ func (m *Manager) Handler() http.Handler {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
+		m.unowned.Store(false)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// it runs and has no owner yet: the setup isn't finished
+	mux.HandleFunc("DELETE /v1/owned", func(w http.ResponseWriter, r *http.Request) {
+		if err := os.Remove(m.OwnedFile()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		m.unowned.Store(true)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /v1/usage", func(w http.ResponseWriter, r *http.Request) {

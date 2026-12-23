@@ -166,24 +166,32 @@ func (h *hostAPI) do(ctx context.Context, method, path string, body io.Reader) (
 	return h.c.Do(req)
 }
 
-// markOwned tells the host manager over its socket, once the server has an owner, so its setup page stops handing over the
-// first-owner link (internal/host/setup.go). A server set up by hand has no socket folder and this stops at once.
+// markOwned tells the host manager over its socket whether the server has an owner: not yet, again and again (the manager may
+// start after this, or again), so that its setup page stays or comes back; then that it has one, so that the page stops handing over
+// the first-owner link (internal/host/setup.go). A server set up by hand has no socket folder and this stops at once.
 func markOwned(a *auth, sock string) {
 	h := newHostClient(sock)
 	for {
 		if _, err := os.Stat(filepath.Dir(sock)); err != nil {
 			return
 		}
-		if !a.st.Uninitialised() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			req, _ := http.NewRequestWithContext(ctx, "POST", "http://phehost/v1/owned", nil)
-			res, err := h.Do(req)
-			cancel()
-			if err == nil {
-				res.Body.Close()
-				if res.StatusCode < 300 {
-					return
-				}
+		owned, err := a.st.Owned()
+		if err != nil { // the database can't say now: neither do we
+			time.Sleep(3 * time.Second)
+			continue
+		}
+		method := "DELETE"
+		if owned {
+			method = "POST"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		req, _ := http.NewRequestWithContext(ctx, method, "http://phehost/v1/owned", nil)
+		res, err := h.Do(req)
+		cancel()
+		if err == nil {
+			res.Body.Close()
+			if owned && res.StatusCode < 300 {
+				return
 			}
 		}
 		time.Sleep(3 * time.Second)

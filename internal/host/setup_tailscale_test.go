@@ -79,10 +79,24 @@ func setUp(t *testing.T, s *Setup, d *tailscaleBoard, srv *httptest.Server, path
 	if s.Phase() != PhaseDone {
 		t.Fatalf("phase %s", s.Phase())
 	}
+	says(t, s, path == "/api/restore") // a backup has its owner in it
 	return c
 }
 
-// reboot is the board after a power cut: a new manager with what is on the card.
+// says is Cloud Companion telling the manager whether it has an owner, as it does every few seconds until it has.
+func says(t *testing.T, s *Setup, owned bool) {
+	t.Helper()
+	w, method := httptest.NewRecorder(), "DELETE"
+	if owned {
+		method = "POST"
+	}
+	s.M.Handler().ServeHTTP(w, httptest.NewRequest(method, "/v1/owned", nil))
+	if w.Code != 204 || s.Owned() != owned {
+		t.Fatalf("%s /v1/owned: %d", method, w.Code)
+	}
+}
+
+// reboot is the board after a power cut: a new manager with what is on the card. Cloud Companion hasn't said anything yet.
 func reboot(t *testing.T, s *Setup) (*Setup, *httptest.Server) {
 	t.Helper()
 	m := &Manager{Cat: s.M.Cat, Board: s.M.Board, ComposeDir: s.M.ComposeDir, StateDir: s.M.StateDir, Run: s.M.Run, SSHUser: s.M.SSHUser, Host: s.M.Host}
@@ -121,11 +135,122 @@ func TestSetupWithoutTailscale(t *testing.T) {
 	if !s.M.On(TLSFeature) || s.M.On(TailscaleFeature) || st["tailscale"] != nil || st["resume"] != nil || st["open"] == nil {
 		t.Errorf("done: %v", st)
 	}
-	if post(t, c, srv, "/api/tailscale/connect", `{}`) != 403 || post(t, newClient(), srv, "/api/unlock", `{"secret":"correct horse battery"}`) != 403 {
+	if post(t, c, srv, "/api/tailscale/connect", `{}`) != 403 {
 		t.Error("calls for Tailscale without Tailscale")
 	}
-	if n, _ := reboot(t, s); n.Phase() != PhaseOff {
-		t.Errorf("after a restart: %s", n.Phase())
+}
+
+// A board that restarts before its owner has opened Cloud Companion comes back to "Ready", for who knows the recovery passphrase.
+func TestSetupResumesWithoutOwner(t *testing.T) {
+	for _, body := range []string{`{"passphrase":"correct horse battery","features":[]}`, setupTailscaleBody} {
+		s, d, ck, srv := newTailscaleBoard(t)
+		first := setUp(t, s, d, srv, "/api/setup", body)
+		open := getState(t, first, srv)["open"]
+
+		s, srv = reboot(t, s)
+		web := httptest.NewServer(s.withRedirect(s.Handler())) // port 80
+		defer web.Close()
+		c := newClient()
+		s.Tick(context.Background())
+		if s.Phase() != PhaseOff {
+			t.Fatalf("before Cloud Companion has said anything: %s", s.Phase())
+		}
+		says(t, s, false)
+		st := getState(t, c, web) // at the next look, not at the next tick
+		if st["phase"] != PhaseDone || st["resume"] != true || st["unlocked"] != false || st["open"] != nil {
+			t.Fatalf("after a restart: %v", st)
+		}
+		if st = getState(t, first, web); st["resume"] != true || st["open"] != nil {
+			t.Errorf("the browser from before the restart, without the passphrase: %v", st)
+		}
+		for _, wrong := range []string{"PINE-APPLE-42", "", "correct horse batter"} {
+			if code := post(t, c, web, "/api/unlock", `{"secret":"`+wrong+`"}`); code != 403 {
+				t.Errorf("%q: %d", wrong, code)
+			}
+		}
+		if post(t, c, web, "/api/setup", body) != 403 || post(t, c, web, "/api/restore", `{}`) != 403 {
+			t.Error("the board can be set up again")
+		}
+		if post(t, c, web, "/api/unlock", `{"secret":"correct horse battery"}`) != 200 {
+			t.Fatal("the passphrase is refused")
+		}
+		if st = getState(t, c, web); st["resume"] != nil || st["open"] != open || st["fallback"] == nil || st["fingerprint"] == nil {
+			t.Errorf("not Ready: %v", st)
+		}
+		if st = getState(t, first, web); st["open"] != nil {
+			t.Error("the code went to a browser that didn't give the passphrase")
+		}
+		ck.add(time.Hour) // it stays until there is an owner
+		s.Tick(context.Background())
+		if s.Phase() != PhaseDone {
+			t.Errorf("gone without an owner: %s", s.Phase())
+		}
+		for range 10 {
+			post(t, first, web, "/api/unlock", `{"secret":"guess"}`)
+		}
+		if code := post(t, first, web, "/api/unlock", `{"secret":"correct horse battery"}`); code != 429 {
+			t.Errorf("after ten wrong passphrases: %d", code)
+		}
+
+		says(t, s, true) // the owner has opened it
+		ck.add(11 * time.Minute)
+		if st = getState(t, first, web); st["resume"] != nil {
+			t.Errorf("asks for the passphrase on a board with an owner: %v", st)
+		}
+		if post(t, newClient(), web, "/api/unlock", `{"secret":"correct horse battery"}`) == 200 {
+			t.Error("the passphrase opens the page of a board with an owner")
+		}
+		s.Tick(context.Background())
+		if s.Phase() != PhaseOff {
+			t.Errorf("with an owner: %s", s.Phase())
+		}
+	}
+}
+
+// A board with an owner never shows its setup again, whatever is missing on the card.
+func TestSetupStaysAwayWithOwner(t *testing.T) {
+	for _, body := range []string{`{"passphrase":"correct horse battery","features":[]}`, setupTailscaleBody} {
+		s, d, ck, srv := newTailscaleBoard(t)
+		setUp(t, s, d, srv, "/api/setup", body)
+		says(t, s, true)
+		check := func(when string) {
+			t.Helper()
+			for range 3 {
+				s.Tick(context.Background())
+				ck.add(20 * time.Minute)
+				if s.resume(); s.Phase() != PhaseOff {
+					t.Errorf("%s: %s", when, s.Phase())
+				}
+			}
+		}
+		s, _ = reboot(t, s)
+		check("after a restart")
+		says(t, s, true)
+		check("Cloud Companion runs")
+		if _, err := os.Stat(s.tailscaleFile()); err == nil {
+			t.Error("the note about Tailscale stays")
+		}
+		// set up by a version that didn't keep whether there is an owner, or the file is lost: Cloud Companion says it
+		os.Remove(s.M.OwnedFile())
+		s, _ = reboot(t, s)
+		check("without the file, before Cloud Companion runs")
+		says(t, s, true)
+		check("without the file")
+	}
+}
+
+// Set up before this version, without an owner: Cloud Companion says so, and the page is back.
+func TestOlderSetupWithoutOwner(t *testing.T) {
+	s, _, _, _ := newTailscaleBoard(t)
+	os.WriteFile(filepath.Join(s.M.StateDir, "state.json"), []byte(`{"features":{"core":{"first-owner":"abcdefghijklmnop"},"tls":{}}}`), 0o600)
+	s.savePassphrase("correct horse battery")
+	s, srv := reboot(t, s)
+	says(t, s, false)
+	s.Tick(context.Background())
+	c := newClient()
+	post(t, c, srv, "/api/unlock", `{"secret":"correct horse battery"}`)
+	if st := getState(t, c, srv); st["open"] != "https://127.0.0.1/#/pair?code=abcdefghijklmnop" {
+		t.Errorf("after the update: %v", st)
 	}
 }
 
@@ -255,7 +380,7 @@ func TestSetupTailscaleLater(t *testing.T) {
 		t.Error("it can't be taken up again")
 	}
 	post(t, c, srv, "/api/tailscale/later", `{"later":true}`)
-	os.WriteFile(s.M.OwnedFile(), nil, 0o644)
+	says(t, s, true)
 	for range 3 { // looking at the page doesn't keep it when nobody is connecting
 		step(t, c, srv)
 		ck.add(6 * time.Minute)
@@ -273,6 +398,8 @@ func TestSetupTailscaleAfterPowerCut(t *testing.T) {
 	post(t, c, srv, "/api/tailscale/connect", `{"name":"home"}`)
 
 	s, srv = reboot(t, s) // while waiting for the sign-in
+	says(t, s, false)
+	s.Tick(context.Background())
 	if s.Phase() != PhaseDone {
 		t.Fatalf("after a restart: %s", s.Phase())
 	}
@@ -292,6 +419,8 @@ func TestSetupTailscaleAfterPowerCut(t *testing.T) {
 	setupUntil(t, c, srv, "ready")
 
 	s, srv = reboot(t, s) // connected, and nobody has opened Cloud Companion yet
+	says(t, s, false)
+	s.Tick(context.Background())
 	post(t, c, srv, "/api/unlock", `{"secret":"correct horse battery"}`)
 	if ts := setupUntil(t, c, srv, "ready"); ts["open"] == nil || getState(t, c, srv)["open"] == nil {
 		t.Errorf("the owner's link is lost: %v", ts)
@@ -317,7 +446,7 @@ func TestSetupTailscaleAfterPowerCut(t *testing.T) {
 	if s.Phase() != PhaseDone {
 		t.Errorf("after the recovery: %s", s.Phase())
 	}
-	os.WriteFile(s.M.OwnedFile(), nil, 0o644) // the owner came in at home
+	says(t, s, true) // the owner came in at home
 	s.Now = func() time.Time { return at.Add(30 * time.Minute) }
 	s.Tick(context.Background())
 	if n, _ := reboot(t, s); s.Phase() != PhaseOff || n.Phase() != PhaseOff {
@@ -333,7 +462,9 @@ func TestSetupTailscaleAfterPowerCut(t *testing.T) {
 	// and a note that the power cut damaged is still a note
 	os.WriteFile(filepath.Join(s.M.StateDir, "state.json"), []byte(`{"features":{"core":{}}}`), 0o600)
 	os.WriteFile(s.tailscaleFile(), []byte(`{"la`), 0o600)
-	if s, _ = reboot(t, s); s.Phase() != PhaseDone {
+	s, _ = reboot(t, s)
+	says(t, s, false)
+	if s.Tick(context.Background()); s.Phase() != PhaseDone || s.ts == nil {
 		t.Errorf("a damaged note: %s", s.Phase())
 	}
 }
@@ -360,16 +491,20 @@ func TestRestoreWithTailscale(t *testing.T) {
 		if st := getState(t, c, srv); st["open"] != "https://127.0.0.1/" {
 			t.Errorf("%s: %v", x.name, st["open"])
 		}
+		// the owner is in the backup: after a restart there is nothing left to set up here
+		n, _ := reboot(t, s)
+		says(t, n, true)
+		if n.Tick(context.Background()); n.Phase() != PhaseOff || n.ts != nil {
+			t.Errorf("%s: after a restart %s", x.name, n.Phase())
+		}
 		if !x.step {
 			continue
 		}
+		s.saveTailscale(&tailscaleStep{})
 		d.ts.set(func() { d.ts.magic, d.ts.https = true, true })
 		post(t, c, srv, "/api/tailscale/connect", `{"authKey":"tskey-auth-good","name":"home"}`)
 		if ts = setupUntil(t, c, srv, "ready"); ts["open"] != "https://home.tail1234.ts.net/" { // the owner is in the backup: no code
 			t.Errorf("%s: %v", x.name, ts["open"])
-		}
-		if n, _ := reboot(t, s); n.Phase() != PhaseDone || !n.restored {
-			t.Errorf("%s: after a restart %s", x.name, n.Phase())
 		}
 	}
 

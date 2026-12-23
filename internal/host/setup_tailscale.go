@@ -26,10 +26,10 @@ import (
 //   - The first owner's code is in the same answer to the same browser as without Tailscale. The page puts it behind the
 //     Tailscale address only after that address answered this browser with a valid certificate.
 
-// tailscaleStep is setup's own note, kept until the board has its owner, so that a restart doesn't lose the place.
+// tailscaleStep is setup's own note, kept until the board has its owner, so that a restart doesn't lose the place. A
+// restored board has its owner from the start: after a restart it is connected in Settings.
 type tailscaleStep struct {
-	Later    bool `json:"later,omitempty"`    // skipped: "Ready" comes without it
-	Restored bool `json:"restored,omitempty"` // the board was set up from a backup
+	Later bool `json:"later,omitempty"` // skipped: "Ready" comes without it
 }
 
 func (s *Setup) tailscaleFile() string { return filepath.Join(s.M.StateDir, "setup-tailscale.json") }
@@ -107,7 +107,7 @@ func (s *Setup) tailscaleLater(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ts != nil {
-		s.saveTailscale(&tailscaleStep{Later: in.Later, Restored: s.ts.Restored})
+		s.saveTailscale(&tailscaleStep{Later: in.Later})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{})
 }

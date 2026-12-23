@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -85,6 +86,8 @@ type Manager struct {
 	state State
 
 	tsCert tailscaleCert // tsmu
+
+	unowned atomic.Bool // Cloud Companion says that it has no owner yet (DELETE /v1/owned); false: it has one, or hasn't said
 }
 
 func (m *Manager) Load() error {
