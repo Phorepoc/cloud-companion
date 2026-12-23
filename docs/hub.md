@@ -110,6 +110,39 @@ Set up the account manually. Field names vary slightly between phones.
 | Password | The app password from `hub apppw add` | Same | Same |
 | Sync | Contacts, calendar, tasks and mail, with push on | Same | Same |
 
+## Files and pictures in mail
+
+The Mail page and the Android app read mail through Cloud Companion, never from the hub directly. These rules apply to
+every message:
+
+**Files**
+
+- A file is asked for by its message and its place in that message. Nothing else can be fetched that way.
+- A file is always sent as a download. It is never shown in the page, whatever kind its sender gave it. In the Android
+  app, a file that would run or install something when opened (a page, a script, an app) can only be saved.
+- A file's name is made safe: folders, control characters and characters that change the direction of text are removed,
+  and the name is cut to 120 characters.
+- A file can be up to 25 MB. A message can carry up to 20 files and 25 MB in all.
+- A file you attach is kept on the server for two hours, until you send the message.
+
+**Pictures**
+
+- A message opens without its pictures. They are fetched only when you choose **Show pictures**, for that message, that
+  one time.
+- Your device never fetches a picture. The server fetches it and puts it into the message, so a sender learns nothing
+  about your device: not its address, and not its browser. A sender can still see that your server fetched the picture,
+  and when.
+- The server sends no cookies, no referrer and no sign-in with the request, and follows up to three redirects.
+- Only `http` and `https` addresses on ports 80 and 443 are fetched. Addresses on your own network, on the server itself
+  and other private or reserved addresses are refused, also after a redirect.
+- Only PNG, JPEG, GIF and WebP pictures are shown, recognised by their content and not by what the sender says. SVG is
+  refused.
+- A picture can be up to 2 MB. A message can show up to 20 pictures from the internet and 6 MB in all. A picture that
+  takes longer than 10 seconds is left out.
+- Pictures sent inside the message follow the same rules for kind and size.
+
+The page tells you how many pictures were left out.
+
 ## Backup and restore
 
 ### Back up

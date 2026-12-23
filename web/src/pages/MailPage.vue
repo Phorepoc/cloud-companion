@@ -58,10 +58,26 @@
             <q-btn-toggle v-if="msg.safe" v-model="formatted" no-caps unelevated dense toggle-color="primary" class="q-mb-sm"
                           :options="[{ label: 'Plain text', value: false }, { label: 'Formatted view', value: true }]" data-test="mail-format" />
             <p v-if="msg.html && !formatted" class="ph-small ph-muted">Shown as plain text. Pictures and links in this message are not loaded.</p>
+            <!-- pictures: never loaded unless asked, for this message, this once; the server gets them, this browser loads nothing -->
+            <div v-if="formatted && msg.safe && msg.pics" class="ph-mail__pics" data-test="mail-pics">
+              <template v-if="!msg.picsin">
+                <span class="ph-small ph-muted">{{ msg.pics === 1 ? 'A picture in this message is not shown.' : msg.pics + ' pictures in this message are not shown.' }}</span>
+                <q-btn flat dense no-caps color="primary" label="Show pictures" :loading="picturing" data-test="mail-pics-show" @click="showPictures" />
+              </template>
+              <span v-else-if="msg.picsleft" class="ph-small ph-muted" data-test="mail-pics-left">{{ msg.picsleft === 1 ? 'One picture could not be shown.' : msg.picsleft + ' pictures could not be shown.' }}</span>
+            </div>
             <iframe v-if="formatted && msg.safe" class="ph-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" :srcdoc="frameDoc" title="Message, formatted" data-test="mail-frame"></iframe>
             <pre v-else class="ph-body" data-test="mail-view-body">{{ msg.text }}</pre>
+            <ul v-if="msg.files && msg.files.length" class="ph-mail__files" aria-label="Attached files" data-test="mail-files">
+              <li v-for="f in msg.files" :key="f.id">
+                <q-icon name="sym_o_attach_file" size="20px" aria-hidden="true" />
+                <span class="ph-mail__fname">{{ f.name }}</span><span class="ph-small ph-muted">{{ size(f.size) }}</span>
+                <q-btn flat dense no-caps color="primary" label="Save" :loading="saving === f.id" :aria-label="'Save ' + f.name" :data-test="'mail-file-save-' + f.name" @click="saveFile(f)" />
+              </li>
+            </ul>
             <div class="ph-mail__actions">
               <q-btn unelevated no-caps color="primary" icon="sym_o_reply" label="Reply" data-test="mail-reply" @click="reply" />
+              <q-btn outline no-caps icon="sym_o_forward" label="Forward" data-test="mail-forward" @click="forward" />
               <q-btn outline no-caps :icon="current && current.unread ? 'sym_o_drafts' : 'sym_o_mark_email_unread'" :label="current && current.unread ? 'Mark as read' : 'Mark as unread'" data-test="mail-toggle-read" @click="toggleRead" />
               <q-btn outline no-caps icon="sym_o_drive_file_move" label="Move to" data-test="mail-move">
                 <q-menu>
@@ -83,13 +99,24 @@
       <q-card class="ph-dialog" data-test="mail-compose-form">
         <form novalidate @submit.prevent="send">
           <q-card-section class="ph-formcol">
-            <h2>{{ draft.replyTo ? 'Reply' : 'New message' }}</h2>
+            <h2>{{ draft.replyTo ? 'Reply' : draft.fwdId ? 'Forward' : 'New message' }}</h2>
             <q-select v-if="accounts.length" v-model="draft.account" :options="fromOptions" emit-value map-options outlined label="From" data-test="mail-from"
                       hint="Mail through a connected account goes out through that account's own server and is filed in its Sent folder." />
             <q-input v-model="draft.rcpt" label="To" outlined type="email" multiple autofocus hint="Separate addresses with commas." data-test="mail-to" />
             <q-input v-model="draft.subject" label="Subject" outlined data-test="mail-subject" />
             <q-input v-model="draft.body" label="Message" type="textarea" outlined autogrow :input-style="{ minHeight: '160px' }" data-test="mail-body" />
-            <p v-if="sendError" class="ph-err" role="alert"><q-icon name="sym_o_error" size="20px" aria-hidden="true" /> {{ sendError }}</p>
+            <div class="ph-mail__attach">
+              <ul v-if="draft.files.length" class="ph-mail__files" aria-label="Files to send" data-test="mail-attached">
+                <li v-for="(f, i) in draft.files" :key="f.id">
+                  <q-icon name="sym_o_attach_file" size="20px" aria-hidden="true" />
+                  <span class="ph-mail__fname">{{ f.name }}</span><span class="ph-small ph-muted">{{ size(f.size) }}</span>
+                  <q-btn flat dense round icon="sym_o_close" :aria-label="'Remove ' + f.name" :data-test="'mail-attached-remove-' + f.name" @click="draft.files.splice(i, 1)" />
+                </li>
+              </ul>
+              <input ref="picker" type="file" multiple hidden data-test="mail-attach-input" @change="attach" />
+              <q-btn outline no-caps icon="sym_o_attach_file" label="Attach files" :loading="attaching" data-test="mail-attach" @click="picker?.click()" />
+            </div>
+                        <p v-if="sendError" class="ph-err" role="alert"><q-icon name="sym_o_error" size="20px" aria-hidden="true" /> {{ sendError }}</p>
           </q-card-section>
           <q-card-actions align="right">
             <q-btn flat label="Cancel" :disable="sending" data-test="mail-cancel" @click="composeOpen = false" />
@@ -103,12 +130,13 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { hubCall, NO_HUB } from '../cloud'
+import { hubCall, apiBlob, apiUpload, NO_HUB } from '../cloud'
 import type { HubRequest } from '../proto'
-import type { MailAccount, MailBody, MailFolder, MailItem } from '../proto'
+import type { MailAccount, MailBody, MailFile, MailFolder, MailItem } from '../proto'
 
-/** The message being written: recipients, subject, text, the Message-ID it answers, and the account it goes out through. */
-interface Draft { rcpt: string; subject: string; body: string; replyTo: string; account: string }
+/** The message being written: recipients, subject, text, the Message-ID it answers, the account it goes out through, and its
+ *  files: uploaded ones, and (with `fwdId`) files of the message being forwarded, which the server takes from that message. */
+interface Draft { rcpt: string; subject: string; body: string; replyTo: string; account: string; files: (MailFile & { fwd?: boolean })[]; fwdId: string }
 import { toast } from '../toast'
 import { HdAvatar, HdPageHeader, HdStatusState } from '@etesian-design/vue'
 import SplitView from '../components/SplitView.vue'
@@ -130,7 +158,11 @@ const formatted = ref(false)
 const composeOpen = ref(false)
 const sending = ref(false)
 const sendError = ref('')
-const draft = ref<Draft>({ rcpt: '', subject: '', body: '', replyTo: '', account: '' })
+const draft = ref<Draft>({ rcpt: '', subject: '', body: '', replyTo: '', account: '', files: [], fwdId: '' })
+const picker = ref<HTMLInputElement | null>(null)
+const attaching = ref(false)
+const picturing = ref(false)
+const saving = ref('')
 const accounts = ref<MailAccount[]>([]) // connected accounts that can send (Connections)
 const fromOptions = computed(() => [{ label: 'Hub address (stays on this server)', value: '' }, ...accounts.value.map((a) => ({ label: `${a.name} <${a.from}>`, value: a.id }))])
 
@@ -140,7 +172,8 @@ const folderOptions = computed(() => [...folders.value].sort((a, b) => (order[a.
 const role = computed(() => (folders.value.find((f) => f.id === folder.value) || {}).role || '')
 const moveTargets = computed(() => [{ role: 'inbox', label: 'Inbox' }, { role: 'archive', label: 'Archive' }, { role: 'junk', label: 'Junk' }, { role: 'trash', label: 'Trash' }].filter((t) => t.role !== role.value && folders.value.some((f) => f.role === t.role)))
 // the formatted view: sanitised by the server, shown in a sandboxed frame whose content policy forbids every load
-const frameDoc = computed(() => `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><base target="_blank"><style>body{font:300 16px/1.5 "Nokia Pure Text","Fira Sans",system-ui,sans-serif;margin:16px;overflow-wrap:anywhere;color:#1a1d21;background:#fff}blockquote{margin:0 0 0 8px;padding-left:8px;border-left:3px solid #ccc}</style>${msg.value ? msg.value.safe : ''}`)
+// (with pictures, asked for: only pictures carried in the text itself, which the server put there)
+const frameDoc = computed(() => `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'${msg.value?.picsin ? '; img-src data:' : ''}"><base target="_blank"><style>body{font:300 16px/1.5 "Nokia Pure Text","Fira Sans",system-ui,sans-serif;margin:16px;overflow-wrap:anywhere;color:#1a1d21;background:#fff}img{max-width:100%;height:auto}blockquote{margin:0 0 0 8px;padding-left:8px;border-left:3px solid #ccc}</style>${msg.value ? msg.value.safe : ''}`)
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -219,6 +252,63 @@ async function openMail(m: MailItem) {
   }
 }
 
+function size(b: number) {
+  if (b >= 1 << 20) return (b / (1 << 20)).toFixed(1) + ' MB'
+  return b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B'
+}
+// the pictures of the open message, this once: the next time it is opened they are not there again
+async function showPictures() {
+  const m = current.value
+  if (!m || picturing.value) return
+  picturing.value = true
+  const t = mailLoad.take()
+  try {
+    const r = (await hubCall({ op: 'mail.read', id2: m.id, pics: true })).mail || null
+    if (mailLoad.is(t) && r) msg.value = r
+  } catch (e) {
+    if (mailLoad.is(t)) error.value = (e as Error).message
+  } finally {
+    picturing.value = false
+  }
+}
+// a file is saved, never shown: the server sends every one as a plain download
+async function saveFile(f: MailFile) {
+  const m = current.value
+  if (!m || saving.value) return
+  saving.value = f.id
+  try {
+    const blob = await apiBlob(`/phe/mail/file?id=${encodeURIComponent(m.id)}&part=${encodeURIComponent(f.id)}`)
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([blob], { type: 'application/octet-stream' }))
+    a.download = f.name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    saving.value = ''
+  }
+}
+async function attach(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const picked = Array.from(input.files || [])
+  input.value = ''
+  if (!picked.length || attaching.value) return
+  attaching.value = true
+  sendError.value = ''
+  try {
+    const form = new FormData()
+    for (const f of picked) form.append('file', f, f.name)
+    draft.value.files.push(...((await apiUpload('/phe/mail/upload', form)).files as MailFile[] || []))
+  } catch (e) {
+    sendError.value = (e as Error).message
+  } finally {
+    attaching.value = false
+  }
+}
+
 async function toggleRead() {
   const m = current.value
   if (!m) return
@@ -259,7 +349,7 @@ function move(t: { label: string; role: string }) {
 }
 
 function openCompose(init?: Partial<Draft>) {
-  draft.value = { rcpt: '', subject: '', body: '', replyTo: '', account: '', ...init }
+  draft.value = { rcpt: '', subject: '', body: '', replyTo: '', account: '', files: [], fwdId: '', ...init }
   sendError.value = ''
   open.value = false
   composeOpen.value = true
@@ -274,6 +364,16 @@ function reply() {
   openCompose({ account: acct ? acct.id : '', rcpt: m.fromaddr || '', subject: /^re:/i.test(m.subject) ? m.subject : 'Re: ' + m.subject, replyTo: m.msgid || '',
     body: `\n\nOn ${new Date(m.date).toLocaleString()}, ${m.from} wrote:\n${quoted}` })
 }
+// a message passed on: its text under a line that says whose it was, its files with it (each can be taken off before sending)
+function forward() {
+  const m = msg.value
+  if (!m) return
+  const fname = (folders.value.find((f) => f.id === folder.value) || {}).name || ''
+  const acct = accounts.value.find((a) => fname.startsWith(a.name + ' / '))
+  const who = m.from + (m.fromaddr && m.fromaddr !== m.from ? ` <${m.fromaddr}>` : '')
+  openCompose({ account: acct ? acct.id : '', subject: /^fwd?:/i.test(m.subject) ? m.subject : 'Fwd: ' + m.subject, fwdId: m.id, files: (m.files || []).map((f) => ({ ...f, fwd: true })),
+    body: `\n\n---------- Forwarded message ----------\nFrom: ${who}\nDate: ${new Date(m.date).toLocaleString()}\nSubject: ${m.subject}${m.to && m.to.length ? '\nTo: ' + m.to.join(', ') : ''}\n\n${m.text || ''}` })
+}
 async function send() {
   if (sending.value) return
   const to = draft.value.rcpt.split(',').map((a) => a.trim()).filter(Boolean)
@@ -282,7 +382,10 @@ async function send() {
   if (sendError.value) return
   sending.value = true
   try {
-    await hubCall({ op: 'mail.send', rcpt: draft.value.rcpt, subject: draft.value.subject, body: draft.value.body, replyto: draft.value.replyTo || undefined, acct: draft.value.account || undefined })
+    const d = draft.value
+    const own = d.files.filter((f) => !f.fwd).map((f) => f.id), passed = d.files.filter((f) => f.fwd).map((f) => f.id)
+    await hubCall({ op: 'mail.send', rcpt: d.rcpt, subject: d.subject, body: d.body, replyto: d.replyTo || undefined, acct: d.account || undefined,
+      files: own.length ? own : undefined, fwdid: passed.length ? d.fwdId : undefined, fwdparts: passed.length ? passed : undefined })
     composeOpen.value = false
     toast('Message sent')
     await refresh()
@@ -309,6 +412,12 @@ onMounted(init)
 .ph-mail__from { display: flex; gap: 11px; align-items: center; margin: 14px 0; font-size: var(--hd-font-size-small); color: var(--hd-c-fg-secondary); }
 .ph-mail__from b { display: block; color: var(--hd-c-fg); font: 700 var(--hd-font-size-default)/1.3 var(--hd-font-family-base); }
 .ph-mail__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.ph-mail__pics { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ph-mail__files { list-style: none; margin: 16px 0 0; padding: 0; max-width: 68ch; }
+.ph-mail__files li { display: flex; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--hd-c-divider); }
+.ph-mail__files li:last-child { border-bottom: 1px solid var(--hd-c-divider); }
+.ph-mail__fname { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ph-mail__attach .ph-mail__files { margin: 0 0 var(--ph-s2); }
 .ph-body { max-width: 68ch; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 var(--ph-text-body)/1.5 var(--ph-font); margin: var(--ph-s3) 0 0; }
 /* the sender's own design keeps its white page, as in other mail apps; the page sits in an Etesian card */
 .ph-frame { width: 100%; height: 60vh; border: 0; border-radius: var(--hd-radius-card); box-shadow: 0 0 0 1px var(--ph-divider); background: #fff; }

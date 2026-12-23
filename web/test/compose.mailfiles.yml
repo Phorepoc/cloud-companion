@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# The Mail page's files and pictures (web/test/mailfiles.sh): the server with the fake hub as its hub.
+services:
+  phecloud:
+    environment:
+      PHECLOUD_HUB_URL: http://fakes:8095
+      PHECLOUD_HUB_OWNER: owner@hub.lan
+      PHECLOUD_HUB_TOKEN: fake-hub-token
+      PHECLOUD_HUB_DOMAIN: hub.lan

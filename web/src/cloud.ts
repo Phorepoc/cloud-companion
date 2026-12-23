@@ -495,5 +495,13 @@ export async function apiUpload(path: string, form: FormData) {
   return j
 }
 
+// a signed download kept in memory (a mail attachment; internal/webui/mail.go): the caller saves it, the page never shows it
+export async function apiBlob(path: string): Promise<Blob> {
+  const s = await signed('GET', path)
+  const r = await fetch(path, { headers: s.headers })
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The server did not send the file.')
+  return r.blob()
+}
+
 // a delete or move whose Undo toast was still up when the page was closed or reloaded (toast.ts): done now
 onResume<HubRequest>('hub.call', (r) => new Promise((ok) => { const stop = watch(() => state.status === 'online', (on) => { if (on) { queueMicrotask(() => stop()); ok(hubCall(r)) } }, { immediate: true }) }))

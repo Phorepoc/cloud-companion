@@ -73,7 +73,10 @@ export interface MailAccount { id: string; name: string; from: string }
 export interface AppPassword { id: string; name: string; created?: string; expires?: string }
 export interface MailFolder { id: string; name: string; role?: 'inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | 'archive'; total: number; unread: number; parent?: string }
 export interface MailItem { id: string; subject: string; from: string; fromaddr?: string; date: string; preview?: string; unread?: boolean; attach?: boolean }
-export interface MailBody extends MailItem { to?: string[]; cc?: string[]; text: string; html?: boolean; safe?: string; msgid?: string; folders?: string[] }
+/** A file of a message: `id` names it in its message (GET /phe/mail/file), or is what an upload gave (mail.send's files). */
+export interface MailFile { id: string; name: string; size: number }
+/** `pics`: how many pictures the formatted view asks for; they are in `safe` only after mail.read asked (`picsin`), `picsleft` of them left out. */
+export interface MailBody extends MailItem { to?: string[]; cc?: string[]; text: string; html?: boolean; safe?: string; msgid?: string; folders?: string[]; files?: MailFile[]; pics?: number; picsin?: boolean; picsleft?: number }
 
 /** A hub request: the operation and its arguments (proto.Hub without t and id). */
 export interface HubRequest {
@@ -84,6 +87,7 @@ export interface HubRequest {
   name?: string; days?: number
   id2?: string; folder?: string; pos?: number; flag?: 'read' | 'unread'; role?: string
   rcpt?: string; subject?: string; body?: string; htmlbody?: string; acct?: string; replyto?: string
+  pics?: boolean; files?: string[]; fwdid?: string; fwdparts?: string[]
 }
 
 /** What a hub answer can carry; which fields are set depends on the operation. */

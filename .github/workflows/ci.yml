@@ -150,7 +150,7 @@ jobs:
           - group: chats
             suites: chats routing sipservice xmpp xmppfront telegram signal
           - group: files
-            suites: remotefiles photos dav
+            suites: remotefiles photos dav mailfiles
     env:
       PHE_UP: --no-build
     steps:

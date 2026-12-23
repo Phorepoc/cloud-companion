@@ -293,10 +293,10 @@ func (c *Client) MailUpload(name string, r io.Reader) (proto.MailFile, error) {
 		return proto.MailFile{}, err
 	}
 	if len(data) > MaxFile {
-		return proto.MailFile{}, fmt.Errorf("%s is too large to send: a file can be up to %d MB", name, MaxFile>>20)
+		return proto.MailFile{}, fmt.Errorf("the file %q is too large to send: a file can be up to %d MB", name, MaxFile>>20)
 	}
 	if len(data) == 0 {
-		return proto.MailFile{}, fmt.Errorf("%s is empty", name)
+		return proto.MailFile{}, fmt.Errorf("the file %q is empty", name)
 	}
 	req, _ := http.NewRequest("POST", c.URL+"/jmap/upload/"+url.PathEscape(acc)+"/", bytes.NewReader(data))
 	c.auth(req)
