@@ -158,6 +158,13 @@ the web app: it shows what your server has, and it changes nothing else on the p
 - **Chats** shows the text messages of your phones, sends through the phone you pick, and shows new messages as they
   arrive.
 - **Contacts** lists your address book, searches it, and opens a contact to call or email.
+- **Calendar** shows a month or an agenda, opens an event, and adds and changes events.
+- **Files** browses your folders, opens a file, saves it on the phone, and uploads from the phone. An admin device
+  marks a folder to show in Photos.
+- **Photos** shows your photos by month and by album, opens them full screen, and uploads into a photo folder.
+- **Feeds** lists your feeds and their posts, reads a post in the app, and keeps read marks and stars on the server.
+- **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
+  new one.
 
 For every other part of your server, the app tells you where it is in the web app.
 
