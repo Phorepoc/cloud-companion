@@ -130,4 +130,21 @@
     <string name="play_video">Play</string>
     <string name="video_no_picture">A video. Play opens it in this phone\'s player.</string>
     <string name="picture_failed">This picture could not be loaded.</string>
+    <string name="photos">Photos</string>
+    <string name="albums">Albums</string>
+    <string name="timeline">Timeline</string>
+    <string name="immich">Immich</string>
+    <plurals name="item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="no_albums">No albums yet. Albums from Immich and your photo folders appear here.</string>
+    <string name="album_empty">This album is empty.</string>
+    <string name="no_photos_owner">No photos yet. Connect Immich in the web app\'s Connections, or mark folders as photo folders: in Files, a folder\'s menu, Show in Photos.</string>
+    <string name="no_photos">No photos yet. The owner can connect Immich, or mark folders as photo folders.</string>
+    <string name="no_photo_folder_owner">Uploads go into a photo folder, and there is none yet. In Files, open a folder\'s menu and choose Show in Photos, then upload again.</string>
+    <string name="no_photo_folder">Uploads go into a photo folder, and the owner has not marked one yet.</string>
+    <string name="upload_to">Upload into</string>
+    <string name="uploaded_to">%1$s into %2$s</string>
+    <string name="upload_failed">That could not be read from this phone.</string>
 </resources>
