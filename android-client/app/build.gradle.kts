@@ -44,6 +44,7 @@ dependencies {
     implementation(libs.etesian.ui.fastscroll)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.okhttp.tls)
     // The real org.json for unit tests: android.jar's is only stubs there.
     testImplementation(libs.json)
 }

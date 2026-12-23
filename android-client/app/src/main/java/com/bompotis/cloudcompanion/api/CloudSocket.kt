@@ -66,17 +66,17 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
 
             private fun webSocket(): WebSocket = ws!!
 
-            private fun ended() {
+            private fun ended(cause: Throwable? = null) {
                 hubPending.values.forEach { it.completeExceptionally(ApiException("The connection to the server was lost.")) }
                 hubPending.clear()
                 val wasOpen = stage == "open"
-                if (!result.isCompleted) result.completeExceptionally(ApiException(Rest.UNREACHABLE))
+                if (!result.isCompleted) result.completeExceptionally(ApiException(if (cause != null) Rest.unreachable(cause) else Rest.UNREACHABLE))
                 if (wasOpen && closed.compareAndSet(false, true)) onClosed()
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = ended()
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = ended()
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = ended(t)
         })
         return try { result.await() } catch (e: Exception) { ws?.cancel(); throw e }
     }

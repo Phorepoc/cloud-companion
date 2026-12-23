@@ -43,7 +43,7 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
             val target = url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
             req.header("X-Phe-Auth", Signer.header(creds, method, target, signedBody))
         }
-        val res = try { http.newCall(req.build()).execute() } catch (e: IOException) { throw ApiException(UNREACHABLE) }
+        val res = try { http.newCall(req.build()).execute() } catch (e: IOException) { throw ApiException(unreachable(e)) }
         res.use {
             val text = try { it.body?.string().orEmpty() } catch (e: IOException) { throw ApiException(UNREACHABLE) }
             val j = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
@@ -128,7 +128,7 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
      * that one thing for a while. [block] gets the stream and its length (-1 when the server did not say).
      */
     fun <T> read(address: String, block: (InputStream, Long) -> T): T {
-        val res = try { http.newCall(Request.Builder().url(this.address.url(address)).build()).execute() } catch (e: IOException) { throw ApiException(UNREACHABLE) }
+        val res = try { http.newCall(Request.Builder().url(this.address.url(address)).build()).execute() } catch (e: IOException) { throw ApiException(unreachable(e)) }
         res.use {
             val body = it.body
             if (!it.isSuccessful || body == null) throw ApiException(if (it.code == 403 || it.code == 401) EXPIRED else "The server did not send that.", it.code)
@@ -142,7 +142,7 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     fun <T> mailFile(creds: Creds, id: String, part: String, block: (InputStream, Long) -> T): T {
         val path = target("/phe/mail/file", "id" to id, "part" to part)
         val req = Request.Builder().url(address.url(path)).header("X-Phe-Auth", Signer.header(creds, "GET", path, ByteArray(0))).build()
-        val res = try { http.newCall(req).execute() } catch (e: IOException) { throw ApiException(UNREACHABLE) }
+        val res = try { http.newCall(req).execute() } catch (e: IOException) { throw ApiException(unreachable(e)) }
         res.use {
             val body = it.body
             if (!it.isSuccessful || body == null) {
@@ -256,5 +256,27 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     companion object {
         const val EXPIRED = "That could not be opened any more. Go back and open it again."
         const val UNREACHABLE = "Could not reach the server. Check the address and your connection."
+
+        /**
+         * The server answered with a certificate this phone does not trust: it has a new one (a server that makes its own
+         * and was set up again), the certificate ran out, it is for another name, or something else answers at this address.
+         */
+        const val UNTRUSTED = "This phone does not trust the certificate the server showed, so nothing was sent to it. " +
+            "The server may have a new certificate, or this may not be your server. " +
+            "If your server makes its own certificate, install its current one on this phone; otherwise check the address."
+
+        /**
+         * Why a connection was not made, in words. The app trusts what the phone trusts (its own authorities and the ones
+         * the user installed, res/xml/network_security_config.xml) and has no way to accept anything else: a certificate that
+         * is not trusted ends the connection before anything is sent, and is said as that, not as a server that is away.
+         */
+        fun unreachable(e: Throwable): String {
+            var c: Throwable? = e
+            while (c != null) {
+                if (c is java.security.cert.CertificateException || c is java.security.cert.CertPathValidatorException || c is javax.net.ssl.SSLPeerUnverifiedException) return UNTRUSTED
+                c = if (c.cause === c) null else c.cause
+            }
+            return UNREACHABLE
+        }
     }
 }
