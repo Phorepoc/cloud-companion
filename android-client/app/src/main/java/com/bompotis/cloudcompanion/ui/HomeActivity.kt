@@ -71,6 +71,7 @@ class HomeActivity : Screen() {
             "calendar" -> startActivity(Intent(this, CalendarActivity::class.java))
             "feeds" -> startActivity(Intent(this, FeedsActivity::class.java))
             "mail" -> startActivity(Intent(this, MailActivity::class.java))
+            "music" -> startActivity(Intent(this, MusicActivity::class.java))
             "devices" -> startActivity(Intent(this, DevicesActivity::class.java))
             else -> PlaceholderActivity.start(this, s)
         }

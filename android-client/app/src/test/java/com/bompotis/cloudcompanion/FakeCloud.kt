@@ -199,6 +199,11 @@ class FakeCloud {
                 }
                 json(200, JSONObject().put("folders", JSONArray(photoFolders)))
             }
+            "/phe/music" -> json(200, JSONObject().put("tracks", JSONArray()
+                .put(JSONObject().put("path", "Music/The Tides/Daylight/01 Morning.mp3").put("title", "Morning").put("artist", "The Tides").put("album", "Daylight").put("n", 1).put("cover", "Music/The Tides/Daylight/cover.png").put("size", 2048))
+                .put(JSONObject().put("path", "Music/The Tides/Daylight/02 Noon.mp3").put("title", "Noon").put("artist", "The Tides").put("album", "Daylight").put("n", 2).put("cover", "Music/The Tides/Daylight/cover.png").put("size", 4096))
+                .put(JSONObject().put("path", "Music/The Tides/Night Boat/01 Harbour.mp3").put("title", "Harbour").put("artist", "The Tides").put("album", "Night Boat").put("n", 1).put("size", 1024))
+                .put(JSONObject().put("path", "Loose song.ogg").put("title", "Loose song").put("artist", "Unknown artist").put("album", "Unknown album").put("size", 512))))
             "/phe/feeds" -> json(200, JSONObject()
                 .put("feeds", JSONArray().put(JSONObject().put("url", "https://a.example/feed").put("title", "A blog")).put(JSONObject().put("url", "https://b.example/rss").put("title", "")))
                 .put("posts", JSONArray().put(JSONObject().put("id", "a2").put("feed", "A blog").put("feedURL", "https://a.example/feed").put("title", "Second").put("link", "https://a.example/2").put("published", "2026-03-02T08:00:00Z").put("html", "<p>Two</p>"))

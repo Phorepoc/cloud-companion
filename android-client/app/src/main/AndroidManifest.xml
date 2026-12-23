@@ -3,6 +3,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- music goes on when the app is left: a service the phone shows with its media controls, awake while a song plays -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- a server at home is on the local network: Android 17 and later ask the user before an app may reach it -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
@@ -41,6 +45,8 @@
         <activity android:name=".ui.MailActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".ui.MailReadActivity" android:exported="false" />
         <activity android:name=".ui.MailWriteActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MusicActivity" android:exported="false" android:launchMode="singleTop" />
+        <service android:name=".MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <activity android:name=".ui.CalendarActivity" android:exported="false" />
         <activity android:name=".ui.EventActivity" android:exported="false" />
         <activity android:name=".ui.EventEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

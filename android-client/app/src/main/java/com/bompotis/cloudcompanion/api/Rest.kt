@@ -211,6 +211,11 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     // ---- devices (internal/webui: pairing) ----
 
     /** Owner only: a single-use code for another device; [admin] makes that device an admin too. */
+    // ---- music (internal/webui/files.go, internal/files/music.go) ----
+
+    /** Every song in the owner's files. A song is played from its file's address ([fileTicket]). */
+    fun music(creds: Creds): List<Track> = call(creds, "GET", "/phe/music").optJSONArray("tracks").objects().map(Track::of)
+
     fun pairCode(creds: Creds, admin: Boolean): PairCode =
         call(creds, "POST", "/phe/pair/code", JSONObject().put("admin", admin)).let { PairCode(it.text("code"), it.optInt("ttl"), it.optBoolean("admin"), it.text("fingerprint")) }
 
