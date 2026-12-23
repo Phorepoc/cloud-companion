@@ -166,6 +166,11 @@ and open it on the phone. Android asks once whether your browser may install app
   marks a folder to show in Photos.
 - **Photos** shows your photos by month and by album, opens them full screen, and uploads into a photo folder.
 - **Feeds** lists your feeds and their posts, reads a post in the app, and keeps read marks and stars on the server.
+- **Mail** shows your folders and their messages, searches a folder, and reads a message as plain text or in a
+  formatted view without scripts, pictures or links that load. It writes, replies and forwards, marks a message read
+  or unread, and moves or deletes it with a moment to undo.
+- **Music** shows the songs in your files by album, by artist and one by one, and plays them. The music goes on when
+  you leave the app, with the phone's own media controls: the notification, the lock screen and a headset's buttons.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
 
