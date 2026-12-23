@@ -6,3 +6,8 @@ web/dist
 .testrun
 out
 client/build
+android-client/.gradle
+android-client/build
+android-client/app/build
+android-client/android-ui
+android-client/local.properties
