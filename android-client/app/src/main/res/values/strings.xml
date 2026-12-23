@@ -288,4 +288,24 @@
         <item quantity="one">%1$d album</item>
         <item quantity="other">%1$d albums</item>
     </plurals>
+    <string name="activity">Activity</string>
+    <string name="processor">Processor</string>
+    <string name="memory">Memory</string>
+    <string name="processes">Processes</string>
+    <string name="search">Search</string>
+    <string name="sort_name">Name</string>
+    <string name="memory_in_use">Memory in use</string>
+    <string name="used_of">%1$s of %2$s</string>
+    <string name="load">load %1$s</string>
+    <string name="degrees">%1$d °C</string>
+    <string name="memory_cache">%1$s holds files, given back when needed</string>
+    <string name="swap">swap %1$s of %2$s</string>
+    <string name="up">up %1$s</string>
+    <string name="more_processes">%1$d more; search to find them.</string>
+    <string name="activity_failed">Couldn\'t read the activity: %1$s</string>
+    <string name="process_line">%1$s, processor %2$s, memory %3$s</string>
+    <plurals name="core_count">
+        <item quantity="one">%1$d core</item>
+        <item quantity="other">%1$d cores</item>
+    </plurals>
 </resources>

@@ -172,6 +172,8 @@ and open it on the phone. Android asks once whether your browser may install app
   or unread, and moves or deletes it with a moment to undo.
 - **Music** shows the songs in your files by album, by artist and one by one, and plays them. The music goes on when
   you leave the app, with the phone's own media controls: the notification, the lock screen and a headset's buttons.
+- **Activity**, on a Cloud Companion board, shows what the processor and memory are doing and lists the processes,
+  for an admin device.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
 

@@ -199,6 +199,13 @@ class FakeCloud {
                 }
                 json(200, JSONObject().put("folders", JSONArray(photoFolders)))
             }
+            "/phe/host/usage" -> if (!admin) bad(403, "only an admin device can do this") else json(200, JSONObject()
+                .put("cpu", 12.5).put("cores", JSONArray(listOf(20, 5, 0, 25))).put("load", JSONArray(listOf(0.5, 0.25, 0.1))).put("temperature", 51).put("uptime", 7380)
+                .put("memory", JSONObject().put("total", 8L shl 30).put("used", 2L shl 30).put("cache", 3L shl 30).put("swapTotal", 0).put("swapUsed", 0))
+                .put("processes", JSONArray()
+                    .put(JSONObject().put("pid", 101).put("name", "phecloud").put("command", "/phecloud serve").put("user", "phe").put("cpu", 3.5).put("memory", 60L shl 20).put("container", "phe-cloud"))
+                    .put(JSONObject().put("pid", 202).put("name", "firefox").put("command", "firefox --headless").put("user", "phe").put("cpu", 8.0).put("memory", 400L shl 20).put("container", "phe-browser"))
+                    .put(JSONObject().put("pid", 7).put("name", "sshd").put("command", "sshd -D").put("user", "root").put("cpu", 0.0).put("memory", 4L shl 20))))
             "/phe/music" -> json(200, JSONObject().put("tracks", JSONArray()
                 .put(JSONObject().put("path", "Music/The Tides/Daylight/01 Morning.mp3").put("title", "Morning").put("artist", "The Tides").put("album", "Daylight").put("n", 1).put("cover", "Music/The Tides/Daylight/cover.png").put("size", 2048))
                 .put(JSONObject().put("path", "Music/The Tides/Daylight/02 Noon.mp3").put("title", "Noon").put("artist", "The Tides").put("album", "Daylight").put("n", 2).put("cover", "Music/The Tides/Daylight/cover.png").put("size", 4096))

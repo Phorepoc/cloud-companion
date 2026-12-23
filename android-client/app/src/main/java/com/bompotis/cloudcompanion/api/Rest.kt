@@ -211,6 +211,11 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     // ---- devices (internal/webui: pairing) ----
 
     /** Owner only: a single-use code for another device; [admin] makes that device an admin too. */
+    // ---- the board (internal/webui/host.go): only for an admin device, only where the server has a host manager ----
+
+    /** What the board's processor, memory and processes are doing now. */
+    fun usage(creds: Creds): Usage = Usage.of(call(creds, "GET", "/phe/host/usage"))
+
     // ---- music (internal/webui/files.go, internal/files/music.go) ----
 
     /** Every song in the owner's files. A song is played from its file's address ([fileTicket]). */
