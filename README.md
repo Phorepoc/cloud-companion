@@ -164,7 +164,8 @@ and open it on the phone. Android asks once whether your browser may install app
 - **Calendar** shows a month or an agenda, opens an event, and adds and changes events.
 - **Files** browses your folders, opens a file, saves it on the phone, and uploads from the phone. An admin device
   marks a folder to show in Photos.
-- **Photos** shows your photos by month and by album, opens them full screen, and uploads into a photo folder.
+- **Photos** shows your photos by month and by album, opens them full screen, and uploads into a photo folder. Two
+  fingers or a double tap look closer at a picture, there and in Files.
 - **Feeds** lists your feeds and their posts, reads a post in the app, and keeps read marks and stars on the server.
 - **Mail** shows your folders and their messages, searches a folder, and reads a message as plain text or in a
   formatted view without scripts, pictures or links that load. It writes, replies and forwards, marks a message read

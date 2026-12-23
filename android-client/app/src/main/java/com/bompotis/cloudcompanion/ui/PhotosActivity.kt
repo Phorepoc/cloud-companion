@@ -254,7 +254,8 @@ class PhotosActivity : Screen() {
         val r = rest ?: return
         PictureActivity.start(this, photos.map { p ->
             Pictures.Item("photo:${p.src}:${p.id}:preview", if (p.video && !p.hasThumb) "" else r.photoAddress(ticket, p.src, p.id, if (p.video) "thumb" else "preview"), p.name,
-                if (p.video) r.photoAddress(ticket, p.src, p.id, "", video = true) else "")
+                if (p.video) r.photoAddress(ticket, p.src, p.id, "", video = true) else "",
+                sharp = if (p.video) "" else r.photoAddress(ticket, p.src, p.id, ""))
         }, index)
     }
 

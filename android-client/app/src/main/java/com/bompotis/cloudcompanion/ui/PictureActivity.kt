@@ -12,7 +12,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
@@ -22,7 +21,7 @@ import com.bompotis.cloudcompanion.api.Rest
 
 /**
  * One picture at a time on black, as the web app's viewer: a swipe goes to the next or the one before (the pictures move
- * with the finger), a video is handed to the phone's player. The list is [Pictures.shown].
+ * with the finger), two fingers or a double tap look closer (ZoomImageView), a video is handed to the phone's player. The list is [Pictures.shown].
  */
 class PictureActivity : Screen() {
     private var rest: Rest? = null
@@ -74,14 +73,14 @@ class PictureActivity : Screen() {
         if (rest == null && ::pager.isInitialized) { rest = session.rest(); pager.adapter?.notifyDataSetChanged() }
     }
 
-    private class Holder(val box: FrameLayout, val picture: ImageView, val note: TextView, val play: TextView) : RecyclerView.ViewHolder(box)
+    private class Holder(val box: FrameLayout, val picture: ZoomImageView, val note: TextView, val play: TextView) : RecyclerView.ViewHolder(box) { var sharp = false }
 
     private inner class Pages : RecyclerView.Adapter<Holder>() {
         override fun getItemCount() = items.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val box = FrameLayout(parent.context).apply { layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
-            val picture = ImageView(parent.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+            val picture = ZoomImageView(parent.context)
             box.addView(picture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             val note = Ui.text(parent.context, 15f, 0xFFCCCCCC.toInt()).apply { gravity = Gravity.CENTER; setPadding(Ui.dp(context, 24), 0, Ui.dp(context, 24), 0) }
             box.addView(note, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
@@ -92,6 +91,12 @@ class PictureActivity : Screen() {
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val it = items[position]
+            holder.picture.reset()
+            holder.sharp = false
+            // looked at closer, a picture is loaded in full once: a photo's own file in place of its preview
+            holder.picture.onCloser = {
+                if (!holder.sharp) { holder.sharp = true; Pictures.sharper(holder.picture, rest, it.sharp.ifEmpty { it.address }, SHARP_PIXELS) }
+            }
             holder.note.text = ""
             holder.play.visibility = if (it.video.isEmpty()) View.GONE else View.VISIBLE
             holder.play.setOnClickListener { _ -> playVideo(it) }
@@ -99,6 +104,9 @@ class PictureActivity : Screen() {
             val side = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
             Pictures.into(holder.picture, rest, it.key, it.address, side) { holder.note.setText(R.string.picture_failed) }
         }
+
+        // a page that was swiped away comes back at its fit
+        override fun onViewDetachedFromWindow(holder: Holder) = holder.picture.reset()
     }
 
     // a video plays in the phone's own player, from the server (the ticket in its address opens it)
@@ -109,6 +117,9 @@ class PictureActivity : Screen() {
     }
 
     companion object {
+        /** The most pixels of a picture loaded for a closer look: a 16 megapixel photo in full, a larger one at half its sides. */
+        const val SHARP_PIXELS = 16_000_000L
+
         fun start(ctx: Context, items: List<Pictures.Item>, at: Int) {
             Pictures.shown = items
             ctx.startActivity(Intent(ctx, PictureActivity::class.java).putExtra("at", at))

@@ -17,8 +17,8 @@ import java.util.concurrent.Executors
  * there is room. A picture is named by a [key] that stays the same when the ticket in its address changes.
  */
 object Pictures {
-    /** One picture of a viewer's list: what to show and what to call it. */
-    class Item(val key: String, val address: String, val title: String, val video: String = "")
+    /** One picture of a viewer's list: what to show and what to call it; [sharp]: where the picture is in full, for a closer look. */
+    class Item(val key: String, val address: String, val title: String, val video: String = "", val sharp: String = "")
 
     /** What the picture viewer shows: set by the screen that opens it (the lists are too long for an intent). */
     @Volatile var shown: List<Item> = emptyList()
@@ -53,6 +53,29 @@ object Pictures {
                 if (view.getTag(R.id.picture_key) != k) return@post
                 if (bmp != null) view.setImageBitmap(bmp) else failed()
             }
+        }
+    }
+
+    /**
+     * Replaces the picture in [view] with the one at [address] at up to [pixels] pixels in all, for a closer look: what the view
+     * shows stays until the sharper one is there, and stays for good when that one cannot be read. Not kept in memory:
+     * one such picture is as large as many of the others.
+     */
+    fun sharper(view: ImageView, rest: Rest?, address: String, pixels: Long) {
+        if (rest == null || address.isEmpty()) return
+        val k = view.getTag(R.id.picture_key) ?: return
+        val had = view.drawable?.intrinsicWidth ?: 0
+        pool.execute {
+            val bmp = try {
+                val bytes = rest.read(address) { stream, _ -> stream.readBytes() }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth.toLong() * bounds.outHeight / (sample * sample) > pixels) sample *= 2
+                if (bounds.outWidth / sample <= had) null // no sharper than what is shown
+                else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
+            if (bmp != null) main.post { if (view.getTag(R.id.picture_key) == k) view.setImageBitmap(bmp) }
         }
     }
 }
