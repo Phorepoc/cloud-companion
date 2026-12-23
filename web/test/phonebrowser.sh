@@ -62,6 +62,9 @@ client /tmp/z5.json /tmp/tz7 "$OUT/scale-open.log" -width 720 -height 1280 -zoom
 # a tall phone's window in the screen's own pixels: the page is laid out for all of it and drawn down to its bottom
 client /tmp/z4.json /tmp/tz6 "$OUT/tall.log" -width 1080 -height 2400 -url $Z -probe "540,2390"
 # on a miss, what the two devices saw
+# a page's question left open for 40 s: the server answers a ping at once all the while (the web app asks every 25 s and closes
+# a connection that has not answered within 10), and the answer given then still reaches the page, in the same tab
+client /tmp/h1.json /tmp/th1 "$OUT/hold.log" -scenario hold -url http://site/phone.html
 for f in cert cert2; do grep "^SUMMARY step=open " "$OUT/$f.log" | cut -c1-400 | sed "s/^/$f: /"; done
 # what the phone saw, step by step (SUMMARY lines of the test client)
 fail=0
@@ -85,6 +88,8 @@ checkf turn turn 'w=760 .* px=0f0,fff ' 'turning the phone lays the page out for
 checkf turn turnback 'w=360 .* px=-,0f0 ' 'turning it back lays it out for the narrow one'
 checkf scale-open open 'w=720 link=40,440,.* px=f00,fff,00f,0f0 zoom=200' 'a view opened at 200% is drawn at it from its first picture'
 checkf tall open 'h=2400 .*w=1080 .* px=fff ' "a tall phone's window is as tall as its screen"
+if grep -q '^HOLD ok open=40s pings=[4-9] ' "$OUT/hold.log"; then echo "ok - pings are answered at once while a page's question waits 40 s ($(grep -o 'worst=[0-9]*ms' "$OUT/hold.log"))"; else echo "not ok - pings while a page's question waits"; tail -3 "$OUT/hold.log" | cut -c1-300; fail=1; fi
+checkf hold after 'title=said:yes ' 'the connection and its tab are still there, and the answer given after 40 s reached the page'
 for f in cookie-a cookie-b cookie-a2 cert cert2; do grep -q '^SUMMARY' "$OUT/$f.log" || { echo "not ok - no summary in $f.log"; fail=1; }; done
 if grep '^SUMMARY step=open ' "$OUT/cookie-a.log" | grep -q 'title=cookie:who=alice'; then echo 'ok - alice sets a cookie'; else echo 'not ok - alice sets a cookie'; fail=1; fi
 if grep '^SUMMARY step=open ' "$OUT/cookie-b.log" | grep -q 'title=cookie: '; then echo 'ok - another device does not see it'; else echo 'not ok - another device does not see it'; fail=1; fi

@@ -127,30 +127,13 @@ func (s *Server) ServeConn(fio FrameIO, remote string) {
 	defer s.unregister(ses)
 	defer func() { ses.close(); log.Info("device views closed") }()
 
-	type frameMsg struct {
-		t   string
-		raw []byte
-	}
-	reqs := make(chan frameMsg, 16)
+	reqs := make(chan frameMsg, reqQueue)
 	ses.queued = func() int { return len(reqs) }
-	go func() { // a dialog reply must be read while a request is blocked on the dialog, so reading is separate
+	go func() {
 		defer close(reqs)
-		for {
-			t, raw, err := fio.Read()
-			if err != nil {
-				log.Info("disconnected", "err", err)
-				cancel()
-				return
-			}
-			if t == proto.TDialogReply {
-				ses.dialogReply(raw)
-				continue
-			}
-			select {
-			case reqs <- frameMsg{t, raw}:
-			case <-ctx.Done():
-				return
-			}
+		if err := readFrames(ctx, fio, c, ses, reqs); err != nil {
+			log.Info("disconnected", "err", err)
+			cancel()
 		}
 	}()
 	for {
@@ -170,6 +153,61 @@ func (s *Server) ServeConn(fio FrameIO, remote string) {
 			if err := op(ctx); err != nil {
 				log.Warn("remote action failed", "err", err)
 			}
+		}
+	}
+}
+
+// frameMsg is a frame as it was read: its type and its bytes.
+type frameMsg struct {
+	t   string
+	raw []byte
+}
+
+// reqQueue is how many requests may wait for the one being handled. The reading stops when that many wait (the sender is then
+// held back by the connection itself), and with it the answers readFrames gives: far more than typing or scrolling ahead of
+// a slow page puts there.
+const reqQueue = 1024
+
+// readFrames reads a connection's frames, in order, into reqs for the loop that handles them one at a time, until reading
+// fails (the error) or ctx ends (nil). That loop can be held for a long time by one request: a page that loads slowly, a
+// page dialog nobody has answered yet. Two kinds of frame must not wait behind it and are answered here:
+//   - a dialog's reply, which is what such a request waits for;
+//   - a ping: its answer tells the other side that the connection is alive, and the web app closes a connection that does
+//     not answer within seconds (web/src/cloud.ts). The pong is written by a goroutine of its own, so a writer that is
+//     stuck (the other side reads nothing) holds back neither the reading nor a dialog's reply; pings that arrive while a
+//     pong is still to be written are answered by that one.
+func readFrames(ctx context.Context, fio FrameIO, c *conn, ses *session, reqs chan<- frameMsg) error {
+	pong := make(chan struct{}, 1)
+	go func() {
+		for {
+			select {
+			case <-pong:
+				c.send(proto.Header{T: proto.TPong})
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	for {
+		t, raw, err := fio.Read()
+		if err != nil {
+			return err
+		}
+		switch t {
+		case proto.TDialogReply:
+			ses.dialogReply(raw)
+			continue
+		case proto.TPing:
+			select {
+			case pong <- struct{}{}:
+			default:
+			}
+			continue
+		}
+		select {
+		case reqs <- frameMsg{t, raw}:
+		case <-ctx.Done():
+			return nil
 		}
 	}
 }

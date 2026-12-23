@@ -61,7 +61,7 @@ func main() {
 	out := flag.String("out", "tiles", "output dir")
 	tap := flag.Bool("tap-first-link", false, "after the first page, tap the first link and report the update")
 	fp := flag.String("fp", "", "expected server certificate fingerprint at pairing (else trust on first use)")
-	scenario := flag.String("scenario", "", "gaps: focus, select, dialog and download steps on the first page")
+	scenario := flag.String("scenario", "", "gaps: focus, select, dialog and download steps on the first page; hold: a dialog left open for 40 s")
 	quality := flag.Int("q", 0, "byte budget: JPEG quality 1-100 (0 = default)")
 	gray := flag.Bool("gray", false, "byte budget: grayscale tiles")
 	typ := flag.String("type", "", "after the first page, type this text into the first input")
@@ -271,11 +271,59 @@ func main() {
 				tapRegion("dialog", *r)
 			}
 		}
+		if *scenario == "hold" && i == 0 {
+			// a page's question left open for 40 s (past the web app's ping and the time it gives the answer), then answered:
+			// the connection and the tab are still there, and the page has gone on with the answer
+			if r := find(sum.regions, func(r proto.Region) bool { return r.Label == "ask" }); r != nil {
+				holdDialog = 40 * time.Second
+				tapRegion("hold", *r)
+				holdDialog = 0
+			}
+			time.Sleep(2 * time.Second)
+			step("after", "(the page after the answer)", func() {
+				proto.Write(nc, proto.Viewport{T: proto.TViewport, V: view, Width: *width + 40, Height: *height})
+			})
+		}
 	}
 	fmt.Printf("TOTAL wire bytes: %d\n", totalWire)
 }
 
 var wconn io.Writer
+
+// holdDialog is how long the "hold" scenario leaves a page's dialog unanswered; its step ends when the answer is sent.
+var holdDialog time.Duration
+
+// holdOpen leaves a dialog open for holdDialog, as a person who looks away does. All the while the server is asked for a sign
+// of life every five seconds, as the web app asks it, and must answer each time within two: the web app closes a connection
+// that does not answer within ten. What else arrives meanwhile is not looked at: the browser gives up the tap that opened the
+// dialog after five seconds and says so.
+func holdOpen(r *counter) {
+	opened := time.Now()
+	pings, worst := 0, time.Duration(0)
+	for time.Since(opened) < holdDialog {
+		asked := time.Now()
+		late := time.AfterFunc(2*time.Second, func() {
+			fatal(fmt.Errorf("no pong within 2 s of a ping, %s after the dialog opened", time.Since(opened).Round(time.Second)))
+		})
+		proto.Write(wconn, proto.Header{T: proto.TPing})
+		for {
+			t, _, err := proto.Read(r)
+			if err != nil {
+				fatal(fmt.Errorf("the connection ended while the dialog was open: %w", err))
+			}
+			if t == proto.TPong {
+				break
+			}
+		}
+		late.Stop()
+		pings++
+		if d := time.Since(asked); d > worst {
+			worst = d
+		}
+		time.Sleep(5 * time.Second)
+	}
+	fmt.Printf("HOLD ok open=%s pings=%d worst=%dms\n", holdDialog, pings, worst.Milliseconds())
+}
 
 var acceptCert bool
 
@@ -381,6 +429,11 @@ func collect(r *counter, dir string, start time.Time) *summary {
 			s.dialogs++
 			if s.dialogs == 1 {
 				s.dlgKind, s.dlgMsg = d.Kind, d.Message
+			}
+			if holdDialog > 0 && s.dialogs == 1 {
+				holdOpen(r)
+				proto.Write(wconn, proto.DialogReply{T: proto.TDialogReply, ID: d.ID, OK: true})
+				return s
 			}
 			ans := proto.DialogReply{T: proto.TDialogReply, ID: d.ID, OK: true, Text: "Zed"}
 			switch d.Kind {

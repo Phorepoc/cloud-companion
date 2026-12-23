@@ -8,7 +8,7 @@ main{padding:64px 12px 12px}.bar{position:sticky;top:44px;background:#ffd;paddin
 <a href="/two.html">Go to page two</a>
 <form action="/two.html"><input name="q" placeholder="type here" autocomplete="off"></form>
 <select id="pick"><option>one</option><option>two</option><option>three</option></select>
-<button id="ask" onclick="document.getElementById('said').textContent=confirm('Sure?')?'yes':'no'">ask</button> <span id="said"></span>
+<button id="ask" onclick="document.getElementById('said').textContent=confirm('Sure?')?'yes':'no';document.title='said:'+document.getElementById('said').textContent">ask</button> <span id="said"></span>
 <button id="tr" onclick="document.title='tap:'+event.isTrusted">trust</button>
 <a href="data:application/octet-stream,hello" download="hello.txt">dl</a> <a href="/phe-download.txt" download>dl2</a>
 <div class="bar">Sticky bar</div>
