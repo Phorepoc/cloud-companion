@@ -46,6 +46,8 @@
         <activity android:name=".ui.MailReadActivity" android:exported="false" />
         <activity android:name=".ui.MailWriteActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ActivityActivity" android:exported="false" />
+        <activity android:name=".ui.SystemActivity" android:exported="false" />
+        <activity android:name=".ui.UpdatesActivity" android:exported="false" />
         <activity android:name=".ui.MusicActivity" android:exported="false" android:launchMode="singleTop" />
         <service android:name=".MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <activity android:name=".ui.CalendarActivity" android:exported="false" />

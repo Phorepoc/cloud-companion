@@ -175,6 +175,10 @@ and open it on the phone. Android asks once whether your browser may install app
   you leave the app, with the phone's own media controls: the notification, the lock screen and a headset's buttons.
 - **Activity**, on a Cloud Companion board, shows what the processor and memory are doing and lists the processes,
   for an admin device.
+- **System**, on a board, shows the board, sets its name, time zone and Wi-Fi country, and switches SSH access on and
+  off, for an admin device.
+- **Updates**, on a board, shows whether a new version is ready, installs it and waits while the server restarts, and
+  switches automatic updates on and off, for an admin device.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
 
