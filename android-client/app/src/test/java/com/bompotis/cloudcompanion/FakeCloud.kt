@@ -57,6 +57,13 @@ class FakeCloud {
     val calls = CopyOnWriteArrayList<String>()
     val refused = CopyOnWriteArrayList<String>()
     val sent = CopyOnWriteArrayList<JSONObject>()
+    /** Files: a folder's entries by its path, each a name and a size (-1: a folder). */
+    val files = mutableMapOf("" to listOf("Documents" to -1L, "notes.txt" to 12L), "Documents" to listOf("a b's.txt" to 5L, "photo.jpg" to 2048L))
+    val uploads = CopyOnWriteArrayList<Triple<String, String, String>>() // folder, name, content
+    val made = CopyOnWriteArrayList<String>()
+    @Volatile var photoFolders = listOf<String>()
+    val read = java.util.concurrent.ConcurrentSkipListSet<String>()
+    val starred = java.util.concurrent.ConcurrentSkipListSet<String>()
     @Volatile var conversations = JSONArray()
     @Volatile var messages = JSONArray()
     @Volatile var socket: WebSocket? = null
@@ -101,7 +108,9 @@ class FakeCloud {
         if (p.size != 6 || p[0] != "v2" || p[1] != dev || revoked) return false
         val ts = p[2].toLongOrNull() ?: return false
         if (Math.abs(System.currentTimeMillis() / 1000 - ts) > 60 || p[3].length !in 16..64) return false
-        if (p[4] != Signer.hex(MessageDigest.getInstance("SHA-256").digest(body))) return false
+        // a form of files is signed without its body ("u"), as the server allows for uploads
+        val form = r.getHeader("Content-Type").orEmpty().startsWith("multipart/form-data")
+        if (p[4] != (if (form) "u" else Signer.hex(MessageDigest.getInstance("SHA-256").digest(body)))) return false
         val want = Signer.hex(Signer.hmac(key, "v2.${p[1]}.${p[2]}.${p[3]}.${p[4]}.${r.method} ${r.path}".toByteArray()))
         if (want != p[5]) return false
         return synchronized(usedSignatures) { usedSignatures.add(p[5]) }
@@ -130,6 +139,11 @@ class FakeCloud {
             if (j.optString("code") != "123456") return bad(401, "That code did not work. Enter the current code from your authenticator app.")
             return json(200, JSONObject().put("dev", dev).put("key", Signer.hex(key)))
         }
+        // a ticket's address needs no signature
+        if (path == "/phe/files/raw") {
+            val t = r.requestUrl!!.queryParameter("t").orEmpty()
+            return if (t.startsWith("ticket-")) MockResponse().setBody("the file $t" + if (r.requestUrl!!.queryParameter("dl") == "1") " to keep" else "") else bad(403, "the link expired")
+        }
         if (!signed(r, body)) { refused += "${r.method} ${r.path}"; return bad(403, "sign in as the owner") }
         calls += "${r.method} ${r.path}"
         return when (path) {
@@ -147,6 +161,64 @@ class FakeCloud {
                 sent += j
                 json(200, JSONObject().put("id", 100 + sent.size).put("key", j.optString("number").filter { it.isDigit() }.takeLast(9)))
             }
+            "/phe/files" -> {
+                val dir = r.requestUrl!!.queryParameter("path").orEmpty()
+                val list = files[dir] ?: return bad(404, "no such folder")
+                json(200, JSONObject().put("path", dir).put("entries", JSONArray(list.map { (name, size) ->
+                    val folder = size < 0
+                    JSONObject().put("name", name).put("path", if (dir.isEmpty()) name else "$dir/$name").put("dir", folder).put("size", if (folder) 0 else size)
+                        .put("mod", "2026-03-01T10:00:00Z").apply { if (!folder) put("type", if (name.endsWith(".jpg")) "image/jpeg" else "text/plain") }
+                })))
+            }
+            "/phe/files/ticket" -> json(200, JSONObject().put("url", "/phe/files/raw?t=ticket-" + JSONObject(String(body)).optString("path").replace("/", "_")))
+            "/phe/files/upload" -> {
+                val dir = r.requestUrl!!.queryParameter("path").orEmpty()
+                if (dir.startsWith("~")) return bad(422, "This folder cannot be changed from here.")
+                // the names and contents of the form's parts
+                val text = String(body, Charsets.ISO_8859_1)
+                val saved = JSONArray()
+                for (m in Regex("name=\"file\"; filename=\"([^\"]*)\"\r\n(?:[^\r]*\r\n)*?\r\n([\\s\\S]*?)\r\n--").findAll(text)) {
+                    uploads += Triple(dir, m.groupValues[1], m.groupValues[2])
+                    saved.put(JSONObject().put("name", m.groupValues[1]))
+                }
+                json(200, JSONObject().put("saved", saved))
+            }
+            "/phe/files/mkdir" -> { made += JSONObject(String(body)).optString("path"); json(200, JSONObject()) }
+            "/phe/photos", "/phe/photos/album" -> {
+                val before = r.requestUrl!!.queryParameter("before").orEmpty()
+                val all = (1..200).map { n -> JSONObject().put("src", if (n % 2 == 0) "f" else "im:1").put("id", "p$n").put("name", "IMG_$n.jpg").put("taken", "2026-02-%02dT10:%02d:00Z".format(28 - n / 10, 59 - n % 60)).put("video", n == 3) }
+                    .sortedByDescending { it.getString("taken") }
+                val rest = if (before.isEmpty()) all else all.filter { it.getString("taken") < before }
+                json(200, JSONObject().put("items", JSONArray(rest.take(150))).put("more", rest.size > 150).put("ticket", "pt 1"))
+            }
+            "/phe/photos/albums" -> json(200, JSONObject().put("ticket", "pt 1").put("albums", JSONArray().put(JSONObject().put("src", "im:1").put("id", "a1").put("name", "Summer").put("count", 12).put("cover", "p1"))))
+            "/phe/photos/folders" -> {
+                if (r.method == "POST") {
+                    if (!admin) return bad(403, "sign in as the owner")
+                    photoFolders = JSONObject(String(body)).optJSONArray("folders").let { a -> (0 until a!!.length()).map { a.getString(it) } }
+                }
+                json(200, JSONObject().put("folders", JSONArray(photoFolders)))
+            }
+            "/phe/feeds" -> json(200, JSONObject()
+                .put("feeds", JSONArray().put(JSONObject().put("url", "https://a.example/feed").put("title", "A blog")).put(JSONObject().put("url", "https://b.example/rss").put("title", "")))
+                .put("posts", JSONArray().put(JSONObject().put("id", "a2").put("feed", "A blog").put("feedURL", "https://a.example/feed").put("title", "Second").put("link", "https://a.example/2").put("published", "2026-03-02T08:00:00Z").put("html", "<p>Two</p>"))
+                    .put(JSONObject().put("id", "a1").put("feed", "A blog").put("feedURL", "https://a.example/feed").put("title", "First").put("link", "https://a.example/1").put("published", "2026-03-01T08:00:00Z").put("summary", "One")))
+                .put("errors", JSONObject().put("https://b.example/rss", "not a feed")))
+            "/phe/feeds/state" -> json(200, JSONObject().put("read", JSONArray(read.toList())).put("starred", JSONArray(starred.toList())))
+            "/phe/feeds/mark" -> {
+                val j = JSONObject(String(body))
+                val ids = j.optJSONArray("ids").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }
+                when (j.optString("op")) {
+                    "read" -> read += ids
+                    "unread" -> read -= ids.toSet()
+                    "star" -> starred += ids
+                    "unstar" -> starred -= ids.toSet()
+                    else -> return bad(400, "op is read, unread, star or unstar, with up to 3000 ids")
+                }
+                json(200, JSONObject())
+            }
+            "/phe/pair/code" -> if (!admin) bad(403, "sign in as the owner") else
+                json(200, JSONObject().put("code", "WXYZ-2345").put("ttl", 600).put("expires", 1700000600).put("admin", JSONObject(String(body)).optBoolean("admin")).put("fingerprint", "ab:cd"))
             "/phe/host" -> json(200, JSONObject().put("available", board))
             "/phe/browser/settings" -> json(200, JSONObject().put("configured", browser))
             "/phe/android/ticket" -> json(200, JSONObject().put("configured", false))

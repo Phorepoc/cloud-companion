@@ -24,9 +24,10 @@ object Signer {
      * The X-Phe-Auth header (v2, internal/webui/auth.go): good for this one request, its address with the query, and its
      * body. [target] is the path and query exactly as they are sent.
      */
-    fun header(creds: Creds, method: String, target: String, body: ByteArray, now: Long = System.currentTimeMillis() / 1000,
+    fun header(creds: Creds, method: String, target: String, body: ByteArray?, now: Long = System.currentTimeMillis() / 1000,
                nonce: String = hex(ByteArray(12).also { random.nextBytes(it) })): String {
-        val bodyHash = hex(MessageDigest.getInstance("SHA-256").digest(body))
+        // a form of files is not part of what is signed ("u"): it is sent as it is read
+        val bodyHash = if (body == null) "u" else hex(MessageDigest.getInstance("SHA-256").digest(body))
         val head = "v2.${creds.dev}.$now.$nonce.$bodyHash"
         return head + "." + hex(hmac(creds.key, "$head.$method $target".toByteArray()))
     }

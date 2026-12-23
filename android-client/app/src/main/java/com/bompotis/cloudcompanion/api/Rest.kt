@@ -2,12 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion.api
 
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import okio.source
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStream
 
 /** The server refused something, or could not be reached; [message] is what the user is told. */
 class ApiException(message: String, val status: Int = 0) : IOException(message)
@@ -23,12 +31,17 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     fun open(method: String, path: String, body: JSONObject? = null): JSONObject = send(null, method, path, body)
 
     private fun send(creds: Creds?, method: String, path: String, body: JSONObject?): JSONObject {
-        val url = address.url(path)
         val bytes = body?.toString()?.toByteArray() ?: ByteArray(0)
-        val req = Request.Builder().url(url).method(method, if (method == "GET") null else bytes.toRequestBody(json))
+        return send(creds, method, path, if (method == "GET") null else bytes.toRequestBody(json), bytes)
+    }
+
+    /** [signedBody]: the bytes the signature covers, or null for a body sent as it is read (a form of files). */
+    private fun send(creds: Creds?, method: String, path: String, body: RequestBody?, signedBody: ByteArray?): JSONObject {
+        val url = address.url(path)
+        val req = Request.Builder().url(url).method(method, body)
         if (creds != null) {
             val target = url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
-            req.header("X-Phe-Auth", Signer.header(creds, method, target, bytes))
+            req.header("X-Phe-Auth", Signer.header(creds, method, target, signedBody))
         }
         val res = try { http.newCall(req.build()).execute() } catch (e: IOException) { throw ApiException(UNREACHABLE) }
         res.use {
@@ -104,7 +117,105 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     fun sendSms(creds: Creds, device: String, number: String, body: String): String =
         call(creds, "POST", "/sms/send", JSONObject().put("device", device).put("number", number).put("body", body)).optString("key")
 
+    /** A path with its query, the values escaped as they are sent. */
+    private fun target(path: String, vararg query: Pair<String, String>): String {
+        val u = address.url(path).newBuilder().apply { for ((k, v) in query) if (v.isNotEmpty()) addQueryParameter(k, v) }.build()
+        return u.encodedPath + (u.encodedQuery?.let { "?$it" } ?: "")
+    }
+
+    /**
+     * Reads what a ticket's address holds (a file, a picture): such an address needs no signature, the ticket in it opens
+     * that one thing for a while. [block] gets the stream and its length (-1 when the server did not say).
+     */
+    fun <T> read(address: String, block: (InputStream, Long) -> T): T {
+        val res = try { http.newCall(Request.Builder().url(this.address.url(address)).build()).execute() } catch (e: IOException) { throw ApiException(UNREACHABLE) }
+        res.use {
+            val body = it.body
+            if (!it.isSuccessful || body == null) throw ApiException(if (it.code == 403 || it.code == 401) EXPIRED else "The server did not send that.", it.code)
+            try { return block(body.byteStream(), body.contentLength()) } catch (e: ApiException) { throw e } catch (e: IOException) { throw ApiException(UNREACHABLE) }
+        }
+    }
+
+    /** The whole address of a ticket's address, for another app to open (a video player). */
+    fun absolute(address: String): String = this.address.url(address).toString()
+
+    // ---- files (internal/webui/files.go) ----
+
+    /** What is in the folder [path] ("" is the top of Files). */
+    fun files(creds: Creds, path: String): List<FileEntry> =
+        call(creds, "GET", target("/phe/files", "path" to path)).optJSONArray("entries").objects().map(FileEntry::of)
+
+    /** An address that opens the file for 12 hours without a signature; with [download] it is sent as a file to keep. */
+    fun fileTicket(creds: Creds, path: String, download: Boolean = false): String =
+        call(creds, "POST", "/phe/files/ticket", JSONObject().put("path", path)).optString("url") + if (download) "&dl=1" else ""
+
+    /** Sends [files] into the folder [dir]; the names they were saved under. */
+    fun upload(creds: Creds, dir: String, files: List<Upload>): List<String> {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+        for (f in files) form.addFormDataPart("file", f.name, object : RequestBody() {
+            override fun contentType(): MediaType? = f.type.toMediaTypeOrNull()
+            override fun contentLength() = f.length
+            override fun writeTo(sink: BufferedSink) { f.open().use { sink.writeAll(it.source()) } }
+        })
+        val j = send(creds, "POST", target("/phe/files/upload", "path" to dir), form.build(), null)
+        return j.optJSONArray("saved").objects().map { it.text("name") }
+    }
+
+    fun makeFolder(creds: Creds, path: String) { call(creds, "POST", "/phe/files/mkdir", JSONObject().put("path", path)) }
+
+    // ---- photos (internal/webui/photos.go) ----
+
+    /** A page of the timeline, or of [album]: 150 photos older than [before] (a photo's `taken`), newest first. */
+    fun photos(creds: Creds, before: String = "", album: PhotoAlbum? = null): PhotoPage {
+        val j = if (album == null) call(creds, "GET", target("/phe/photos", "n" to "150", "before" to before))
+            else call(creds, "GET", target("/phe/photos/album", "n" to "150", "src" to album.src, "id" to album.id, "before" to before))
+        return PhotoPage(j.optJSONArray("items").objects().map(Photo::of), j.optBoolean("more"), j.text("ticket"))
+    }
+
+    /** The albums, and the ticket that opens their covers. */
+    fun albums(creds: Creds): Pair<List<PhotoAlbum>, String> =
+        call(creds, "GET", "/phe/photos/albums").let { it.optJSONArray("albums").objects().map(PhotoAlbum::of) to it.text("ticket") }
+
+    /** The folders of Files that show in Photos. */
+    fun photoFolders(creds: Creds): List<String> = call(creds, "GET", "/phe/photos/folders").optJSONArray("folders").strings()
+
+    /** Owner only. */
+    fun setPhotoFolders(creds: Creds, folders: List<String>): List<String> =
+        call(creds, "POST", "/phe/photos/folders", JSONObject().put("folders", JSONArray(folders))).optJSONArray("folders").strings()
+
+    /**
+     * A picture's address: [size] "thumb", "preview" or "" for the original (a photo folder's files have one size); a
+     * video's own address is its original with [video].
+     */
+    fun photoAddress(ticket: String, src: String, id: String, size: String = "thumb", video: Boolean = false): String =
+        target("/phe/photos/img", "t" to ticket, "src" to src, "id" to id, "size" to (if (src == "f") "" else size), "video" to (if (video && size.isEmpty()) "1" else ""))
+
+    // ---- feeds (internal/webui/feeds.go) ----
+
+    fun feeds(creds: Creds): Feeds {
+        val j = call(creds, "GET", "/phe/feeds")
+        val errors = j.optJSONObject("errors")
+        return Feeds(j.optJSONArray("feeds").objects().map { Feed(it.text("url"), it.text("title")) }, j.optJSONArray("posts").objects().map(Post::of),
+            errors?.keys()?.asSequence()?.associateWith { errors.optString(it) } ?: emptyMap())
+    }
+
+    fun feedMarks(creds: Creds): FeedMarks =
+        call(creds, "GET", "/phe/feeds/state").let { FeedMarks(it.optJSONArray("read").strings().toSet(), it.optJSONArray("starred").strings().toSet()) }
+
+    /** [op]: read, unread, star or unstar. */
+    fun markPosts(creds: Creds, op: String, ids: Collection<String>) {
+        // the server takes up to 3000 ids at once
+        for (part in ids.chunked(3000)) call(creds, "POST", "/phe/feeds/mark", JSONObject().put("op", op).put("ids", JSONArray(part)))
+    }
+
+    // ---- devices (internal/webui: pairing) ----
+
+    /** Owner only: a single-use code for another device; [admin] makes that device an admin too. */
+    fun pairCode(creds: Creds, admin: Boolean): PairCode =
+        call(creds, "POST", "/phe/pair/code", JSONObject().put("admin", admin)).let { PairCode(it.text("code"), it.optInt("ttl"), it.optBoolean("admin"), it.text("fingerprint")) }
+
     companion object {
+        const val EXPIRED = "That could not be opened any more. Go back and open it again."
         const val UNREACHABLE = "Could not reach the server. Check the address and your connection."
     }
 }
