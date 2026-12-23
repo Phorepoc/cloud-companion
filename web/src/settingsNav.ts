@@ -19,6 +19,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     { id: 'connections', title: 'Connections', icon: 'split', color: '#347708', subtitle: 'Accounts and messaging', admin: true },
     { id: 'devices', title: 'Devices', icon: 'window', color: '#F77219', subtitle: 'Paired phones and browsers', admin: true },
     { id: 'features', title: 'Features', icon: 'grid', color: '#7A3FB8', subtitle: 'Turn optional parts on or off', admin: true },
+    { id: 'tailscale', title: 'Tailscale', icon: 'hotspot', color: '#4B5F78', subtitle: 'Access away from home', admin: true },
     { id: 'ai', title: 'AI', icon: 'message', color: '#5B3FB8', subtitle: 'AI services for your phones and apps', admin: true },
     { id: 'services', title: 'Services', icon: 'list', color: '#0D6E9E', subtitle: 'Containers, through Portainer', admin: true },
     { id: 'webbrowser', title: 'Browser', icon: 'globe', color: '#E66000', subtitle: 'Tabs kept loaded', admin: true },

@@ -71,6 +71,8 @@
           </div>
           <HdListItem v-if="shown.on && !shown.core && (shown.settings || []).some((x) => !x.generate)" title="Settings" :subtitle="settingsSummary(shown)"
                       drilldown :disabled="!canSwitch(shown)" :data-test="'feature-edit-' + shown.id" @click="ask(shown)" />
+          <HdListItem v-if="shown.on && shown.id === 'tailscale'" title="Set up Tailscale" :subtitle="health[shown.id]?.message || 'Your account and address'"
+                      drilldown clickable data-test="feature-open-tailscale" @click="openTailscale" />
           <HdListItem v-if="shown.url" :title="'More about ' + shown.title" subtitle="Opens its website" :href="shown.url" target="_blank" rel="noopener noreferrer"
                       drilldown :data-test="'feature-info-' + shown.id" />
         </div>
@@ -99,7 +101,18 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
 import { HdButton, HdListItem, HdProgressBar, HdSectionHeader, HdSheet, HdSquircle, HdStatusState, HdToolIcon } from '@etesian-design/vue'
+import { useRoute, useRouter } from 'vue-router'
 import { state, apiCall } from '../cloud'
+import { settingsPage } from '../settingsNav'
+
+// Tailscale has a page of its own in Settings, beside this one
+const route = useRoute()
+const router = useRouter()
+function openTailscale() {
+  open.value = ''
+  settingsPage.value = 'tailscale'
+  if (route.path.startsWith('/settings')) router.replace('/settings/tailscale')
+}
 
 /* the N9 Store layout: installed first, then what can be added; each row's action at its end, its own page behind the chevron */
 const open = ref('')
@@ -116,6 +129,7 @@ function rowText(f: Feature) {
   if (h?.state === 'parked') return 'Parked: starts when it is opened'
   if (h?.state === 'starting') return 'Starting…'
   if (f.core) return 'Always on'
+  if (h?.state === 'ok' && h.message) return h.message // running, and something to say: Tailscale that isn't connected yet
   if (!f.on && note(f)) return note(f)
   return f.about
 }

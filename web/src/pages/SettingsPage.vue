@@ -1,6 +1,6 @@
 <!-- Copyright The Phorepoc Authors
      SPDX-License-Identifier: AGPL-3.0-only -->
-<!-- Settings: one place for this device and, for the owner, the server (Connections, Devices, Features, AI, Services, Catalogue, Weather, Security). The Etesian
+<!-- Settings: one place for this device and, for the owner, the server (Connections, Devices, Features, Tailscale, AI, Services, Catalogue, Weather, Security). The Etesian
      Settings split (@etesian-design/shell XSettingsSplit): on a wide window or screen a side panel of grouped pages with search
      and the page beside it, as iPad and macOS settings; narrower, the list drills down and the page has Back. Each page has its address
      (/settings/connections); the old /connections, /devices and /catalogue open their page here. -->
@@ -13,6 +13,7 @@
           <DevicesPage v-else-if="id === 'devices'" />
           <CataloguePage v-else-if="id === 'catalogue'" />
           <FeaturesPage v-else-if="id === 'features'" />
+          <TailscalePage v-else-if="id === 'tailscale'" />
           <BackupsPage v-else-if="id === 'backups'" />
           <UpdatesPage v-else-if="id === 'updates'" />
           <SystemPage v-else-if="id === 'system'" />
@@ -40,6 +41,7 @@ const ConnectionsPage = defineAsyncComponent(() => import('./ConnectionsPage.vue
 const DevicesPage = defineAsyncComponent(() => import('./DevicesPage.vue'))
 const CataloguePage = defineAsyncComponent(() => import('./CataloguePage.vue'))
 const FeaturesPage = defineAsyncComponent(() => import('./FeaturesPage.vue'))
+const TailscalePage = defineAsyncComponent(() => import('./TailscalePage.vue'))
 const BackupsPage = defineAsyncComponent(() => import('./BackupsPage.vue'))
 const UpdatesPage = defineAsyncComponent(() => import('./UpdatesPage.vue'))
 const SystemPage = defineAsyncComponent(() => import('./SystemPage.vue'))

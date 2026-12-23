@@ -109,6 +109,8 @@ import BrandLogo from '../components/BrandLogo.vue'
 const router = useRouter()
 // a board's setup page sends the first owner here with the code in the address (/pair?code=...)
 const q = useRoute().query.code
+// chosen in the setup page: Tailscale is connected to the owner's account next (&next=tailscale)
+const after = useRoute().query.next === 'tailscale' ? '/settings/tailscale' : '/browse'
 const code = ref(typeof q === 'string' ? q : '')
 const name = ref('Web browser')
 const status = ref({ owner: false, passkeys: 0 })
@@ -167,7 +169,7 @@ async function doPair() {
 
 async function refreshAccount() { account.value = await signInSettings() }
 async function afterPassword() { await refreshAccount(); stage.value = 'twostep' }
-function done() { router.replace('/browse') }
+function done() { router.replace(after) }
 
 async function doPassword() {
   const r = await run('password', async () => ({ s: await passwordLogin(username.value, password.value, name.value) }))

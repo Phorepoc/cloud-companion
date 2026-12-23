@@ -144,7 +144,7 @@ jobs:
       matrix:
         include:
           - group: desktop
-            suites: desktop widgets feeds settings shapes services
+            suites: desktop widgets feeds settings shapes services tailscale
           - group: sign-in
             suites: csp passkey oauth proxy connection
           - group: chats
