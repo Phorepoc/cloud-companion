@@ -66,6 +66,7 @@ class HomeActivity : Screen() {
             "contacts" -> startActivity(Intent(this, ContactsActivity::class.java))
             "chats" -> startActivity(Intent(this, ChatsActivity::class.java))
             "browse" -> startActivity(Intent(this, BrowserActivity::class.java))
+            "files" -> startActivity(Intent(this, FilesActivity::class.java))
             else -> PlaceholderActivity.start(this, s)
         }
     }

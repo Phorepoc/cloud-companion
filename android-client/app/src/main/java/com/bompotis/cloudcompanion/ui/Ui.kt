@@ -226,6 +226,79 @@ object Ui {
         }
     }
 
+    /**
+     * A row of a list, as every list of the app has them: a squircle picture, a title with a quieter line under it, and on
+     * the right a short note or a button. With [separator] the line under it.
+     */
+    class Row(ctx: Context, separator: Boolean = true) {
+        val view = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val line = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(ctx, 64)
+            setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8))
+            setBackgroundResource(R.drawable.row_bg)
+        }
+        val picture = android.widget.ImageView(ctx)
+        val title: TextView = oneLine(text(ctx, 16f, TEXT, bold))
+        val sub: TextView = oneLine(text(ctx, 14f, SECONDARY))
+        val note: TextView = text(ctx, 12f, SECONDARY).apply { setPadding(dp(ctx, 8), 0, 0, 0) }
+
+        init {
+            line.addView(picture, LinearLayout.LayoutParams(dp(ctx, 43), dp(ctx, 43)))
+            val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 11), 0, 0, 0) }
+            texts.addView(title)
+            texts.addView(sub)
+            line.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            line.addView(note)
+            view.addView(line)
+            if (separator) view.addView(separator(ctx))
+        }
+
+        fun set(titleText: CharSequence, subText: CharSequence = "", noteText: CharSequence = "") {
+            title.text = titleText
+            sub.text = subText
+            sub.visibility = if (subText.isEmpty()) View.GONE else View.VISIBLE
+            note.text = noteText
+            note.visibility = if (noteText.isEmpty()) View.GONE else View.VISIBLE
+        }
+
+        /** A button at the row's right end: an icon of the design language, named for screen readers. */
+        fun button(glyph: String, label: CharSequence, onClick: (View) -> Unit): View {
+            val ctx = view.context
+            val b = android.widget.ImageView(ctx).apply {
+                setImageDrawable(Icons.drawable(glyph, SECONDARY))
+                contentDescription = label
+                setPadding(dp(ctx, 10), dp(ctx, 10), dp(ctx, 10), dp(ctx, 10))
+                setBackgroundResource(R.drawable.row_bg)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener(onClick)
+            }
+            line.addView(b, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 44)))
+            return b
+        }
+    }
+
+    /** A squircle tile with a few letters on it: a file's kind by its ending ("PDF"), where the design language has no icon. */
+    fun letters(text: String, color: Int = 0xFF6A6A6A.toInt()): Drawable = Tile(lighten(color, 0.16f), color, initials = text, textScale = if (text.length > 3) 0.24f else if (text.length > 2) 0.30f else 0.38f)
+
+    /** A section's kind of tile with one of the design language's icons on it. */
+    fun glyph(color: Int, glyph: String): Drawable = Tile.section(color, glyph)
+
+    /** "12 KB", "3.4 MB": a file's size as the web app writes it. */
+    fun size(bytes: Long): String {
+        if (bytes < 1024) return "$bytes B"
+        val units = listOf("KB", "MB", "GB", "TB")
+        var n = bytes.toDouble()
+        var i = -1
+        do { n /= 1024; i++ } while (n >= 1024 && i < units.size - 1)
+        return (if (n < 10) String.format(java.util.Locale.ROOT, "%.1f", n) else Math.round(n).toString()) + " " + units[i]
+    }
+
     /** Clips a view to the N9 squircle (largest centred square). */
     fun squircle(view: View) {
         view.outlineProvider = object : ViewOutlineProvider() {

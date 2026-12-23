@@ -8,4 +8,5 @@
     <item name="field_message" type="id" />
     <item name="field_number" type="id" />
     <item name="field_url" type="id" />
+    <item name="picture_key" type="id" />
 </resources>

@@ -44,6 +44,16 @@ object Icons {
         "close" to "M6 6l12 12M18 6L6 18",
         "info" to "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 11v6M12 7.5h.01",
         "warning" to "M12 3l10 18H2L12 3zM12 10v5M12 18h.01",
+        "more-vert" to "M12 5h.01M12 12h.01M12 19h.01",
+        "check" to "M5 12.5l4.5 4.5L19 7",
+        "edit" to "M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4",
+        "share" to "M12 4v11M7 9l5-5 5 5M5 14v6h14v-6",
+        "star" to "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
+        "lock" to "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4",
+        "clock" to "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7v5l3 2",
+        "location" to "M12 21s-6-5.7-6-11a6 6 0 0 1 12 0c0 5.3-6 11-6 11zM12 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4z",
+        "play" to "M7 4l13 8-13 8z",
+        "undo" to "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
     )
 
     fun path(name: String): Path = PathParser.createPathFromPathData(paths[name] ?: paths.getValue("info"))

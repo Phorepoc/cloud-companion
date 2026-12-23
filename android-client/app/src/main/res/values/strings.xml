@@ -100,4 +100,34 @@
     <string name="download_saved">Saved in Files, Downloads: %1$s</string>
     <string name="page_asks">This page asks:</string>
     <string name="continue_anyway">Continue anyway</string>
+    <string name="files">Files</string>
+    <string name="upload">Upload</string>
+    <string name="download">Download</string>
+    <string name="folder">Folder</string>
+    <string name="another_service">another service</string>
+    <string name="folder_empty">This folder is empty.</string>
+    <string name="folder_empty_upload">This folder is empty. Upload adds files of this phone to it.</string>
+    <string name="more_for">More for %1$s</string>
+    <string name="opening">Opening %1$s…</string>
+    <string name="downloading">Downloading %1$s…</string>
+    <string name="saved_on_phone">Saved in this phone\'s Downloads: %1$s</string>
+    <string name="download_failed">That could not be saved on this phone.</string>
+    <string name="no_app_for_file">No app on this phone opens this kind of file. Download it instead.</string>
+    <string name="no_file_picker">This phone has no app to pick files with.</string>
+    <string name="photos_show">Show in Photos</string>
+    <string name="photos_hide">Stop showing in Photos</string>
+    <string name="photos_shows">%1$s shows in Photos</string>
+    <string name="photos_shows_not">%1$s is not shown in Photos any more</string>
+    <plurals name="uploading">
+        <item quantity="one">Uploading %1$d file…</item>
+        <item quantity="other">Uploading %1$d files…</item>
+    </plurals>
+    <plurals name="uploaded">
+        <item quantity="one">%1$d file uploaded</item>
+        <item quantity="other">%1$d files uploaded</item>
+    </plurals>
+    <string name="n_of_m">%1$d of %2$d</string>
+    <string name="play_video">Play</string>
+    <string name="video_no_picture">A video. Play opens it in this phone\'s player.</string>
+    <string name="picture_failed">This picture could not be loaded.</string>
 </resources>

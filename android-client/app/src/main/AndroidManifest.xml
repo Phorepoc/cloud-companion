@@ -32,6 +32,13 @@
         <activity android:name=".ui.ChatsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ThreadActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.BrowserActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".ui.FilesActivity" android:exported="false" />
+        <activity android:name=".ui.PictureActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
         <activity android:name=".ui.PlaceholderActivity" android:exported="false" />
+
+        <!-- a file opened from Files goes to the app for its kind from this app's own cache, readable for that one view -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/opened_files" />
+        </provider>
     </application>
 </manifest>

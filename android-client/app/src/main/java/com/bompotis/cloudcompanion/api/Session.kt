@@ -259,6 +259,9 @@ class Session(private val store: CredentialStore, private val http: OkHttpClient
         return withContext(Dispatchers.IO) { block(Rest(http, server), c) }
     }
 
+    /** The web API of the server this app is connected to, for what reads a ticket's address on a thread of its own (pictures). */
+    fun rest(): Rest? = address?.let { Rest(http, it) }
+
     companion object {
         const val LOST = "The connection to the server was lost. Trying again…"
     }
