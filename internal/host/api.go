@@ -166,19 +166,7 @@ func (m *Manager) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/tailscale", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, m.Tailscale(r.Context()))
 	})
-	mux.HandleFunc("POST /v1/tailscale/connect", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Name    string `json:"name"`
-			AuthKey string `json:"authKey"`
-			Renew   bool   `json:"renew"`
-		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
-			writeError(w, http.StatusBadRequest, errors.New("bad request")) // never the decoder's words: they may quote the key
-			return
-		}
-		st, err := m.TailscaleConnect(r.Context(), in.Name, in.AuthKey, in.Renew)
-		tailscaleReply(w, st, err)
-	})
+	mux.HandleFunc("POST /v1/tailscale/connect", m.serveTailscaleConnect)
 	mux.HandleFunc("PUT /v1/tailscale/name", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Name string `json:"name"`
@@ -190,10 +178,7 @@ func (m *Manager) Handler() http.Handler {
 		st, err := m.TailscaleRename(r.Context(), in.Name)
 		tailscaleReply(w, st, err)
 	})
-	mux.HandleFunc("POST /v1/tailscale/disconnect", func(w http.ResponseWriter, r *http.Request) {
-		st, err := m.TailscaleDisconnect(r.Context())
-		tailscaleReply(w, st, err)
-	})
+	mux.HandleFunc("POST /v1/tailscale/disconnect", m.serveTailscaleDisconnect)
 	// updates (update.go)
 	mux.HandleFunc("GET /v1/update", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, m.updateInfo())
@@ -263,6 +248,26 @@ func jobReply(w http.ResponseWriter, j *Job, err error) {
 	default:
 		writeJSON(w, http.StatusAccepted, j.Status())
 	}
+}
+
+// the calls that connect and disconnect Tailscale, for Settings and for the setup page (setup.go), which each check who asks
+func (m *Manager) serveTailscaleConnect(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name    string `json:"name"`
+		AuthKey string `json:"authKey"`
+		Renew   bool   `json:"renew"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("bad request")) // never the decoder's words: they may quote the key
+		return
+	}
+	st, err := m.TailscaleConnect(r.Context(), in.Name, in.AuthKey, in.Renew)
+	tailscaleReply(w, st, err)
+}
+
+func (m *Manager) serveTailscaleDisconnect(w http.ResponseWriter, r *http.Request) {
+	st, err := m.TailscaleDisconnect(r.Context())
+	tailscaleReply(w, st, err)
 }
 
 func tailscaleReply(w http.ResponseWriter, st TailscaleStatus, err error) {

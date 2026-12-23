@@ -71,6 +71,14 @@
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 50vh; overflow: auto; background: var(--hd-c-bg, #f2f2f4);
         padding: 8px; border-radius: var(--hd-radius-control, 6px); }
   .hide { display: none; }
+  .also { border-top: 1px solid var(--hd-c-divider, rgba(0,0,0,.1)); margin-top: var(--hd-space-medium, 8px); padding-top: var(--hd-space-page, 16px); }
+  .also .feat { padding: 0; }
+  /* a code is read in dark on white, in dark mode too */
+  .qr:not(.hide) { display: block; } .qr { width: 216px; height: 216px; padding: 8px; background: #fff; border: 1px solid var(--hd-c-divider, rgba(0,0,0,.1));
+        border-radius: var(--hd-radius-control, 6px); image-rendering: pixelated; }
+  .addr { font-size: var(--hd-font-size-large, 19px); overflow-wrap: anywhere; user-select: all; }
+  .card p a:not(.hd-button), .card li a { color: var(--hd-c-accent-text, #1C51AF); }
+  ol { margin: 0 0 12px; padding-left: 1.4em; } ol .done { color: var(--hd-c-fg-secondary, #505050); }
   .steps-nav { display: flex; gap: 8px; justify-content: space-between; margin-top: 8px; }
   .steps-nav #stepNext, .steps-nav #start { margin-left: auto; }
   .review { margin: 0; } .review dt { font-weight: var(--hd-font-weight-bold, 700); margin-top: 8px; } .review dd { margin: 0; color: var(--hd-c-fg-secondary, #505050); }
@@ -148,6 +156,11 @@
     <label for="rPass">Backup password</label><input id="rPass" type="password" autocomplete="off">
     <button type="button" id="rFind" class="hd-button hd-focusable hd-sqf hd-button--accent">Find backups</button>
     <div id="rSnapBox" class="hide"><label for="rSnap">Backup to restore</label><select id="rSnap"></select>
+      <div class="also hide" data-tailscale-offer>
+        <label class="feat"><input type="checkbox" id="rAlsoTailscale"><div><b>Also use Tailscale</b>
+          <small>Adds a second address that also works away from home. You need a Tailscale account, and the Tailscale app on each device you
+            use. If you used it before, connect it again: a backup doesn't have the connection.</small><small data-why class="err"></small></div></label>
+      </div>
       <button type="submit" id="rStart" class="hd-button hd-focusable hd-sqf hd-button--accent">Restore</button></div>
     <button type="button" id="rBack" class="hd-button hd-focusable hd-sqf hd-button--default">Back</button>
     <p id="restoreErr" class="err" role="alert"></p>
@@ -165,6 +178,11 @@
       <h2>Features</h2>
       <p class="muted">Cloud Companion is always on. Add what else to install. You can change this later in Settings → Features.</p>
       <div id="features" class="fcards"></div>
+      <div class="also hide" data-tailscale-offer>
+        <label class="feat"><input type="checkbox" id="alsoTailscale"><div><b>Also use Tailscale</b>
+          <small>Adds a second address that also works away from home, with a certificate browsers trust. You need a Tailscale account, and the
+            Tailscale app on each device you use. The address at home stays. A passkey works only at the address where you add it.</small><small data-why class="err"></small></div></label>
+      </div>
     </section>
     <section class="card" id="sshCard" data-step="ssh">
       <h2>SSH</h2>
@@ -197,10 +215,55 @@
     <p id="workLine"></p>
   </section>
 
+  <!-- Tailscale, when it was chosen: the states and their words come from the manager (tailscale_words.go) -->
+  <section id="connect" class="card hide">
+    <p class="muted">Cloud Companion is running. This connects it to Tailscale.</p>
+    <div role="status">
+      <h2 id="tsTitle"></h2>
+      <p id="tsText"></p>
+      <ol id="tsSteps" class="hide"></ol>
+    </div>
+    <img id="tsQr" class="qr hide" alt="QR code of Tailscale's sign-in page">
+    <form id="tsForm" class="hide">
+      <div id="tsNameBox"><label for="tsName">Name of this server</label><input id="tsName" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="tsNameHelp">
+        <p id="tsNameHelp" class="muted"></p></div>
+      <div id="tsKeyBox" class="hide"><label for="tsKey">Auth key</label><input id="tsKey" type="password" autocomplete="off" aria-describedby="tsKeyHelp">
+        <p id="tsKeyHelp" class="muted"></p>
+        <p class="muted">This page isn't encrypted, so someone on your home network could read the key. With Reusable off, it's worth
+          nothing once this server has used it.</p>
+        <p id="tsKeyHow" class="muted"></p></div>
+      <button type="submit" id="tsConnect" class="hd-button hd-focusable hd-sqf hd-button--accent">Connect</button>
+      <button type="button" id="tsUseKey" class="hd-button hd-focusable hd-sqf hd-button--default">Use an auth key</button>
+    </form>
+    <a id="tsLink" href="#" target="_blank" rel="noopener noreferrer" class="hide hd-button hd-focusable hd-sqf hd-button--accent"></a>
+    <button type="button" id="tsNewLink" class="hide hd-button hd-focusable hd-sqf hd-button--default">Get a new link</button>
+    <button type="button" id="tsCancel" class="hide hd-button hd-focusable hd-sqf hd-button--default">Cancel</button>
+    <p id="tsAfter" class="muted" style="margin-top:12px"></p>
+    <p id="tsAccount" class="muted hide"></p>
+    <p id="tsErr" class="err" role="alert"></p>
+    <div class="also">
+      <p class="muted">You can also connect later, in Settings → Tailscale. The address at home works either way.</p>
+      <button type="button" id="tsLater" class="hd-button hd-focusable hd-sqf hd-button--default" style="margin-top:0">Skip</button>
+    </div>
+  </section>
+
   <section id="done" class="card hide">
     <h2 class="ok">Ready</h2>
     <p>Cloud Companion is running. Open it to finish setup. This browser becomes its owner.</p>
-    <p id="tailscale" class="hide">Next, connect it to your Tailscale account in Settings → Tailscale.</p>
+    <p id="tsNot" class="hide"><span></span> <button type="button" id="tsNow" class="hd-button hd-focusable hd-sqf hd-button--default hd-button--small" style="margin:0">Connect now</button></p>
+    <div id="tsReady" class="hide">
+      <h2>With Tailscale</h2>
+      <p id="tsUrl" class="addr"></p>
+      <p class="muted">For your devices with the Tailscale app, at home and away.</p>
+      <p id="tsReach" role="status"></p>
+      <a id="tsOpen" class="hide hd-button hd-focusable hd-sqf hd-button--accent">Open Cloud Companion</a>
+      <button type="button" id="tsOther" class="hide hd-button hd-focusable hd-sqf hd-button--default">Use another account</button>
+      <div class="also" style="margin-top:16px">
+        <h2>At home</h2>
+        <p id="homeUrl" class="addr"></p>
+        <p class="muted">Doesn't need Tailscale. Use it if Tailscale ever has a problem.</p>
+      </div>
+    </div>
     <a id="open" href="#" class="hd-button hd-focusable hd-sqf hd-button--accent">Open Cloud Companion</a>
     <div id="secure" class="hide" style="margin-top:1em">
       <p class="muted">The connection is private (HTTPS), but your browser will warn you once, because the certificate is this device's own and not from a company the browser knows. That is expected: choose to continue (it may be under "Advanced").</p>
@@ -224,7 +287,7 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id)
-const show = (...ids) => { for (const s of ['locked', 'network', 'joining', 'choose', 'restore', 'setup', 'working', 'done', 'recovery']) $(s).classList.toggle('hide', !ids.includes(s)) }
+const show = (...ids) => { for (const s of ['locked', 'network', 'joining', 'choose', 'restore', 'setup', 'working', 'connect', 'done', 'recovery']) $(s).classList.toggle('hide', !ids.includes(s)) }
 async function call(method, path, body) {
   const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
   const j = await r.json().catch(() => ({}))
@@ -238,6 +301,10 @@ function fillSetup(st) {
   if (sshOffered !== !!st.ssh) { sshOffered = !!st.ssh; showStep() }
   if (filled) return
   filled = true
+  for (const o of document.querySelectorAll('[data-tailscale-offer]')) {
+    const t = st.tailscaleOffer
+    o.classList.toggle('hide', !t); o.querySelector('input').disabled = !t?.fits; o.querySelector('[data-why]').textContent = t?.fits ? '' : t?.why || ''
+  }
   const box = $('features')
   for (const f of st.features || []) {
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e }
@@ -281,6 +348,82 @@ function lastLine(job) {
   const l = [...(job?.log || [])].reverse().find((x) => x.trim() && !x.startsWith('docker '))
   return l ? l.trim() : 'Working…'
 }
+// Tailscale's words: **bold** and [link](https://...)
+function words(el, text) {
+  if (el.dataset.words === text) return
+  el.dataset.words = text; el.textContent = ''
+  for (const p of (text || '').split(/(\*\*.+?\*\*|\[.+?\]\(https:.+?\))/)) {
+    const l = /^\[(.+)\]\((https:.+)\)$/.exec(p)
+    if (l) { const a = document.createElement('a'); a.href = l[2]; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = l[1]; el.append(a) }
+    else if (p.startsWith('**')) { const b = document.createElement('b'); b.textContent = p.slice(2, -2); el.append(b) }
+    else el.append(p)
+  }
+}
+let tsBusy = false, useKey = false, tsShown = ''
+function showConnect(t) {
+  const w = t.words || {}, hide = (id, no) => $(id).classList.toggle('hide', no)
+  if (t.state !== tsShown) { tsShown = t.state; if (!tsBusy) $('tsErr').textContent = '' }
+  $('connect').dataset.state = t.state; $('connect').dataset.https = t.https || ''
+  words($('tsTitle'), w.title); $('tsTitle').className = w.kind === 'bad' ? 'err' : ''
+  words($('tsText'), w.text || t.message || ''); words($('tsAfter'), w.after || (t.https === 'failed' ? t.httpsError : ''))
+  const steps = JSON.stringify(w.steps || [])
+  if ($('tsSteps').dataset.steps !== steps) {
+    $('tsSteps').dataset.steps = steps; $('tsSteps').textContent = ''
+    for (const x of w.steps || []) { const li = document.createElement('li'); words(li, x.text + (x.done ? ' Done.' : '')); li.className = x.done ? 'done' : ''; $('tsSteps').append(li) }
+  }
+  hide('tsSteps', !w.steps)
+  if (t.qr && $('tsQr').getAttribute('src') !== t.qr) $('tsQr').src = t.qr
+  hide('tsQr', !t.qr)
+  if (w.link) { $('tsLink').href = w.link.url; $('tsLink').textContent = w.link.label }
+  hide('tsLink', !w.link)
+  hide('tsForm', !w.connect); $('tsConnect').textContent = tsBusy ? 'Connecting…' : w.connect && useKey ? 'Connect' : w.connect || ''
+  hide('tsNameBox', t.state !== 'signed-out'); if (!$('tsName').value) $('tsName').value = t.name || ''
+  hide('tsKeyBox', !useKey); $('tsUseKey').textContent = useKey ? 'Sign in instead' : 'Use an auth key'
+  if (t.form) { words($('tsNameHelp'), t.form.nameHelp); words($('tsKeyHelp'), t.form.keyHelp); words($('tsKeyHow'), t.form.keyHow) }
+  hide('tsNewLink', t.state !== 'waiting')
+  $('tsCancel').textContent = t.account ? 'Use another account' : 'Cancel'
+  hide('tsCancel', !(t.state === 'waiting' || t.state === 'approval' || (t.state === 'connected' && t.account)))
+  $('tsAccount').textContent = t.account ? 'Signed in as ' + t.account + '.' : ''; hide('tsAccount', !t.account)
+  for (const b of ['tsConnect', 'tsUseKey', 'tsNewLink', 'tsCancel']) $(b).disabled = tsBusy
+  show('connect')
+}
+async function tsAsk(path, body) {
+  tsBusy = true; $('tsErr').textContent = ''
+  for (const b of ['tsConnect', 'tsUseKey', 'tsNewLink', 'tsCancel']) $(b).disabled = true
+  try { await call('POST', '/api/tailscale/' + path, body || {}); useKey = false } catch (err) { $('tsErr').textContent = err.message.replace(/([^.])$/, '$1.') } finally { tsBusy = false }
+  refresh()
+}
+// Whether this browser can open the board's Tailscale address: it answers, with a certificate the browser trusts. Asked again until
+// it does. The owner's code is not part of the question, and not on the button before the answer.
+let reached = '', reaching = false
+async function reach(t) {
+  if (reaching || reached === t.url) return
+  reaching = true
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 6000)
+  try { await fetch(t.url + '/', { mode: 'no-cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: stop.signal }); reached = t.url } catch { /* not yet */ }
+  clearTimeout(timer); reaching = false
+}
+// The end: the address at home as ever; with Tailscale connected, that address first, once this browser can open it
+function showDone(st) {
+  const t = st.tailscale, on = !!(t && t.url)
+  $('tsNot').classList.toggle('hide', !t || on)
+  if (t && !on) {
+    $('tsNow').classList.toggle('hide', t.state === 'off')
+    $('tsNot').firstElementChild.textContent = t.state === 'off' ? 'Tailscale couldn\'t be installed. Try again in Settings → Features.' : 'Tailscale isn\'t connected yet. You can do it later in Settings → Tailscale.'
+  }
+  $('tsReady').classList.toggle('hide', !on)
+  $('open').className = 'hd-button hd-focusable hd-sqf hd-button--' + (on ? 'default' : 'accent')
+  $('open').textContent = on ? 'Open at the home address' : 'Open Cloud Companion'
+  if (on) {
+    reach(t)
+    const ok = reached === t.url
+    $('tsUrl').textContent = t.url; $('homeUrl').textContent = st.open.split('#')[0].replace(/\/$/, '')
+    words($('tsReach'), ok ? 'This device can open it.' : 'This device can\'t open it yet. Install [the Tailscale app](https://tailscale.com/download) here and sign in' + (t.account ? ' as **' + t.account + '**' : ' to the same account') + '. This page keeps checking. You can also open the home address now.')
+    if (ok) $('tsOpen').href = t.open; else $('tsOpen').removeAttribute('href')
+    $('tsOpen').classList.toggle('hide', !ok); $('tsOther').classList.toggle('hide', ok)
+  }
+  show('done')
+}
 let sending = false // Set up was pressed and its request is still out: keep the working card
 async function refresh() {
   if (sending) return
@@ -301,6 +444,11 @@ async function refresh() {
     if (st.job && st.job.state === 'failed') $('recErr').textContent = 'Couldn\'t start it: ' + (st.job.error || '')
     return show('recovery')
   }
+  if (st.phase === 'done' && st.resume) { // the board restarted, or this is another browser
+    $('lockTitle').textContent = 'Continue setup'; $('lockText').textContent = 'Enter the recovery passphrase you chose during setup.'
+    $('secretLabel').textContent = 'Recovery passphrase'; $('secret').type = 'password'; $('secretBox').classList.remove('hide'); $('unlockBtn').classList.remove('hide')
+    return show('locked')
+  }
   if (!st.unlocked) {
     $('lockTitle').textContent = 'Welcome'
     if (st.needsCode) { $('lockText').textContent = 'Enter the setup code from the cloud-setup.txt file on the memory card.'; $('secretBox').classList.remove('hide') }
@@ -310,10 +458,10 @@ async function refresh() {
   }
   if (st.phase === 'done') {
     $('open').href = st.open
-    $('tailscale').classList.toggle('hide', !st.tailscale)
     $('secure').classList.toggle('hide', !st.fallback)
     if (st.fallback) { $('fallback').href = st.fallback; $('fallback').textContent = st.fallback.split('#')[0]; $('fingerprint').textContent = st.fingerprint || 'not ready yet, reload this page in a moment' }
-    return show('done')
+    const t = st.tailscale
+    return t && !t.url && !t.later && t.state !== 'off' ? showConnect(t) : showDone(st)
   }
   if (st.job && st.job.state === 'running') { $('workLine').textContent = lastLine(st.job); return show('working') }
   const net = st.network
@@ -358,6 +506,7 @@ function checkStep() {
 function fillReview() {
   const feats = [...document.querySelectorAll('#features input:checked')].map((c) => c.closest('.fcard').querySelector('b').textContent)
   const rows = [['Features', ['Cloud Companion', ...feats].join(', ')]]
+  if ($('alsoTailscale').checked) rows.push(['Tailscale', 'Added. You connect it here after the download'])
   if (sshOffered) rows.push(['SSH', $('sshOn').checked ? 'On, user name ' + $('sshUser').textContent : 'Off'])
   rows.push(['Time zone', $('tz').value])
   $('review').textContent = ''
@@ -371,6 +520,7 @@ $('setup').onsubmit = async (e) => {
   // an error from the server (a too-short password, a time zone…) takes the person back to the card it is about
   const back = (msg) => { step = /passphrase/i.test(msg) ? 0 : /SSH/.test(msg) ? steps().indexOf('ssh') : /zone/i.test(msg) ? steps().indexOf('tz') : step; showStep() }
   const features = [...document.querySelectorAll('#features input:checked')].map((c) => c.value)
+  if ($('alsoTailscale').checked) features.push('tailscale')
   // the request saves the passphrase and starts the job, which takes a while on a board: show the work at once
   sending = true; $('start').disabled = true; $('workTitle').textContent = 'Setting up'; $('workLine').textContent = 'Saving your choices…'; show('working')
   try { await call('POST', '/api/setup', { passphrase: $('pass1').value, features, timeZone: $('tz').value, ssh: $('sshOn').checked ? { password: $('sshPass').value } : null }); refresh() }
@@ -420,11 +570,23 @@ $('rFind').onclick = async () => {
 }
 $('restore').onsubmit = async (e) => {
   e.preventDefault(); $('restoreErr').textContent = ''
-  try { await call('POST', '/api/restore', { dest: rDest(), snapshot: $('rSnap').value }); mode = 'new'; $('workTitle').textContent = 'Restoring'; refresh() } catch (err) { $('restoreErr').textContent = err.message }
+  try { await call('POST', '/api/restore', { dest: rDest(), snapshot: $('rSnap').value, tailscale: $('rAlsoTailscale').checked }); mode = 'new'; $('workTitle').textContent = 'Restoring'; refresh() } catch (err) { $('restoreErr').textContent = err.message }
 }
 $('retry').onclick = async () => { $('recErr').textContent = ''; try { await call('POST', '/api/retry'); refresh() } catch (err) { $('recErr').textContent = err.message } }
 $('logs').onclick = async () => { try { const j = await call('GET', '/api/logs'); $('log').textContent = j.log || '(empty)'; $('log').classList.remove('hide') } catch (err) { $('recErr').textContent = err.message } }
 $('reboot').onclick = async () => { if (!confirm('Restart the device now?')) return; try { await call('POST', '/api/reboot'); $('recErr').textContent = 'Restarting. Reload this page in a few minutes.' } catch (err) { $('recErr').textContent = err.message } }
+$('tsForm').onsubmit = (e) => {
+  e.preventDefault()
+  const authKey = $('tsKey').value.trim(); $('tsKey').value = '' // not kept on the page either
+  if (useKey && !authKey) { $('tsErr').textContent = 'Enter an auth key.'; return }
+  $('tsConnect').textContent = 'Connecting…'
+  tsAsk('connect', { name: tsShown === 'signed-out' ? $('tsName').value.trim() : '', authKey })
+}
+$('tsUseKey').onclick = () => { useKey = !useKey; $('tsKey').value = ''; $('tsErr').textContent = ''; refresh() }
+$('tsNewLink').onclick = () => tsAsk('connect', { renew: true })
+$('tsCancel').onclick = $('tsOther').onclick = () => tsAsk('cancel')
+$('tsLater').onclick = () => tsAsk('later', { later: true })
+$('tsNow').onclick = () => tsAsk('later', { later: false })
 refresh()
 showStep()
 $('sshOn').onchange = () => $('sshBox').classList.toggle('hide', !$('sshOn').checked)

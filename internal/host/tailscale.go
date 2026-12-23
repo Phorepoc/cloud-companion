@@ -4,9 +4,12 @@
 package host
 
 // The Tailscale feature (docs/tailscale.md, docker-compose.tailscale.yml): Tailscale's daemon in phe-tailscale, driven here through
-// its own command line. The owner connects it to their account in Settings, Tailscale: this file starts the sign-in, says how it is
+// its own command line. The owner connects it to their account in Settings, Tailscale, or in the board's setup: this file starts the sign-in, says how it is
 // going, and keeps what the tailnet can reach as it should be: HTTPS on 443 in front of the web app (Tailscale Serve, with
 // Tailscale's certificate) and the phone port 7400. Nothing else: no Funnel, no routes, no exit node, no SSH.
+//
+// It is a second way in, beside the address at home with the board's own certificate (tls.go), and changes nothing about that one:
+// if Tailscale is down, signed out or set up wrong, the address at home is how the owner gets in.
 //
 // All that lasts is in Tailscale's own state, the volume phecloud-tailscale. The manager keeps no key and no copy.
 
@@ -66,6 +69,10 @@ type TailscaleStatus struct {
 
 	KeyExpiry   *time.Time `json:"keyExpiry,omitempty"` // when this machine has to sign in again; nil = never
 	KeyExpiring bool       `json:"keyExpiring,omitempty"`
+
+	Words *TailscaleWords `json:"words,omitempty"` // the state for a person (tailscale_words.go)
+	Form  *TailscaleForm  `json:"form,omitempty"`
+	Home  string          `json:"home,omitempty"` // the other way in: the address at home
 }
 
 // tailscaleJSON is the part of `tailscale status --json` used here (ipn/ipnstate.Status).
@@ -128,6 +135,17 @@ func (m *Manager) tailscaleStatus(ctx context.Context) (*tailscaleJSON, error) {
 // Tailscale is how the connection is now. On the way it puts right what the tailnet can reach (tailscaleServe), so a machine that
 // was just signed in, approved or renamed, or a tailnet where HTTPS was just switched on, needs nothing more from the owner.
 func (m *Manager) Tailscale(ctx context.Context) TailscaleStatus {
+	st := m.tailscaleNow(ctx)
+	st.Words, st.Form = st.words(), &tailscaleForm
+	if st.State != "busy" {
+		if st.Home = tailscaleHome; !m.On(TLSFeature) {
+			st.Home = tailscaleHomePlain
+		}
+	}
+	return st
+}
+
+func (m *Manager) tailscaleNow(ctx context.Context) TailscaleStatus {
 	if m.Busy() { // a job holds m.mu for as long as it takes: say so instead of waiting with it
 		if !m.mu.TryLock() {
 			return TailscaleStatus{State: "busy"}

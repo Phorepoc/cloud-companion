@@ -79,8 +79,9 @@ type Setup struct {
 	doneAt    time.Time
 	srv       *http.Server
 	net       netState
-	owner     string // the token of the browser that ran setup or restore: the only one handed the owner's link at the end
-	restored  bool   // set up from a backup: the owner and their devices are back, so no owner code to hand over
+	owner     string         // the token of the browser that ran setup or restore: the only one handed the owner's link at the end
+	restored  bool           // set up from a backup: the owner and their devices are back, so no owner code to hand over
+	ts        *tailscaleStep // Tailscale was chosen and the board has no owner yet (setup_tailscale.go)
 	Now       func() time.Time
 }
 
@@ -104,8 +105,12 @@ func (s *Setup) Start() {
 	defer s.mu.Unlock()
 	s.tokens = map[string]time.Time{}
 	s.fails, s.lockUntil = map[string]int{}, map[string]time.Time{}
+	s.ts = s.loadTailscale()
 	if s.M.SetUp() {
 		s.phase = PhaseOff
+		if s.ts != nil { // the board went off before its owner was done here: on with Tailscale, or to "Ready"
+			s.phase, s.doneAt, s.restored = PhaseDone, s.now(), s.ts.Restored
+		}
 	} else {
 		s.phase = PhaseSetup
 	}
@@ -134,11 +139,16 @@ func (s *Setup) Tick(ctx context.Context) {
 	case PhaseSetup:
 		if s.job != nil && s.job.Status().State == "done" && healthy {
 			s.phase, s.doneAt = PhaseDone, now
+			// Tailscale is on in the backup too: this board has to be connected again, as its identity there isn't in a backup
+			if s.ts == nil && s.restored && s.M.On(TailscaleFeature) {
+				s.saveTailscale(&tailscaleStep{Restored: true})
+			}
 		}
 	case PhaseDone, PhaseOff:
 		// the done page (with the first-owner link) stays until someone has paired, and at least HandOver
 		if s.phase == PhaseDone && now.Sub(s.doneAt) > s.HandOver && (s.Owned == nil || s.Owned()) {
 			s.phase = PhaseOff
+			s.saveTailscale(nil)
 		}
 		if healthy || s.M.Busy() {
 			s.badSince = time.Time{}
@@ -150,6 +160,9 @@ func (s *Setup) Tick(ctx context.Context) {
 	case PhaseRecovery:
 		if healthy && (s.job == nil || s.job.Status().State != "running") {
 			s.phase, s.badSince = PhaseOff, time.Time{}
+			if s.ts != nil { // the setup wasn't finished before
+				s.phase, s.doneAt = PhaseDone, now
+			}
 		}
 	}
 }
@@ -256,7 +269,8 @@ func (s *Setup) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src data:; img-src data:")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src data:; img-src data:; "+
+			"connect-src 'self' https://*.ts.net") // the page looks whether this browser can open the board's Tailscale address
 		w.Write(setupPage)
 	})
 	mux.HandleFunc("GET /setup.css", func(w http.ResponseWriter, r *http.Request) {
@@ -267,6 +281,11 @@ func (s *Setup) Handler() http.Handler {
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		phase, job, unlocked, restored, owner := s.phase, s.job, s.unlocked(r), s.restored, s.isOwner(r)
+		var step *tailscaleStep
+		if s.ts != nil && phase == PhaseDone {
+			x := *s.ts
+			step = &x
+		}
 		s.mu.Unlock()
 		out := map[string]any{"phase": phase, "unlocked": unlocked, "board": s.M.Board}
 		if phase == PhaseSetup {
@@ -277,10 +296,17 @@ func (s *Setup) Handler() http.Handler {
 			}
 			out["windowOpen"] = s.setupCode() == "" && s.Uptime() < s.Window
 		}
+		if step != nil {
+			out["resume"] = !owner // the recovery passphrase lets this browser go on
+		}
 		if unlocked {
 			var fs []FeatureInfo
 			for _, f := range s.M.Features() {
-				if !f.Core && !f.Later && !f.InSetup {
+				if f.ID == TailscaleFeature { // a choice of its own, beside the board's own certificate
+					if phase == PhaseSetup {
+						out["tailscaleOffer"] = map[string]any{"fits": f.Fits, "why": f.Why}
+					}
+				} else if !f.Core && !f.Later && !f.InSetup {
 					fs = append(fs, f)
 				}
 			}
@@ -309,7 +335,9 @@ func (s *Setup) Handler() http.Handler {
 					cancel()
 				}
 				out["restored"] = restored
-				out["tailscale"] = s.M.On(TailscaleFeature)
+				if step != nil {
+					out["tailscale"] = s.tailscale(r, step, restored)
+				}
 			}
 		}
 		writeJSON(w, http.StatusOK, out)
@@ -351,6 +379,8 @@ func (s *Setup) Handler() http.Handler {
 			}
 		case PhaseRecovery:
 			ok = s.checkPassphrase(in.Secret)
+		case PhaseDone: // closed, or restarted, while connecting Tailscale: who chose the passphrase in setup goes on
+			ok = s.ts != nil && s.checkPassphrase(in.Secret)
 		}
 		if !ok {
 			if s.fails[from]++; s.fails[from] >= 10 {
@@ -373,6 +403,9 @@ func (s *Setup) Handler() http.Handler {
 			}
 		}
 		s.tokens[tok] = s.now()
+		if s.phase == PhaseDone {
+			s.owner = tok
+		}
 		http.SetCookie(w, &http.Cookie{Name: "phehost", Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		writeJSON(w, http.StatusOK, map[string]any{})
 	})
@@ -445,6 +478,12 @@ func (s *Setup) Handler() http.Handler {
 				}
 			}
 		}
+		// kept before the work starts: a board that goes off in the middle still knows that Tailscale is to be connected
+		var step *tailscaleStep
+		if slices.Contains(in.Features, TailscaleFeature) {
+			step = &tailscaleStep{}
+		}
+		s.saveTailscale(step)
 		j, err := s.M.Choose(in.Features, nil)
 		if err != nil {
 			writeError(w, http.StatusConflict, err)
@@ -484,8 +523,9 @@ func (s *Setup) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /api/restore", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Dest     Destination `json:"dest"`
-			Snapshot string      `json:"snapshot"`
+			Dest      Destination `json:"dest"`
+			Snapshot  string      `json:"snapshot"`
+			Tailscale bool        `json:"tailscale"` // add Tailscale to what the backup has
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 			writeError(w, http.StatusBadRequest, err)
@@ -497,14 +537,25 @@ func (s *Setup) Handler() http.Handler {
 		if !s.restoreAllowed(w, r) {
 			return
 		}
-		j, err := s.M.Restore(in.Dest, in.Snapshot)
+		var add []string
+		var step *tailscaleStep
+		if f := s.M.Cat.Get(TailscaleFeature); in.Tailscale && f != nil {
+			if ok, why := f.Fits(s.M.Board); !ok {
+				writeError(w, http.StatusBadRequest, fmt.Errorf("%s: %s", f.Title, why))
+				return
+			}
+			add, step = []string{f.ID}, &tailscaleStep{Restored: true}
+		}
+		j, err := s.M.Restore(in.Dest, in.Snapshot, add...)
 		if err != nil {
 			writeError(w, http.StatusConflict, err)
 			return
 		}
+		s.saveTailscale(step)
 		s.job, s.restored, s.owner = j, true, token(r)
 		writeJSON(w, http.StatusAccepted, j.Status())
 	})
+	s.tailscaleCalls(mux)
 	mux.HandleFunc("POST /api/wifi", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			SSID     string `json:"ssid"`
@@ -676,12 +727,12 @@ func (s *Setup) ownerLink(r *http.Request, restored, https bool) string {
 	if restored {
 		return base
 	}
-	link := base + "#/pair?code=" + s.M.Value("core", "first-owner")
-	if s.M.On(TailscaleFeature) {
-		link += "&next=tailscale" // connecting it is the owner's next step (PairPage.vue)
-	}
-	return link
+	return base + s.firstOwner()
 }
+
+// firstOwner is the pairing page with the first owner's code, after an address of Cloud Companion. The code is behind the #: the
+// browser keeps that part to itself.
+func (s *Setup) firstOwner() string { return "#/pair?code=" + s.M.Value("core", "first-owner") }
 
 var zoneName = regexp.MustCompile(`^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$`)
 

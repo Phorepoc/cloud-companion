@@ -565,8 +565,9 @@ func (m *Manager) writeStage(stage string, vols []volumeInfo) error {
 }
 
 // Restore brings a board back from a backup: the volumes (made again with their compose labels), the manager's state and the
-// compose project's settings; then it starts the features as they were. Only on a board that is not set up.
-func (m *Manager) Restore(d Destination, snapshot string) (*Job, error) {
+// compose project's settings; then it starts the features as they were, and with them those chosen beside the backup (add). Only on
+// a board that is not set up.
+func (m *Manager) Restore(d Destination, snapshot string, add ...string) (*Job, error) {
 	if m.SetUp() {
 		return nil, errors.New("This server is already set up")
 	}
@@ -595,11 +596,40 @@ func (m *Manager) Restore(d Destination, snapshot string) (*Job, error) {
 			if err = m.Load(); err == nil {
 				err = m.apply(ctx, m.cloneState(), j)
 			}
+			if err == nil {
+				m.addRestored(ctx, add, j)
+			}
 			m.mu.Unlock()
 		}
 		j.finish(err)
 	}()
 	return j, nil
+}
+
+// addRestored switches features on after a restore. The backup is back by then and can't be restored a second time: a feature that
+// doesn't start is left out, and can be installed later. m.mu is held.
+func (m *Manager) addRestored(ctx context.Context, add []string, j *Job) {
+	next, more := m.cloneState(), false
+	for _, id := range add {
+		if next.Features[id] == nil {
+			next.Features[id], more = map[string]string{}, true
+		}
+	}
+	if !more {
+		return
+	}
+	err := m.apply(ctx, next, j)
+	if err == nil {
+		err = m.save(next)
+	}
+	if err == nil {
+		m.state = next
+		return
+	}
+	fmt.Fprintf(j, "%s couldn't be installed: %v\n", strings.Join(add, ", "), err)
+	if err := m.apply(ctx, m.cloneState(), j); err != nil {
+		fmt.Fprintf(j, "going back failed too: %v\n", err)
+	}
 }
 
 func (m *Manager) restore(ctx context.Context, d Destination, snapshot string, j *Job) error {
