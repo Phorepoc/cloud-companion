@@ -254,6 +254,9 @@ class Session(private val store: CredentialStore, private val http: OkHttpClient
         get() = socket?.view ?: 1
         set(v) { socket?.view = v }
 
+    /** Work that must end even when the screen that started it has gone (a deletion whose Undo was not taken). */
+    fun later(block: suspend () -> Unit) { scope.launch { try { block() } catch (e: ApiException) { /* the next load shows what is there */ } } }
+
     /** A call of the web API signed by this device, off the main thread. */
     suspend fun <T> api(block: (Rest, Creds) -> T): T {
         val server = address

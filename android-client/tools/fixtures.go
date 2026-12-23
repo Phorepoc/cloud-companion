@@ -68,6 +68,21 @@ func main() {
 		{Href: "/dav/cal/owner/default/2.ics", ETag: "\"e2\"", Title: "Trip", Start: "2026-03-12", End: "2026-03-15", AllDay: true, Notes: "Pack light", Recurs: true},
 	}})
 	out("hubres-event", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Event: &proto.Event{Href: "/dav/cal/owner/default/3.ics", ETag: "\"e3\"", Title: "Lunch", Start: "2026-05-04T09:00:00Z"}})
+	out("hubres-folders", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Folders: []proto.MailFolder{
+		{ID: "f9", Name: "Zebra"}, {ID: "f3", Name: "Sent", Role: "sent", Total: 1}, {ID: "f1", Name: "Inbox", Role: "inbox", Total: 37, Unread: 2},
+		{ID: "f6", Name: "Trash", Role: "trash"}, {ID: "f4", Name: "Archive", Role: "archive", Total: 4}, {ID: "f7", Name: "Work / Inbox", Total: 3, Unread: 1},
+	}})
+	out("hubres-mails", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Total: 37, Mails: []proto.MailItem{
+		{ID: "m1", Subject: "Lunch on Friday?", From: "Ada Lovelace", FromAddr: "ada@hub.lan", Date: "2026-12-23T09:40:00Z", Preview: "Hi, are you free", Unread: true},
+		{ID: "m3", Subject: "The report, as promised", From: "Grace Hopper", FromAddr: "grace@hub.lan", Date: "2026-12-22T08:00:00Z", Preview: "The report is attached.", Attach: true},
+	}})
+	out("hubres-mail", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Mail: &proto.MailBody{
+		MailItem: proto.MailItem{ID: "m2", Subject: "Your books are due next week", From: "City Library", FromAddr: "news@library.example", Date: "2026-12-23T07:00:00Z", Unread: true},
+		To:       []string{"Owner"}, Text: "Your books are due next week.\n\nRenew them on the library's site.", HTML: false,
+		Safe:  "<h1>Your books are due</h1><p>Two books are due <b>next week</b>. <a href=\"https://library.example/renew\" rel=\"nofollow noreferrer noopener\">Renew them</a> on the library's site.</p>",
+		MsgID: "m2@hub.lan",
+	}})
+	out("hubres-accounts", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Accounts: []proto.MailAccount{{ID: "a1", Name: "Work", From: "me@work.example"}}})
 	out("devicelist", proto.DeviceList{T: proto.TDeviceList, List: []proto.DeviceInfo{
 		{ID: "dev-fake-1", Name: "Test phone", Created: 1700000000, Seen: 1700003600, Admin: true},
 		{ID: "dev-2", Name: "Firefox on laptop", Created: 1700000100, Seen: 0},

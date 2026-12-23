@@ -7,6 +7,9 @@ import com.bompotis.cloudcompanion.api.Contact
 import com.bompotis.cloudcompanion.api.CredentialStore
 import com.bompotis.cloudcompanion.api.CalEvent
 import com.bompotis.cloudcompanion.api.Device
+import com.bompotis.cloudcompanion.api.MailAccount
+import com.bompotis.cloudcompanion.api.MailDraft
+import com.bompotis.cloudcompanion.api.MailFolder
 import com.bompotis.cloudcompanion.api.Creds
 import com.bompotis.cloudcompanion.api.Event
 import com.bompotis.cloudcompanion.api.Frame
@@ -232,6 +235,28 @@ class SessionTest {
         s.hub("events.save", mapOf("event" to changed.toFrame("Europe/Athens")))
         val sent = asked("events.save")["event"] as Map<*, *>
         assertEquals(listOf("/dav/cal/owner/default/1.ics", "\"e1\"", "Dentist, moved", "2026-03-11T15:00:00", "Europe/Athens"), listOf(sent["href"], sent["etag"], sent["title"], sent["start"], sent["tz"]))
+    }
+
+    @Test fun mailIsAskedOfTheHubAsTheWebAppAsksIt() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        fun asked(op: String): Frame { while (true) cloud.next("hub").let { if (it.str("op") == op) return it } }
+        assertEquals(6, s.hub("mail.folders").maps("folders").map(MailFolder::of).size)
+        assertEquals(listOf("Work"), s.hub("mail.accounts").maps("accounts").map(MailAccount::of).map { it.name })
+        // a folder's second page of what a search finds
+        val r = s.hub("mail.list", mapOf("folder" to "f1", "pos" to 30, "search" to "library"))
+        assertEquals(2, r.maps("mails").size)
+        asked("mail.list").let { assertEquals(listOf("f1", 30, "library"), listOf(it.str("folder"), it.int("pos"), it.str("search"))) }
+        s.hub("mail.read", mapOf("id2" to "m2"))
+        assertEquals("m2", asked("mail.read").str("id2"))
+        s.hub("mail.mark", mapOf("id2" to "m1", "flag" to "read"))
+        asked("mail.mark").let { assertEquals(listOf("m1", "read"), listOf(it.str("id2"), it.str("flag"))) }
+        s.hub("mail.move", mapOf("id2" to "m1", "role" to "archive"))
+        asked("mail.move").let { assertEquals(listOf("m1", "archive"), listOf(it.str("id2"), it.str("role"))) }
+        s.hub("mail.delete", mapOf("id2" to "m1"))
+        assertEquals("m1", asked("mail.delete").str("id2"))
+        s.hub("mail.send", MailDraft("ada@hub.lan", "Re: Lunch", "Yes.", "m1@hub.lan", "a1").toFrame())
+        asked("mail.send").let { assertEquals(listOf("ada@hub.lan", "Re: Lunch", "Yes.", "m1@hub.lan", "a1"), listOf(it.str("rcpt"), it.str("subject"), it.str("body"), it.str("replyto"), it.str("acct"))) }
     }
 
     @Test fun anAdminDeviceListsTheDevicesAndSignsOneOut() = onMain {

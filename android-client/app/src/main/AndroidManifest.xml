@@ -38,6 +38,9 @@
         <activity android:name=".ui.PostActivity" android:exported="false" />
         <activity android:name=".ui.DevicesActivity" android:exported="false" />
         <activity android:name=".ui.PairCodeActivity" android:exported="false" />
+        <activity android:name=".ui.MailActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity android:name=".ui.MailReadActivity" android:exported="false" />
+        <activity android:name=".ui.MailWriteActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.CalendarActivity" android:exported="false" />
         <activity android:name=".ui.EventActivity" android:exported="false" />
         <activity android:name=".ui.EventEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

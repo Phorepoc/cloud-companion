@@ -54,6 +54,10 @@ object Icons {
         "location" to "M12 21s-6-5.7-6-11a6 6 0 0 1 12 0c0 5.3-6 11-6 11zM12 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4z",
         "play" to "M7 4l13 8-13 8z",
         "undo" to "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+        "attach" to "M16.5 6.5 8.6 14.4a2 2 0 0 0 2.8 2.8l8-8a4 4 0 0 0-5.6-5.6l-8 8a6 6 0 0 0 8.5 8.5l7-7",
+        "delete" to "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+        "pause" to "M6 4h4v16H6zM14 4h4v16h-4z",
+        "chevron-down" to "M5 9l7 7 7-7",
     )
 
     fun path(name: String): Path = PathParser.createPathFromPathData(paths[name] ?: paths.getValue("info"))

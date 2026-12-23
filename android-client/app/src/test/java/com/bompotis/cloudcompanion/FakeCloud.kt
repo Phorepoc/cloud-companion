@@ -252,6 +252,10 @@ class FakeCloud {
                     !hub -> "hubres-nohub"
                     f.str("op") == "contacts.list" -> "hubres-contacts"
                     f.str("op") == "events.list" -> "hubres-events"
+                    f.str("op") == "mail.folders" -> "hubres-folders"
+                    f.str("op") == "mail.accounts" -> "hubres-accounts"
+                    f.str("op") == "mail.list" -> "hubres-mails"
+                    f.str("op") == "mail.read" -> "hubres-mail"
                     f.str("op") == "events.save" -> "hubres-event"
                     else -> "hubres-empty"
                 }

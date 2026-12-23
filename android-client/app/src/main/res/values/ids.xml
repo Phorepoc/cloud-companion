@@ -12,4 +12,8 @@
     <item name="field_title" type="id" />
     <item name="field_location" type="id" />
     <item name="field_notes" type="id" />
+    <item name="mail_body" type="id" />
+    <item name="field_to" type="id" />
+    <item name="field_subject" type="id" />
+    <item name="field_body" type="id" />
 </resources>
