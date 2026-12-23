@@ -476,6 +476,7 @@ type Hub struct {
 	ID2      string   `cbor:"id2,omitempty"`    // apppw.revoke / mail.read: the object id
 	Folder   string   `cbor:"folder,omitempty"` // mail.list: folder id
 	Pos      int      `cbor:"pos,omitempty"`    // mail.list: offset
+	Search   string   `cbor:"search,omitempty"` // mail.list: only the folder's messages with these words
 	Flag     string   `cbor:"flag,omitempty"`   // mail.mark: read | unread
 	Role     string   `cbor:"role,omitempty"`   // mail.move: inbox | archive | junk | trash
 	Rcpt     string   `cbor:"rcpt,omitempty"`   // mail.send: recipients, comma separated

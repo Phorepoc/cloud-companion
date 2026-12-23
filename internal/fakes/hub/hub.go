@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Package hub is a stand-in for the personal hub (Stalwart): the owner's address book and calendar over CardDAV and CalDAV,
-// just as internal/davhub uses them. One owner (owner@hub.lan, API key Token), collections /dav/{card,cal}/<owner>/default/;
+// and the owner's mail over JMAP (mail.go), just as internal/davhub uses them. One owner (owner@hub.lan, API key Token), collections /dav/{card,cal}/<owner>/default/;
 // REPORT lists every item (a calendar-query's time range is not applied), GET, PUT and DELETE honour If-Match and
 // If-None-Match, and every write gets a new ETag.
 package hub
@@ -42,14 +42,19 @@ type item struct {
 	etag string
 }
 
-// Server holds the items by path.
+// Server holds the items by path, and the owner's mail (mail.go).
 type Server struct {
 	mu    sync.Mutex
 	items map[string]item
+	mails map[string]*mail
 	n     int
 }
 
-func New() *Server { return &Server{items: map[string]item{}} }
+func New() *Server {
+	s := &Server{items: map[string]item{}, mails: map[string]*mail{}}
+	s.seedMail()
+	return s
+}
 
 func collection(p string) (string, bool) {
 	for _, k := range []string{"card", "cal"} {
@@ -64,6 +69,10 @@ func collection(p string) (string, bool) {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Authorization") != "Bearer "+Token {
 		http.Error(w, "not signed in", http.StatusUnauthorized)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/jmap") {
+		s.jmap(w, r)
 		return
 	}
 	p := strings.ReplaceAll(r.URL.Path, "%40", "@")

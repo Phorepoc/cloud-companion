@@ -82,7 +82,7 @@ func TestHubEndToEnd(t *testing.T) {
 	if fid == "" {
 		t.Fatalf("the hub has no folder 'E2E / INBOX': %+v", fl)
 	}
-	items, total, err := hub.MailList(fid, 0)
+	items, total, err := hub.MailList(fid, 0, "")
 	if err != nil || total != 3 || len(items) != 3 {
 		t.Fatalf("hub folder holds %d (%v)", total, err)
 	}

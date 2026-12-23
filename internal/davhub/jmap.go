@@ -232,14 +232,18 @@ func (e jmapEmail) item() proto.MailItem {
 	return proto.MailItem{ID: e.ID, Subject: e.Subject, From: firstAddr(e.From), FromAddr: firstEmail(e.From), Date: e.ReceivedAt, Preview: e.Preview, Unread: !e.Keywords["$seen"], Attach: e.HasAttach}
 }
 
-// MailList returns one page (30) of a folder, newest first, and the folder's total.
-func (c *Client) MailList(folder string, pos int) ([]proto.MailItem, int, error) {
+// MailList returns one page (30) of a folder, newest first, and the folder's total; with search, of what the search finds in it.
+func (c *Client) MailList(folder string, pos int, search string) ([]proto.MailItem, int, error) {
 	acc, err := c.mailAccount()
 	if err != nil {
 		return nil, 0, err
 	}
+	filter := map[string]any{"inMailbox": folder}
+	if search = strings.TrimSpace(search); search != "" { // the folder's messages with these words: in the sender, the recipients, the subject or the text
+		filter["text"] = search
+	}
 	rs, err := c.call([]string{capCore, capMail},
-		[]any{"Email/query", map[string]any{"accountId": acc, "filter": map[string]any{"inMailbox": folder},
+		[]any{"Email/query", map[string]any{"accountId": acc, "filter": filter,
 			"sort": []map[string]any{{"property": "receivedAt", "isAscending": false}}, "position": pos, "limit": 30, "calculateTotal": true}, "q1"},
 		[]any{"Email/get", map[string]any{"accountId": acc, "#ids": map[string]any{"resultOf": "q1", "name": "Email/query", "path": "/ids"},
 			"properties": []string{"id", "subject", "from", "receivedAt", "preview", "keywords", "hasAttachment"}}, "g1"})

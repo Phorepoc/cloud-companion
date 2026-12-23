@@ -74,7 +74,7 @@ func (s *session) hubRequest(raw []byte) error {
 	case "mail.folders":
 		res.Folders, err = hub.MailFolders()
 	case "mail.list":
-		res.Mails, res.Total, err = hub.MailList(h.Folder, h.Pos)
+		res.Mails, res.Total, err = hub.MailList(h.Folder, h.Pos, h.Search)
 	case "mail.read":
 		res.Mail, err = hub.MailRead(h.ID2)
 	case "mail.mark":
