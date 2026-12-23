@@ -82,6 +82,12 @@ func main() {
 		Safe:  "<h1>Your books are due</h1><p>Two books are due <b>next week</b>. <a href=\"https://library.example/renew\" rel=\"nofollow noreferrer noopener\">Renew them</a> on the library's site.</p>",
 		MsgID: "m2@hub.lan",
 	}})
+	out("hubres-mail-files", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Mail: &proto.MailBody{
+		MailItem: proto.MailItem{ID: "m3", Subject: "The report, as promised", From: "Grace Hopper", FromAddr: "grace@hub.lan", Date: "2026-12-22T08:00:00Z", Attach: true},
+		To:       []string{"Owner"}, Text: "The report is attached.", Safe: "<p>The report is attached.</p><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"Chart\">",
+		Files: []proto.MailFile{{ID: "2", Name: "report.pdf", Size: 23456}, {ID: "3", Name: "holidaygpj.html", Size: 50}},
+		Pics:  3, PicsIn: true, PicsLeft: 2,
+	}})
 	out("hubres-accounts", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Accounts: []proto.MailAccount{{ID: "a1", Name: "Work", From: "me@work.example"}}})
 	out("devicelist", proto.DeviceList{T: proto.TDeviceList, List: []proto.DeviceInfo{
 		{ID: "dev-fake-1", Name: "Test phone", Created: 1700000000, Seen: 1700003600, Admin: true},

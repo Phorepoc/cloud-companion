@@ -136,6 +136,35 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
         }
     }
 
+    // ---- mail files (internal/webui/mail.go) ----
+
+    /** Reads the file [part] of the message [id]: a signed request, the stream and its length to [block]. */
+    fun <T> mailFile(creds: Creds, id: String, part: String, block: (InputStream, Long) -> T): T {
+        val path = target("/phe/mail/file", "id" to id, "part" to part)
+        val req = Request.Builder().url(address.url(path)).header("X-Phe-Auth", Signer.header(creds, "GET", path, ByteArray(0))).build()
+        val res = try { http.newCall(req).execute() } catch (e: IOException) { throw ApiException(UNREACHABLE) }
+        res.use {
+            val body = it.body
+            if (!it.isSuccessful || body == null) {
+                val said = try { JSONObject(body?.string().orEmpty()).optString("error") } catch (e: Exception) { "" }
+                throw ApiException(said.ifEmpty { "The server did not send that." }, it.code)
+            }
+            try { return block(body.byteStream(), body.contentLength()) } catch (e: ApiException) { throw e } catch (e: IOException) { throw ApiException(UNREACHABLE) }
+        }
+    }
+
+    /** Sends [files] to go with a message being written; each as the server holds it for a while (its id goes in `mail.send`). */
+    fun mailUpload(creds: Creds, files: List<Upload>): List<MailFile> {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+        for (f in files) form.addFormDataPart("file", f.name, object : RequestBody() {
+            override fun contentType(): MediaType? = f.type.toMediaTypeOrNull()
+            override fun contentLength() = f.length
+            override fun writeTo(sink: BufferedSink) { f.open().use { sink.writeAll(it.source()) } }
+        })
+        val j = send(creds, "POST", "/phe/mail/upload", form.build(), null)
+        return j.optJSONArray("files").objects().map { MailFile(it.text("id"), it.text("name"), it.optLong("size")) }
+    }
+
     /** The whole address of a ticket's address, for another app to open (a video player). */
     fun absolute(address: String): String = this.address.url(address).toString()
 

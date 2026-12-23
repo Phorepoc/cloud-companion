@@ -5,6 +5,7 @@ package com.bompotis.cloudcompanion
 import com.bompotis.cloudcompanion.api.MailAccount
 import com.bompotis.cloudcompanion.api.MailBody
 import com.bompotis.cloudcompanion.api.MailDraft
+import com.bompotis.cloudcompanion.api.MailFile
 import com.bompotis.cloudcompanion.api.MailFolder
 import com.bompotis.cloudcompanion.api.MailItem
 import com.bompotis.cloudcompanion.api.MailRules
@@ -78,6 +79,46 @@ class MailTest {
         assertEquals("Fwd: Lunch on Friday?", d.subject)
         assertEquals("\n\n---------- Forwarded message ----------\nFrom: Ada Lovelace <ada@hub.lan>\nDate: 23 Dec 2026, 09:40\nSubject: Lunch on Friday?\nTo: Owner, grace@hub.lan\n\nHi,\n\nare you free?", d.body)
         assertEquals("", d.replyTo)
+    }
+
+    @Test fun aMessagesFilesAndPicturesAsTheServerSendsThem() {
+        @Suppress("UNCHECKED_CAST")
+        val m = MailBody.of(Fixtures.frame("hubres-mail-files")["mail"] as Map<String, Any?>)
+        assertEquals(listOf(MailFile("2", "report.pdf", 23456), MailFile("3", "holidaygpj.html", 50)), m.files)
+        assertEquals(listOf(3, true, 2), listOf(m.pictures, m.picturesIn, m.picturesLeft))
+        assertTrue(m.safe.contains("data:image/png;base64,"))
+        // a server from before files and pictures says nothing of them
+        @Suppress("UNCHECKED_CAST")
+        val old = MailBody.of(Fixtures.frame("hubres-mail")["mail"] as Map<String, Any?>)
+        assertEquals(listOf(emptyList<MailFile>(), 0, false, 0), listOf(old.files, old.pictures, old.picturesIn, old.picturesLeft))
+        assertEquals(listOf("23 KB", "50 B", "1.5 MB", "0 B"), listOf(23456L, 50L, 1572864L, 0L).map(MailRules::size))
+        assertEquals(listOf("", "A picture in this message is not shown.", "4 pictures in this message are not shown."), listOf(0, 1, 4).map(MailRules::picturesNote))
+        assertEquals(listOf("", "One picture could not be shown.", "3 pictures could not be shown."), listOf(0, 1, 3).map(MailRules::leftOutNote))
+    }
+
+    @Test fun whatRunsWhereItIsOpenedIsOnlySaved() {
+        // told by the name's ending alone: what its sender called it is never asked
+        for (name in listOf("report.pdf", "notes.txt", "photo.JPG", "song.mp3", "table.xlsx", "archive.tar.gz", "invite.ics")) assertFalse(name, MailRules.onlySaved(name))
+        for (name in listOf("holidaygpj.html", "page.HTM", "app.apk", "bundle.xapk", "drawing.svg", "run.sh", "setup.exe", "macro.js", "link.url", "feed.xml",
+            "README", ".profile", "attachment", "odd.", "x.averylongending")) assertTrue(name, MailRules.onlySaved(name))
+        assertEquals(listOf("pdf", "jpg", "gz", "", ""), listOf("report.pdf", "photo.JPG", "archive.tar.gz", "README", ".profile").map(MailRules::ending))
+    }
+
+    @Test fun aMessageGoesOutWithFiles() {
+        val held = MailFile("held-1", "notes.txt", 9)
+        val with = MailBody(MailItem("m3", "The report", "Grace Hopper", "grace@hub.lan", "", "", false, true), listOf("Owner"), emptyList(), "The report is attached.", false, "", "",
+            files = listOf(MailFile("2", "report.pdf", 22), MailFile("3", "holidaygpj.html", 50)))
+        // passed on through a server that sends files: the message's files go with it, taken from the message by the server
+        val d = MailRules.forward(with, "22 Dec 2026", "", withFiles = true)
+        assertEquals(listOf("m3", listOf(MailFile("2", "report.pdf", 22, true), MailFile("3", "holidaygpj.html", 50, true))), listOf(d.forwardOf, d.files))
+        val sent = d.copy(to = "ada@hub.lan", files = d.files.filter { it.id != "3" } + held).toFrame()
+        assertEquals(listOf(listOf("held-1"), "m3", listOf("2")), listOf(sent["files"], sent["fwdid"], sent["fwdparts"]))
+        // every passed-on file taken off: nothing of the message is named
+        assertEquals(setOf("rcpt", "subject", "body", "files"), d.copy(to = "ada@hub.lan", files = listOf(held)).toFrame().keys)
+        // through a server from before files, a forward names none: that server would not know the fields
+        val plain = MailRules.forward(with, "22 Dec 2026", "")
+        assertEquals(listOf("", emptyList<MailFile>()), listOf(plain.forwardOf, plain.files))
+        assertEquals(setOf("rcpt", "subject", "body"), plain.copy(to = "ada@hub.lan").toFrame().keys)
     }
 
     @Test fun whoAMessageIsTo() {

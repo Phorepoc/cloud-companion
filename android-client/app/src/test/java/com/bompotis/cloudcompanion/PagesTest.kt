@@ -5,6 +5,7 @@ package com.bompotis.cloudcompanion
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Creds
 import com.bompotis.cloudcompanion.api.PhotoAlbum
+import com.bompotis.cloudcompanion.api.MailFile
 import com.bompotis.cloudcompanion.api.Rest
 import com.bompotis.cloudcompanion.api.Upload
 import okhttp3.OkHttpClient
@@ -53,6 +54,18 @@ class PagesTest {
         try { rest.read("/phe/files/raw?t=old") { _, _ -> }; fail("opened") } catch (e: ApiException) { assertEquals(Rest.EXPIRED, e.message) }
         try { rest.files(me, "Nowhere"); fail("listed") } catch (e: ApiException) { assertEquals("no such folder", e.message) }
         assertTrue(cloud.refused.isEmpty())
+    }
+
+    @Test fun aMessagesFileIsReadAndFilesAreHeldForAMessage() {
+        // by its message and its place in it, with a signature
+        assertEquals("%PDF-1.4 the report", rest.mailFile(me, "m3", "2") { stream, _ -> stream.readBytes().decodeToString() })
+        try { rest.mailFile(me, "m3", "9") { _, _ -> }; fail("read") } catch (e: ApiException) { assertEquals(listOf("that file is not in this message", 404), listOf(e.message, e.status)) }
+        try { rest.mailFile(Creds(cloud.dev, ByteArray(32)), "m3", "2") { _, _ -> }; fail("read") } catch (e: ApiException) { assertEquals(403, e.status) }
+        val held = rest.mailUpload(me, listOf(Upload("notes.txt", "text/plain", 9) { "line one\n".byteInputStream() }, Upload("b.bin", "", -1) { "two".byteInputStream() }))
+        assertEquals(listOf(MailFile("held-1", "notes.txt", 9), MailFile("held-2", "b.bin", 3)), held)
+        assertEquals(Triple("mail", "notes.txt", "line one\n"), cloud.uploads[0])
+        try { rest.mailUpload(me, listOf(Upload("empty.txt", "text/plain", 0) { "".byteInputStream() })); fail("held") } catch (e: ApiException) { assertEquals("the file \"empty.txt\" is empty", e.message) }
+        assertEquals(listOf("GET /phe/mail/file?id=m3&part=2"), cloud.refused)
     }
 
     @Test fun filesAreSentIntoAFolder() {

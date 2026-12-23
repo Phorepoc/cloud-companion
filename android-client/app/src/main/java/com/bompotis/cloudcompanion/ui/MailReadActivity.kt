@@ -2,16 +2,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
 import android.text.Html
 import android.text.InputType
+import android.util.Base64
 import android.text.method.LinkMovementMethod
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.MimeTypeMap
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -19,13 +30,18 @@ import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import com.bompotis.cloudcompanion.R
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.MailBody
 import com.bompotis.cloudcompanion.api.MailDraft
+import com.bompotis.cloudcompanion.api.MailFile
 import com.bompotis.cloudcompanion.api.MailRules
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * A message, as the web app's reader: its plain text, or the formatted view of the HTML the server made safe (no
@@ -56,6 +72,10 @@ class MailReadActivity : Screen() {
         outState.putBoolean("formatted", formatted)
     }
 
+    private var rendered: CharSequence? = null   // the formatted view with its pictures, once they were asked for
+    private var picturing = false
+    private var busy = false
+
     override fun onOnline() { if (msg == null) load() }
 
     private fun say(message: String) {
@@ -70,6 +90,7 @@ class MailReadActivity : Screen() {
                 @Suppress("UNCHECKED_CAST")
                 val m = session.hub("mail.read", mapOf("id2" to id))["mail"] as? Map<String, Any?> ?: throw ApiException(getString(R.string.message_gone))
                 msg = MailBody.of(m).also { b -> MailStore.mails.firstOrNull { it.id == b.id }?.let { b.unread = it.unread } }
+                rendered = null
                 show()
             } catch (e: CancellationException) {
                 throw e
@@ -95,7 +116,8 @@ class MailReadActivity : Screen() {
         who.addView(Ui.text(this, 13f, Ui.SECONDARY).apply { text = line })
         from.addView(who)
         content.addView(from, below(14))
-        if (m.attachments) content.addView(Ui.text(this, 13f, Ui.SECONDARY).apply { setText(R.string.attachments_note) }, below(10))
+        val canFiles = "mailfiles" in session.features
+        if (m.attachments && !canFiles) content.addView(Ui.text(this, 13f, Ui.SECONDARY).apply { setText(R.string.attachments_note) }, below(10))
         if (m.safe.isNotEmpty()) {
             val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             fun tab(label: Int, on: Boolean) = Ui.text(this, 14f, if (formatted == on) Color.WHITE else Ui.TEXT).apply {
@@ -112,12 +134,25 @@ class MailReadActivity : Screen() {
             content.addView(tabs, below(14))
         }
         if (m.fromHtml && !(formatted && m.safe.isNotEmpty())) content.addView(Ui.text(this, 13f, Ui.SECONDARY).apply { setText(R.string.shown_plain) }, below(10))
+        // pictures: never there unless asked for, for this message, this once; the server gets them, this phone loads nothing
+        if (formatted && m.safe.isNotEmpty() && m.pictures > 0 && "mailpics" in session.features) {
+            if (!m.picturesIn) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                row.addView(Ui.text(this, 13f, Ui.SECONDARY).apply { text = if (picturing) getString(R.string.getting_pictures) else MailRules.picturesNote(m.pictures) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (!picturing) row.addView(quiet(this, getString(R.string.show_pictures)) { showPictures() },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = d(8) })
+                content.addView(row, below(10))
+            } else if (m.picturesLeft > 0) {
+                content.addView(Ui.text(this, 13f, Ui.SECONDARY).apply { text = MailRules.leftOutNote(m.picturesLeft) }, below(10))
+            }
+        }
         val body = Ui.text(this, 16f).apply {
             id = R.id.mail_body
             setLineSpacing(0f, 1.3f)
             if (formatted && m.safe.isNotEmpty()) {
                 // the server's safe HTML as text with its headings, emphasis, lists and links: nothing in it is run or fetched
-                text = Html.fromHtml(m.safe.replace(Regex("<li(\\s[^>]*)?>", RegexOption.IGNORE_CASE), "$0&nbsp;"), Html.FROM_HTML_MODE_LEGACY, { null }, null).trim()
+                text = rendered ?: formattedText(m, 0)
                 setLinkTextColor(Ui.BLUE)
                 movementMethod = LinkMovementMethod.getInstance()
                 background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = d(10).toFloat(); setStroke(d(1), Ui.SEPARATOR) }
@@ -128,26 +163,120 @@ class MailReadActivity : Screen() {
             }
         }
         content.addView(body, below(12))
+        if (canFiles && m.files.isNotEmpty()) {
+            val files = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            for (f in m.files) {
+                // a file of a kind that runs or installs something is only saved, never handed to another app from here
+                val open = if (MailRules.onlySaved(f.name)) null else Triple(getString(R.string.open_file), getString(R.string.open_named, f.name)) { _: View -> open(f) }
+                files.addView(fileRow(this, f, listOfNotNull(open, Triple(getString(R.string.save), getString(R.string.save_named, f.name)) { _: View -> save(f) })))
+            }
+            content.addView(files, below(14))
+        }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }.also { actions.addView(it, below(8)) }
-        fun quiet(label: CharSequence, onClick: (View) -> Unit) = Ui.text(this, 15f, MailActivity.COLOR).apply {
-            text = label
-            gravity = Gravity.CENTER
-            minHeight = d(40)
-            setPadding(d(12), 0, d(12), 0)
-            background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = d(8).toFloat(); setStroke(d(1), MailActivity.COLOR) }
-            isClickable = true
-            setOnClickListener(onClick)
-        }
+        fun quiet(label: CharSequence, onClick: (View) -> Unit) = quiet(this, label, onClick)
         fun cell(weight: Float = 1f, start: Int = 0) = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply { marginStart = d(start) }
         val first = row()
         first.addView(Ui.button(this, getString(R.string.reply)).apply { setOnClickListener { write(MailRules.reply(m, MailStore.whenLong(this@MailReadActivity, m.date), account())) } }, cell())
-        first.addView(quiet(getString(R.string.forward)) { write(MailRules.forward(m, MailStore.whenLong(this, m.date), account())) }, cell(1f, 8))
+        first.addView(quiet(getString(R.string.forward)) { write(MailRules.forward(m, MailStore.whenLong(this, m.date), account(), "mailfiles" in session.features)) }, cell(1f, 8))
         val second = row()
         second.addView(quiet(getString(if (m.unread) R.string.mark_as_read else R.string.mark_as_unread)) { toggleRead() }, cell(1.4f))
         second.addView(quiet(getString(R.string.move_to)) { moveTo(it) }, cell(1f, 8))
         second.addView(quiet(getString(R.string.delete)) { leave(MailRules.deletedLabel(MailStore.current()?.role.orEmpty()), "mail.delete", mapOf("id2" to m.id)) }, cell(1f, 8))
         content.addView(actions, below(12))
+    }
+
+    /**
+     * The safe HTML as text with its headings, emphasis, lists and links. A picture is drawn only when it is carried in the
+     * text itself (the server put it there when asked); anything else an img names is not fetched and leaves nothing.
+     */
+    private fun formattedText(m: MailBody, width: Int): CharSequence {
+        val density = resources.displayMetrics.density
+        val pictures = Html.ImageGetter { src -> (if (m.picturesIn && width > 0) picture(src.orEmpty(), width, density) else null) ?: ColorDrawable(Color.TRANSPARENT).apply { setBounds(0, 0, 0, 0) } }
+        return Html.fromHtml(m.safe.replace(Regex("<li(\\s[^>]*)?>", RegexOption.IGNORE_CASE), "$0&nbsp;"), Html.FROM_HTML_MODE_LEGACY, pictures, null).trim()
+    }
+
+    private fun picture(src: String, width: Int, density: Float): Drawable? {
+        val head = Regex("^data:image/(png|jpeg|gif|webp);base64,").find(src) ?: return null
+        val bytes = try { Base64.decode(src.substring(head.value.length), Base64.DEFAULT) } catch (e: IllegalArgumentException) { return null }
+        // its size first: a picture of many million points is not opened, a large one is opened smaller
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > MAX_POINTS) return null
+        var sample = 1
+        while (bounds.outWidth / sample > width * 2 || bounds.outHeight / sample > 8192) sample *= 2
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val w = minOf(width.toFloat(), bounds.outWidth * density)
+        return BitmapDrawable(resources, bitmap).apply { setBounds(0, 0, w.toInt().coerceAtLeast(1), (w * bounds.outHeight / bounds.outWidth).toInt().coerceAtLeast(1)) }
+    }
+
+    // the pictures of this message, this once: opened again, they are not there
+    private fun showPictures() {
+        val m = msg ?: return
+        if (picturing) return
+        picturing = true
+        show()
+        val width = content.width - content.paddingLeft - content.paddingRight - 2 * Ui.dp(this, 14)
+        scope.launch {
+            try {
+                @Suppress("UNCHECKED_CAST")
+                val r = session.hub("mail.read", mapOf("id2" to m.id, "pics" to true))["mail"] as? Map<String, Any?> ?: throw ApiException(getString(R.string.message_gone))
+                val with = MailBody.of(r).also { it.unread = m.unread }
+                rendered = withContext(Dispatchers.Default) { formattedText(with, width) }
+                msg = with
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                say(e.message.orEmpty())
+            } finally {
+                picturing = false
+            }
+            show()
+        }
+    }
+
+    private fun working(what: String, failed: Int, block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        say("")
+        Toast.makeText(this, what, Toast.LENGTH_SHORT).show()
+        scope.launch {
+            try { block() } catch (e: CancellationException) { throw e } catch (e: ApiException) { say(e.message.orEmpty()) } catch (e: Exception) { say(getString(failed)) }
+            finally { busy = false }
+        }
+    }
+
+    // into this app's own cache, and from there to the app that opens its kind; the kind is told by the name's ending alone
+    private fun open(f: MailFile) {
+        val m = msg ?: return
+        if (MailRules.onlySaved(f.name)) return
+        working(getString(R.string.opening, f.name), R.string.open_failed) {
+            val dir = File(cacheDir, "open").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+            val file = File(dir, f.name.replace('/', '_'))
+            session.api { rest, c -> rest.mailFile(c, m.id, f.id) { stream, _ -> file.outputStream().use { stream.copyTo(it) } } }
+            val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+            val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(MailRules.ending(f.name)) ?: "application/octet-stream"
+            try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+            catch (x: ActivityNotFoundException) { say(getString(R.string.no_app_for_file)) }
+        }
+    }
+
+    private fun save(f: MailFile) {
+        val m = msg ?: return
+        working(getString(R.string.downloading, f.name), R.string.download_failed) {
+            session.api { rest, c ->
+                val values = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, f.name); put(MediaStore.Downloads.IS_PENDING, 1) }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw ApiException(getString(R.string.download_failed))
+                try {
+                    rest.mailFile(c, m.id, f.id) { stream, _ -> contentResolver.openOutputStream(uri)!!.use { stream.copyTo(it) } }
+                    contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                } catch (x: Exception) {
+                    contentResolver.delete(uri, null, null) // half a file is not kept
+                    throw x
+                }
+            }
+            Toast.makeText(this, getString(R.string.saved_on_phone, f.name), Toast.LENGTH_LONG).show()
+        }
     }
 
     // an answer goes out through the account the message came to
@@ -191,6 +320,10 @@ class MailReadActivity : Screen() {
         MailStore.leaving = MailStore.Leaving(MailStore.mails.firstOrNull { it.id == m.id } ?: m, label, op, fields)
         finish()
     }
+
+    private companion object {
+        const val MAX_POINTS = 40_000_000L
+    }
 }
 
 /** The composer, as the web app's: who from (with a connected account), who to, the subject and the text. */
@@ -202,6 +335,8 @@ class MailWriteActivity : Screen() {
     private lateinit var send: TextView
     private var account = ""
     private var sending = false
+    private var attaching = false
+    private var filesBox: LinearLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -252,6 +387,13 @@ class MailWriteActivity : Screen() {
             setText(draft.body)
         }
         col.addView(body)
+        // files go with the message only through a server that takes them
+        if ("mailfiles" in session.features) {
+            filesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(filesBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(12) })
+            col.addView(quiet(this, getString(R.string.attach_files)) { pick() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(10) })
+            showFiles()
+        }
         val scroll = ScrollView(this).apply { addView(col); clipToPadding = false }
         page(header, scroll)
         // an answer starts above the quoted text; a new message with who it is to
@@ -268,8 +410,52 @@ class MailWriteActivity : Screen() {
         problem.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    private fun showFiles() {
+        val box = filesBox ?: return
+        box.removeAllViews()
+        for (f in MailStore.draft.files) box.addView(fileRow(this, f, listOf(Triple(getString(R.string.remove), getString(R.string.remove_named, f.name)) { _: View ->
+            MailStore.draft = MailStore.draft.copy(files = MailStore.draft.files - f)
+            showFiles()
+        })))
+    }
+
+    private fun pick() {
+        if (attaching || sending) return
+        try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK) }
+        catch (e: ActivityNotFoundException) { say(getString(R.string.no_file_picker)) }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK || resultCode != RESULT_OK || data == null) return
+        val uris: List<Uri> = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+        if (uris.isEmpty() || attaching) return
+        attaching = true
+        send.alpha = 0.5f
+        say("")
+        val telling = Toast.makeText(this, resources.getQuantityString(R.plurals.uploading, uris.size, uris.size), Toast.LENGTH_SHORT).also { it.show() }
+        scope.launch {
+            try {
+                val files = withContext(Dispatchers.IO) { uris.map { FilesActivity.uploadOf(this@MailWriteActivity, it) } }
+                val held = session.api { rest, c -> rest.mailUpload(c, files) }
+                MailStore.draft = MailStore.draft.copy(files = MailStore.draft.files + held)
+                showFiles()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                say(e.message.orEmpty())
+            } catch (e: Exception) {
+                say(getString(R.string.upload_failed))
+            }
+            telling.cancel()
+            attaching = false
+            send.alpha = 1f
+        }
+    }
+
     private fun send() {
-        if (sending) return
+        if (sending || attaching) return
         val wrong = MailRules.recipientsProblem(to.text.toString())
         say(wrong)
         if (wrong.isNotEmpty()) return
@@ -291,4 +477,35 @@ class MailWriteActivity : Screen() {
             send.alpha = 1f
         }
     }
+
+    private companion object {
+        const val PICK = 8
+    }
+}
+
+/** An outlined action in the Mail colour. */
+private fun quiet(ctx: Context, label: CharSequence, onClick: (View) -> Unit): TextView = Ui.text(ctx, 15f, MailActivity.COLOR).apply {
+    text = label
+    gravity = Gravity.CENTER
+    minHeight = Ui.dp(ctx, 40)
+    setPadding(Ui.dp(ctx, 12), 0, Ui.dp(ctx, 12), 0)
+    background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = Ui.dp(ctx, 8).toFloat(); setStroke(Ui.dp(ctx, 1), MailActivity.COLOR) }
+    isClickable = true
+    setOnClickListener(onClick)
+}
+
+/** A file of a message: its name and size under a line, and what can be done with it (label, what it says to a screen reader, action). */
+private fun fileRow(ctx: Context, f: MailFile, actions: List<Triple<String, String, (View) -> Unit>>): View {
+    val d = { v: Int -> Ui.dp(ctx, v) }
+    val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+    val all = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    all.addView(View(ctx).apply { setBackgroundColor(Ui.SEPARATOR) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, d(1)))
+    val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(8), 0, d(8)) }
+    val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    col.addView(Ui.text(ctx, 16f).apply { text = f.name })
+    col.addView(Ui.text(ctx, 13f, Ui.SECONDARY).apply { text = MailRules.size(f.size) })
+    row.addView(col, LinearLayout.LayoutParams(0, wrap, 1f))
+    for ((label, says, onClick) in actions) row.addView(quiet(ctx, label, onClick).apply { contentDescription = says }, LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = d(8) })
+    all.addView(row)
+    return all
 }

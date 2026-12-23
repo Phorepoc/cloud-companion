@@ -248,7 +248,16 @@
     <string name="opening_message">Opening the message…</string>
     <string name="message_gone">That message is not there any more.</string>
     <string name="mail_to">to %1$s</string>
-    <string name="attachments_note">This message has attachments. The server does not hand them out, so they cannot be opened here.</string>
+    <string name="attachments_note">This message has files. Your server cannot hand them out to this app: update the server to open them here.</string>
+    <string name="open_file">Open</string>
+    <string name="open_named">Open %1$s</string>
+    <string name="save_named">Save %1$s</string>
+    <string name="remove">Remove</string>
+    <string name="remove_named">Remove %1$s</string>
+    <string name="attach_files">Attach files</string>
+    <string name="show_pictures">Show pictures</string>
+    <string name="getting_pictures">Getting the pictures…</string>
+    <string name="open_failed">That could not be opened on this phone.</string>
     <string name="plain_text">Plain text</string>
     <string name="formatted_view">Formatted view</string>
     <string name="shown_plain">Shown as plain text. Pictures and links in this message are not loaded.</string>

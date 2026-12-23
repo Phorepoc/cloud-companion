@@ -168,8 +168,9 @@ and open it on the phone. Android asks once whether your browser may install app
   fingers or a double tap look closer at a picture, there and in Files.
 - **Feeds** lists your feeds and their posts, reads a post in the app, and keeps read marks and stars on the server.
 - **Mail** shows your folders and their messages, searches a folder, and reads a message as plain text or in a
-  formatted view without scripts, pictures or links that load. It writes, replies and forwards, marks a message read
-  or unread, and moves or deletes it with a moment to undo.
+  formatted view without scripts or links that load. Pictures are shown only when you ask, for that message, and it is
+  your server that fetches them. It opens and saves a message's files, and attaches files from the phone. It writes,
+  replies and forwards, marks a message read or unread, and moves or deletes it with a moment to undo.
 - **Music** shows the songs in your files by album, by artist and one by one, and plays them. The music goes on when
   you leave the app, with the phone's own media controls: the notification, the lock screen and a headset's buttons.
 - **Activity**, on a Cloud Companion board, shows what the processor and memory are doing and lists the processes,

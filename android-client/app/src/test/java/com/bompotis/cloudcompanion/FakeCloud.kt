@@ -183,6 +183,22 @@ class FakeCloud {
                 }
                 json(200, JSONObject().put("saved", saved))
             }
+            // a message's file: by message and part, as a plain download whatever it is
+            "/phe/mail/file" -> {
+                val q = r.requestUrl!!
+                if (q.queryParameter("id") != "m3" || q.queryParameter("part") != "2") return bad(404, "that file is not in this message")
+                MockResponse().setHeader("Content-Type", "application/octet-stream").setHeader("Content-Disposition", "attachment; filename*=UTF-8''report.pdf").setBody("%PDF-1.4 the report")
+            }
+            "/phe/mail/upload" -> {
+                val text = String(body, Charsets.ISO_8859_1)
+                val held = JSONArray()
+                for (m in Regex("name=\"file\"; filename=\"([^\"]*)\"\r\n(?:[^\r]*\r\n)*?\r\n([\\s\\S]*?)\r\n--").findAll(text)) {
+                    if (m.groupValues[2].isEmpty()) return bad(422, "the file \"${m.groupValues[1]}\" is empty")
+                    uploads += Triple("mail", m.groupValues[1], m.groupValues[2])
+                    held.put(JSONObject().put("id", "held-${uploads.size}").put("name", m.groupValues[1].substringAfterLast('/')).put("size", m.groupValues[2].length))
+                }
+                json(200, JSONObject().put("files", held))
+            }
             "/phe/files/mkdir" -> { made += JSONObject(String(body)).optString("path"); json(200, JSONObject()) }
             "/phe/photos", "/phe/photos/album" -> {
                 val before = r.requestUrl!!.queryParameter("before").orEmpty()
