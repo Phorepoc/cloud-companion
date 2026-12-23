@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Local/LAN deployment and the test: Caddy's own internal CA signs the certificate (browsers warn until the CA is trusted).
 # Set PHECLOUD_DOMAIN to the host name clients use (a LAN name, an IP, or localhost).
+# The certificate lasts 820 days and is signed by the root, as on a board and for the same reasons (Caddyfile.board): a
+# browser that was told to accept it warns again at every new one, and left to itself Caddy makes them for 12 hours.
 {$PHECLOUD_DOMAIN:localhost} {
-	tls internal
+	tls {
+		issuer internal {
+			lifetime 19680h
+			sign_with_root
+		}
+	}
 	reverse_proxy phecloud:8080
 }

@@ -4,9 +4,9 @@
 # in) gets one for the board's address, PHECLOUD_BOARD_IP, which the host manager writes. Browsers warn until the board's root
 # certificate (the setup page's "Download certificate") is trusted.
 #
-# A browser that was told to go on past the warning remembers that one certificate, not the board: the next certificate brings
-# the warning back, and a page that is already open cannot show it (its live connection is refused without a word). So a
-# certificate here lasts 820 days and is made again after about 18 months (Caddy does that when a third of its life is left),
+# A browser that was told to go on past the warning remembers that one certificate, not the board: with the next certificate
+# the warning is back, and a page that is open then loses its connection without a word once nothing of the old one is left
+# (measured in Firefox and Chromium, web/test/certrenew.sh). So a certificate here lasts 820 days and is made again after about 18 months (Caddy does that when a third of its life is left),
 # where Caddy's own choice is 12 hours. 820 days, because Apple's systems refuse a server certificate that lasts more than
 # 825, also from an authority the user added. Caddy never lets a certificate outlast its signer, and its intermediate lasts 7
 # days, so the root signs (sign_with_root): the root is the one people have installed, it lasts 10 years, and its key is in the

@@ -70,8 +70,8 @@ the phone trusts, so install it on the phone before you connect the app.
 
 If you tell a browser to go on past the warning instead, it remembers the one certificate it saw, for the name or
 address you used. The board keeps each certificate for 820 days and replaces it after about 18 months, and the browser
-then warns again. A page that is open when that happens says that it can't reach your server: select **Try again**,
-and the browser shows its warning.
+then warns again. A page that is open at that time can lose its connection and then says that it can't reach your
+server: select **Try again**, and the browser shows its warning.
 
 After setup, `http://cloud-companion.local` sends you to the HTTPS address. You can turn HTTPS off in Settings,
 Features; Cloud Companion is then at `http://cloud-companion.local:8080`.

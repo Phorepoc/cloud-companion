@@ -69,7 +69,7 @@ services:
     labels:
       # Caddy reads its Caddyfile when it starts. This is the start of deploy/Caddyfile.board's SHA-256: when that file changes
       # this changes, and an update of a board then starts Caddy again with it (internal/host/tls_test.go checks the two agree)
-      org.phorepoc.caddyfile: "d5971d666ef0"
+      org.phorepoc.caddyfile: "f0dfd35e0be8"
     environment:
       PHECLOUD_DOMAIN: ${PHECLOUD_DOMAIN:-localhost}
       PHECLOUD_BOARD_IP: ${PHECLOUD_BOARD_IP:-cloud-companion.local}   # a board (deploy/Caddyfile.board): its address
