@@ -244,6 +244,9 @@ class MailWriteActivity : Screen() {
         label(R.string.message)
         body = Ui.field(this, "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).apply {
             id = R.id.field_body
+            // a message has lines: the helper's fields are of one line, which would run a quoted message together
+            isSingleLine = false
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             minLines = 8
             gravity = Gravity.TOP
             setText(draft.body)
