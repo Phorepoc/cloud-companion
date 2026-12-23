@@ -76,6 +76,9 @@ server: select **Try again**, and the browser shows its warning.
 After setup, `http://cloud-companion.local` sends you to the HTTPS address. You can turn HTTPS off in Settings,
 Features; Cloud Companion is then at `http://cloud-companion.local:8080`.
 
+To use Cloud Companion away from home at an address without this warning, add Tailscale in setup or later. See
+[Tailscale](tailscale.md).
+
 ## Turn on a feature
 
 1. Open **Settings → Features**. This page is available to the owner only.
@@ -131,7 +134,8 @@ To restore a backup:
 2. Select the backup destination and enter the backup password.
 3. Select a backup.
 
-All data is restored, and your devices continue to work without pairing again.
+All data is restored, and your devices continue to work without pairing again. If you use Tailscale, connect the new board
+in **Settings → Tailscale**: the old board's Tailscale identity is not in the backup.
 
 ## Update Cloud Companion
 
@@ -183,6 +187,9 @@ forwards only the owner's requests. The API uses JSON over HTTP.
 | `GET /v1/features/status` | Returns how each installed feature is doing: its containers (running, starting, parked, restarting, stopped), exit codes, restarts, last start, a plain message and the end of the logs of the containers that are not well. |
 | `POST /v1/features/{id}` | Turns a feature on with its settings. Returns a job. |
 | `DELETE /v1/features/{id}` | Turns a feature off. |
+| `GET /v1/tailscale` | Returns the state of the Tailscale connection: the sign-in link, account, name, addresses, HTTPS and when the sign-in ends. |
+| `POST /v1/tailscale/connect` | Connects with `{name, authKey, renew}`, all optional. Returns the sign-in link, or the connection when an auth key is given. |
+| `PUT /v1/tailscale/name`, `POST /v1/tailscale/disconnect` | Renames the machine on the tailnet; signs it out. |
 | `GET`, `PUT /v1/backup` | Returns the backup settings (without secrets) and the SFTP key; changes the settings. |
 | `POST /v1/backup/run` | Starts a backup. |
 | `GET /v1/backup/snapshots` | Returns the existing backups. |

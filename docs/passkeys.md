@@ -6,10 +6,12 @@ pairing it. Phones continue to pair with codes.
 
 ## Before you begin
 
-- Passkeys work only on a secure address: `https://`, or `http://localhost`. Use the HTTPS reverse proxy
-  (`deploy/Caddyfile*`). A proxy must send `X-Forwarded-Proto: https` and preserve the `Host` header.
+- Passkeys work only on a secure address: `https://`, or `http://localhost`. The [Tailscale](tailscale.md) feature provides
+  one that needs no other settings. With a [reverse proxy](reverse-proxy.md), the proxy must send
+  `X-Forwarded-Proto: https` and preserve the `Host` header.
 - Open the web app by domain name, not by IP address. A passkey created at `https://cloud.example.org` works only there. If
   you open the page by IP address, a note explains this and the passkey buttons are unavailable.
+- If you use more than one address, such as one at home and one through Tailscale, add a passkey at each of them.
 - If a proxy changes the host name, set the WebAuthn relying party yourself with the variables below.
 
 | Variable | Description |

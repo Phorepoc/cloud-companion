@@ -47,6 +47,8 @@ Catalogue store. Neither Phorepoc nor Etesian is required.
   keyboard, sound and clipboard.
 - **Services** (optional). See every container on your server, including your own, and start, stop and restart them
   through Portainer. See [Services and Portainer](docs/portainer.md).
+- **Away from home** (optional). With Tailscale, your own devices reach your server from anywhere at a private HTTPS address,
+  without opening a port. See [Tailscale](docs/tailscale.md).
 - **AI** (optional). One OpenAI-compatible gateway for your phones and apps in front of Ollama, OpenAI, Anthropic, Nous
   Portal, OpenRouter or any OpenAI-compatible server, with keys kept on your server; Ollama and Open WebUI can run on the
   board. See [AI](docs/ai.md).
@@ -133,6 +135,9 @@ signed-in users. The token is passed as a build secret and is not stored in the 
 By default, the web app listens only on 127.0.0.1 over HTTP. To use it from other computers, place it behind HTTPS,
 which passkeys also require.
 
+To use it from your own devices wherever you are, without a domain name or an open port, add Tailscale. On a board, open
+**Settings → Tailscale**; for Docker Compose, see [Tailscale](docs/tailscale.md).
+
 If a domain name points to your server, use the bundled Caddy reverse proxy. It obtains a Let's Encrypt certificate
 automatically:
 
@@ -142,8 +147,7 @@ PHECLOUD_TRUSTED_PROXIES=172.16.0.0/12 docker compose --profile tls up -d
 ```
 
 To use an existing Traefik, nginx or Cloudflare Tunnel setup, point it at port 8080 and set `PHECLOUD_TRUSTED_PROXIES`
-to its address. On a tailnet, `tailscale serve --https=443 http://127.0.0.1:8080` provides a valid certificate without
-opening any ports. For details, see [Reverse proxy](docs/reverse-proxy.md).
+to its address. For details, see [Reverse proxy](docs/reverse-proxy.md).
 
 Phones connect on a separate port, 7400. It accepts only TLS 1.3 connections from paired devices and listens on all
 interfaces. To restrict it to one address, set `PHECLOUD_PHONE_BIND`.

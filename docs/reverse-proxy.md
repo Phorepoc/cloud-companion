@@ -3,6 +3,9 @@
 The web app listens on port 8080 over plain HTTP. To use it from other machines, place a reverse proxy in front of it. The
 proxy provides HTTPS, which passkeys require.
 
+To reach Cloud Companion only from your own devices, you don't need a proxy of your own: the Tailscale feature provides an
+HTTPS address and the phone port. See [Tailscale](tailscale.md).
+
 Phones use a separate connection on port 7400, which a web proxy cannot carry. See [Phone port 7400](#phone-port-7400).
 
 ## Trust the proxy
@@ -56,24 +59,6 @@ http:
 Traefik sets the forwarding headers. Add the address or network that Traefik uses to reach Cloud Companion to
 `PHECLOUD_TRUSTED_PROXIES`.
 
-### Use a Tailscale name
-
-1. Give the machine a tailnet name with `tailscale up`, and turn on MagicDNS and HTTPS in the Tailscale admin console.
-2. Provide a certificate in one of these ways:
-   - Let Traefik obtain the certificate. Set `--certificatesresolvers.ts.tailscale=true`, and add
-     `tls: { certResolver: ts }` to the router. Traefik needs access to the host's `/var/run/tailscale/tailscaled.sock`.
-   - Create the certificate with `tailscale cert host.tailnet-name.ts.net`, renew it as required, and configure Traefik
-     to use it:
-
-     ```yaml
-     tls:
-       certificates:
-         - certFile: /certs/host.tailnet-name.ts.net.crt
-           keyFile:  /certs/host.tailnet-name.ts.net.key
-     ```
-
-3. Set the router rule to ``Host(`host.tailnet-name.ts.net`)``. Your devices on the tailnet use this name.
-
 ## nginx
 
 ```
@@ -107,6 +92,6 @@ one of these methods instead:
 
 | Method | Description |
 |---|---|
-| Private network | Connect the phone and the server through a private network such as Tailscale or headscale. The phone connects to the server's private address on port 7400, and no port is exposed to the internet. This is the simplest method. |
+| Private network | Connect the phone and the server through a private network. With the [Tailscale](tailscale.md) feature, port 7400 is available at the server's Tailscale name, and no port is exposed to the internet. This is the simplest method. |
 | TCP passthrough | Open port 7400 on the server, or use a proxy that forwards the connection unchanged, such as a Traefik `tcp` router with `tls: { passthrough: true }` or nginx `stream` with `ssl_preread`. |
 | `cloudflared access tcp` | Run it on a computer, not on the phone, to reach a TCP service published through Cloudflare. |
