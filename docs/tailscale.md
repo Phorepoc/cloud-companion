@@ -6,8 +6,11 @@ they are. With the Tailscale feature on, your phone and computer can open Cloud 
 `https://cloud-companion.tail1234.ts.net`. The address has a certificate that browsers trust, so passkeys work and no warning
 appears.
 
-Only devices on your tailnet can open this address. Nothing is opened to the internet, and your router needs no changes. At
-home, the address you already use keeps working.
+Only devices on your tailnet can open this address. Nothing is opened to the internet, and your router needs no changes.
+
+Tailscale is an addition. The address you use at home, such as `https://cloud-companion.local`, stays as it is, with the
+board's own certificate, and doesn't need Tailscale. If Tailscale is down, its sign-in has expired or something is set up
+wrong, use the address at home.
 
 <p align="center">
   <img src="images/tailscale.png" width="720" alt="The Tailscale page in Settings, connected, with the server's address and the Open and Copy buttons">
@@ -34,8 +37,8 @@ Cloud Companion turns off the Tailscale program's own reports, so its logs are n
 
 ## Connect a board
 
-1. Open **Settings → Tailscale** on an admin device and select **Install Tailscale**. You can also add Tailscale in the
-   board's first setup; Cloud Companion then opens this page when setup is done.
+1. Open **Settings → Tailscale** on an admin device and select **Install Tailscale**. On a new board, you can do all of
+   this [in the first setup](#connect-in-the-first-setup) instead.
 2. Choose a name for the server and select **Connect**.
 3. Select **Open the sign-in page**, or scan the code with your phone. Sign in to Tailscale and confirm that you want to
    connect the server. The page in Cloud Companion continues by itself.
@@ -49,6 +52,22 @@ If your tailnet requires new devices to be approved, open the
 To connect without signing in, select **Use an auth key** and paste a key from the
 [Keys page](https://console.tailscale.com/admin/settings/keys). The key is used once and not stored. Don't use an ephemeral
 key: Tailscale removes such a machine when it goes offline.
+
+### Connect in the first setup
+
+1. In the setup page, select **Also use Tailscale** below the features. When you restore a backup, the choice is below the
+   list of backups.
+2. When the download is done, the page takes you through the same steps as above. To go on without Tailscale, select
+   **Skip** at any time, and connect later in **Settings → Tailscale**.
+3. The last page shows both addresses. **Open Cloud Companion** opens the Tailscale address once the device you're using
+   can reach it. If it can't, install the Tailscale app on it and sign in to the same account; the page checks by itself.
+   You can also open the address at home.
+
+If the board restarts before you finish, open `http://cloud-companion.local` again and enter the recovery passphrase to
+continue.
+
+The setup page isn't encrypted. If you connect with an auth key there, leave **Reusable** off when you generate it, so that
+the key is worth nothing after the board has used it.
 
 ### Sign in at the new address
 
@@ -82,7 +101,7 @@ button to sign in again. To keep the server signed in, open the
 ### Backups
 
 Backups do not contain the server's Tailscale identity, because two servers must not have the same one. After you restore a
-backup, open **Settings → Tailscale** and connect again.
+backup, connect again: the setup page asks you to, or open **Settings → Tailscale** later.
 
 If the old server is still in your Tailscale account, the new one gets a similar name, such as `cloud-companion-1`. To use the
 old name, and with it your passkeys, remove the old server on the
@@ -134,6 +153,7 @@ a route or an exit node. It reaches only Cloud Companion, not the other containe
 
 | Problem | Solution |
 |---|---|
+| You can't get in through Tailscale. | At home, use the address you use there. It doesn't need Tailscale. |
 | The address doesn't open. | Check that the Tailscale app is on and signed in to the same account on the device you use. |
 | **The certificate couldn't be created** | The certificate authority limits how often a name can ask for a certificate. The server tries again every 15 minutes; after many tries, it can take a day or two. |
 | **Tailscale is offline** | Check the server's internet connection. It reconnects by itself. |

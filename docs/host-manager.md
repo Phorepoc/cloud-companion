@@ -60,7 +60,9 @@ database, mail and files, is still written to the card.
    can set up the board.
 4. Choose a **recovery passphrase**, the features you want, and your time zone. Setup requires an internet connection to
    download and start the components, and displays its progress.
-5. When Cloud Companion is ready, the page opens it at `https://cloud-companion.local`, and you are signed in.
+5. Optional: with the features, select **Also use Tailscale** to add an address that works away from home. When the
+   download is done, the page [connects the board to Tailscale](tailscale.md#connect-in-the-first-setup).
+6. When Cloud Companion is ready, the page opens it at `https://cloud-companion.local`, and you are signed in.
 
 The board serves Cloud Companion over HTTPS from the start, with certificates it makes itself. Browsers warn, because
 they don't know the board's root certificate. The setup page shows its SHA-256 fingerprint, so you can compare it with
@@ -76,8 +78,8 @@ server: select **Try again**, and the browser shows its warning.
 After setup, `http://cloud-companion.local` sends you to the HTTPS address. You can turn HTTPS off in Settings,
 Features; Cloud Companion is then at `http://cloud-companion.local:8080`.
 
-To use Cloud Companion away from home at an address without this warning, add Tailscale in setup or later. See
-[Tailscale](tailscale.md).
+To use Cloud Companion away from home at an address without this warning, add Tailscale in setup or later. The address at
+home stays, and is your way in if Tailscale has a problem. See [Tailscale](tailscale.md).
 
 ## Turn on a feature
 
@@ -134,8 +136,9 @@ To restore a backup:
 2. Select the backup destination and enter the backup password.
 3. Select a backup.
 
-All data is restored, and your devices continue to work without pairing again. If you use Tailscale, connect the new board
-in **Settings → Tailscale**: the old board's Tailscale identity is not in the backup.
+All data is restored, and your devices continue to work without pairing again. If you use Tailscale, the setup page asks
+you to connect the new board to it: the old board's Tailscale identity is not in the backup. If you didn't use it before,
+select **Also use Tailscale** when you choose the backup.
 
 ## Update Cloud Companion
 

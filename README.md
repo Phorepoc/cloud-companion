@@ -136,7 +136,8 @@ By default, the web app listens only on 127.0.0.1 over HTTP. To use it from othe
 which passkeys also require.
 
 To use it from your own devices wherever you are, without a domain name or an open port, add Tailscale. On a board, open
-**Settings → Tailscale**; for Docker Compose, see [Tailscale](docs/tailscale.md).
+**Settings → Tailscale**, or select **Also use Tailscale** in the first setup; for Docker Compose, see
+[Tailscale](docs/tailscale.md).
 
 If a domain name points to your server, use the bundled Caddy reverse proxy. It obtains a Let's Encrypt certificate
 automatically:
