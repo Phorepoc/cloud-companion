@@ -31,7 +31,7 @@ func pngBytes(t *testing.T) []byte {
 }
 
 func TestRefusedAddresses(t *testing.T) {
-	for _, a := range []string{"127.0.0.1", "10.1.2.3", "172.16.0.9", "192.168.1.248", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255",
+	for _, a := range []string{"127.0.0.1", "10.1.2.3", "172.16.0.9", "192.168.200.201", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255",
 		"::1", "::", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:192.168.1.1", "64:ff9b::a00:1", "2002:c0a8:101::1", "198.18.0.1", "192.0.2.1"} {
 		if !Refused(netip.MustParseAddr(a)) {
 			t.Errorf("%s is fetched from; it must be refused", a)
@@ -49,7 +49,7 @@ func TestRefusedAddresses(t *testing.T) {
 
 func TestRefusedURLs(t *testing.T) {
 	for _, raw := range []string{"ftp://example.org/a.png", "file:///etc/passwd", "javascript:alert(1)", "http://user:pw@example.org/a.png", "http://user@example.org/a.png",
-		"http://example.org:8080/a.png", "https://example.org:22/a.png", "http://example.org:443/a.png", "http://127.0.0.1/a.png", "http://[::1]/a.png", "http://192.168.1.248/a.png",
+		"http://example.org:8080/a.png", "https://example.org:22/a.png", "http://example.org:443/a.png", "http://127.0.0.1/a.png", "http://[::1]/a.png", "http://192.168.200.201/a.png",
 		"http://169.254.169.254/latest/meta-data/", "https://10.0.0.1/a.png", "http:///a.png", "//example.org/a.png", "a.png"} {
 		u, err := url.Parse(raw)
 		if err == nil {
@@ -107,7 +107,7 @@ func TestFetchTellsTheSenderNothing(t *testing.T) {
 		case "/loop":
 			http.Redirect(w, r, "/loop", http.StatusFound)
 		case "/inside":
-			http.Redirect(w, r, "http://192.168.1.248/a.png", http.StatusFound)
+			http.Redirect(w, r, "http://192.168.200.201/a.png", http.StatusFound)
 		case "/meta":
 			http.Redirect(w, r, "http://169.254.169.254/latest/meta-data/", http.StatusFound)
 		case "/file":
@@ -191,7 +191,7 @@ func TestInline(t *testing.T) {
 <img src="cid:logo@mail" alt="Logo" width="40" height="20" onerror="alert(1)" style="position:fixed" srcset="http://tracker.example/x.png 2x">
 <img src="CID:<logo@mail>"><img src="cid:missing@mail"><img src="cid:script@mail">
 <img src="` + srv.URL + `/a.png" width="100%"><img src="` + srv.URL + `/a.png"><img src="` + srv.URL + `/bad.png">
-<img src="http://192.168.1.248/inside.png"><img src="/relative.png"><img src="file:///etc/passwd"><img src="javascript:alert(1)"><img>
+<img src="http://192.168.200.201/inside.png"><img src="/relative.png"><img src="file:///etc/passwd"><img src="javascript:alert(1)"><img>
 <img src="` + data + `"><img src="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="><img src="data:image/svg+xml,<svg onload=alert(1)>">
 <a href="https://example.org/">a link</a><script>alert(2)</script></body></html>`
 

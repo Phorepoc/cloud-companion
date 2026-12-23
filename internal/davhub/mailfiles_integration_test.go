@@ -43,7 +43,7 @@ Content-Type: multipart/related; boundary=rel
 --rel
 Content-Type: text/html; charset=utf-8
 
-<html><body><p>The programme is out.</p><img src="cid:banner@festival" alt="Festival banner" onerror="alert(1)"><img src="http://192.168.1.248/inside.png"><img src="http://203.0.113.7/outside.png"><script>alert(1)</script></body></html>
+<html><body><p>The programme is out.</p><img src="cid:banner@festival" alt="Festival banner" onerror="alert(1)"><img src="http://192.168.200.201/inside.png"><img src="http://203.0.113.7/outside.png"><script>alert(1)</script></body></html>
 --rel
 Content-Type: image/png; name=banner.png
 Content-ID: <banner@festival>

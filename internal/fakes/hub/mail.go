@@ -4,9 +4,12 @@
 package hub
 
 import (
-	"encoding/base64"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"net/http"
 	"sort"
@@ -52,10 +55,18 @@ type part struct {
 	Size        int    `json:"size"`
 }
 
-// TinyPNG is a picture of one pixel, for the messages that carry or link one.
-var TinyPNG = func() []byte {
-	b, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
-	return b
+// Banner is a picture that can be seen (240 by 60, three bands of colour), for the message that carries one.
+var Banner = func() []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 240, 60))
+	bands := []color.RGBA{{0x0b, 0x5c, 0xad, 0xff}, {0x2e, 0x9b, 0xd6, 0xff}, {0xf2, 0xb1, 0x34, 0xff}}
+	for y := 0; y < 60; y++ {
+		for x := 0; x < 240; x++ {
+			img.SetRGBA(x, y, bands[y/20])
+		}
+	}
+	var b bytes.Buffer
+	_ = png.Encode(&b, img)
+	return b.Bytes()
 }()
 
 // attach gives a message a file.
@@ -96,11 +107,11 @@ func (s *Server) seedMail() {
 	s.n++
 	fest := &mail{ID: fmt.Sprintf("m%d", s.n), Subject: "Harbour festival programme", From: []address{{"Harbour Festival", "news@festival.example"}}, To: []address{{"Owner", Owner}},
 		Received: now.Add(-50 * time.Hour), Text: "The programme is out.", Keywords: map[string]bool{"$seen": true}, Boxes: map[string]bool{"mb-junk": true}, MessageID: "fest@festival.example",
-		HTML: `<html><body><p>The programme is out.</p><img src="cid:banner@festival" alt="Festival banner" width="1" height="1" onerror="document.title='ran'">` +
-			`<img src="http://203.0.113.7/outside.png" alt="From outside"><img src="http://192.168.1.248/inside.png" alt="From inside">` +
+		HTML: `<html><body><p>The programme is out.</p><img src="cid:banner@festival" alt="Festival banner" width="240" height="60" onerror="document.title='ran'">` +
+			`<img src="http://203.0.113.7/outside.png" alt="From outside"><img src="http://192.168.200.201/inside.png" alt="From inside">` +
 			`<img src="cid:page@festival" alt="A page"><script>document.title='ran'</script></body></html>`}
 	s.mails[fest.ID] = fest
-	s.attach(fest, "banner.png", "image/png", "inline", "banner@festival", TinyPNG)
+	s.attach(fest, "banner.png", "image/png", "inline", "banner@festival", Banner)
 	s.attach(fest, "page.png", "image/png", "inline", "page@festival", []byte("<html><script>document.title='ran'</script></html>"))
 	s.attach(fest, "programme.txt", "text/plain", "attachment", "", []byte("Friday: boats.\nSaturday: music.\n"))
 	for i := 1; i <= 34; i++ {
