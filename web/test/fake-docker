@@ -1,0 +1,35 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# The host manager's docker in the Tailscale suites (tailscale.sh, setuptailscale.sh): it answers for Tailscale's command line from the
+# files in /fake, which the browser test writes. No Tailscale, no account.
+# status.json: what the daemon says; waiting.json, signed-in.json, signed-out.json: what it says after up, up with a key, logout;
+# domain: its name; cert-error: why there is no certificate; serve.json: what the tailnet reaches;
+# down: its container is gone; power-cut: the manager is killed, once; healthy: Cloud Companion runs; root.crt: Caddy's root
+F=/fake
+become() { cp "$F/$1" "$F/.new" && mv "$F/.new" "$F/status.json"; }
+if [ -e "$F/power-cut" ]; then rm "$F/power-cut"; kill -9 "$PPID"; exit 1; fi
+case "$*" in
+"exec phe-tailscale "*) if [ -e "$F/down" ]; then echo "Error response from daemon: container is not running"; exit 1; fi ;;
+esac
+case "$*" in
+"inspect -f {{if ne .State.Status"*) [ -e "$F/healthy" ] && echo healthy || echo starting ;;
+"exec phe-caddy cat "*) cat "$F/root.crt" ;;
+*TS_KEY*)
+  if [ "$TS_KEY" = tskey-auth-good ]; then become signed-in.json; else echo "backend error: invalid key: API key $TS_KEY not valid"; exit 1; fi ;;
+*"tailscale status --json"*) cat "$F/status.json" ;;
+*"tailscale up "*) become waiting.json; sleep 3; echo "timeout waiting for Tailscale service to enter a Running state"; exit 1 ;;
+*"tailscale logout"*) become signed-out.json; echo '{}' > "$F/serve.json" ;;
+*"tailscale set --hostname="*)
+  for a; do new=${a#--hostname=}.tail1234.ts.net; done; sed "s/$(cat "$F/domain")/$new/g" "$F/status.json" > "$F/renamed.json"; echo "$new" > "$F/domain"; become renamed.json ;;
+*"tailscale cert "*) if [ -s "$F/cert-error" ]; then cat "$F/cert-error"; exit 1; fi ;;
+*"serve status --json"*) cat "$F/serve.json" ;;
+*"serve reset"*) echo '{}' > "$F/serve.json" ;;
+*"serve "*"--tcp=7400"*) echo '{"TCP":{"7400":{"TCPForward":"phecloud:7403","ProxyProtocol":2}}}' > "$F/serve.json" ;;
+*"serve "*"--https=443"*)
+  echo '{"TCP":{"7400":{"TCPForward":"phecloud:7403","ProxyProtocol":2},"443":{"HTTPS":true}},"Web":{"'"$(cat "$F/domain")"':443":{"Handlers":{"/":{"Proxy":"http://phecloud:8080"}}}}}' > "$F/serve.json" ;;
+*"config --services"*) echo phecloud; case "$*" in *tailscale*) echo tailscale ;; esac ;;
+*" up -d "*) sleep 2 ;;
+"ps "*Label*) printf 'c1 phecloud\nc2 tailscale\n' ;;
+"ps "*) printf 'c1\nc2\n' ;;
+"inspect "*) printf '/%s|%s|running|0|0|2026-01-01T00:00:00Z||\n' phe-cloud phecloud phe-tailscale tailscale ;;
+esac

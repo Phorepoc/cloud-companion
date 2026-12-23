@@ -71,12 +71,11 @@ async function shot(name: string) {
   await page.setViewportSize(PHONE)
 }
 
-// the setup page's link when Tailscale was chosen there: after the owner's (skipped) account step it leads here
-await page.goto(`${BASE}/#/pair?code=${CODE}&next=tailscale`)
+await page.goto(`${BASE}/#/pair?code=${CODE}`)
 await page.click('[data-test=pair]')
 await until('signed in', () => !!window.__phe?.state.admin)
 await page.click('[data-test=account-skip]')
-await is('off')
+await until('past the account', () => !document.querySelector('[data-test=account-skip]'))
 
 // not installed: what it is, then one button
 await page.goto(`${BASE}/#/settings/tailscale`)
@@ -156,6 +155,7 @@ await visible('ts-dialog')
 await page.keyboard.press('Escape')
 put('status.json', machine({ CertDomains: [DOMAIN] }, { Online: false }))
 await is('offline')
+assert.match(await text('ts-home'), /HTTPS is turned off in Settings, Features/, 'this board has no HTTPS of its own')
 await shot('offline')
 put('status.json', machine({ BackendState: 'NeedsLogin' }, { KeyExpiry: inDays(-1) }))
 await is('expired')

@@ -54,6 +54,8 @@
           <p>{{ shown.about }}</p>
           <p v-if="note(shown)" class="ph-small ph-muted" :data-test="'feature-note-' + shown.id">{{ note(shown) }}</p>
           <p v-if="shown.on" class="ph-small" :data-test="'feature-installed-' + shown.id">{{ shown.core ? 'Always on' : 'Installed' }}</p>
+          <p v-if="shown.id === 'tls' && shown.on && features.some((f) => f.id === 'tailscale' && f.on)" class="ph-small" data-test="feature-tls-only">If
+            you remove this, the Tailscale address is the only one with HTTPS. The address at home still opens Cloud Companion, but without encryption.</p>
           <!-- how it is doing: its containers, and when something is wrong, what and the end of their logs -->
           <div v-if="shown.on && health[shown.id]" class="ph-feat__health" :class="'ph-feat__health--' + health[shown.id].state" :data-test="'feature-health-' + shown.id">
             <p class="ph-feat__state" role="status">{{ stateTitle(health[shown.id]) }}</p>

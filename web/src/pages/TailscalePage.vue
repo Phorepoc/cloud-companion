@@ -31,24 +31,23 @@
         <HdProgressBar v-if="installing" indeterminate label="Installing Tailscale" />
       </template>
 
-      <HdStatusState v-else-if="ts.state === 'busy'" state="loading" title="The server is changing its features" text="This page continues when that's done." />
-      <HdStatusState v-else-if="ts.state === 'starting'" state="loading" title="Starting Tailscale" text="One moment…" />
+      <!-- every state's words are the manager's (internal/host/tailscale_words.go), the same as in the board's setup page -->
+      <HdStatusState v-else-if="ts.state === 'busy' || ts.state === 'starting'" state="loading" :title="ts.words.title" :text="ts.words.text" />
       <section v-else-if="ts.state === 'failing'" class="ph-ts__hero is-bad" role="alert">
         <q-icon name="sym_o_error" size="24px" aria-hidden="true" />
-        <div><h2>Tailscale isn't running</h2><p>{{ ts.message }}. Settings, Features shows its log.</p></div>
+        <div><h2>{{ ts.words.title }}</h2><p>{{ ts.words.text }}</p><p data-test="ts-home">{{ ts.home }}</p></div>
       </section>
 
       <!-- a sign-in is open: the link, the same as a code, and nothing else to do here -->
       <section v-else-if="ts.state === 'waiting'" class="ph-ts__wait" data-test="ts-waiting">
-        <h2>Sign in to Tailscale</h2>
-        <p>Open Tailscale's sign-in page here, or scan the code with your phone. Sign in or create an account there, then confirm that
-          you want to connect this server.</p>
+        <h2>{{ ts.words.title }}</h2>
+        <p>{{ ts.words.text }}</p>
         <img v-if="ts.qr" :src="ts.qr" alt="QR code of Tailscale's sign-in page" class="ph-ts__qr" data-test="ts-qr">
         <div class="ph-ts__acts">
-          <HdButton variant="accent" :href="ts.authUrl" target="_blank" rel="noopener noreferrer" data-test="ts-open-login">Open the sign-in page</HdButton>
+          <HdButton variant="accent" :href="ts.authUrl" target="_blank" rel="noopener noreferrer" data-test="ts-open-login">{{ ts.words.link?.label }}</HdButton>
           <HdButton @click="copy(ts.authUrl || '', 'link')">{{ copied === 'link' ? 'Copied' : 'Copy link' }}</HdButton>
         </div>
-        <p class="ph-ts__line" role="status"><q-spinner size="20px" aria-hidden="true" /> Waiting for you to sign in. This page continues by itself.</p>
+        <p class="ph-ts__line" role="status"><q-spinner size="20px" aria-hidden="true" /> {{ ts.words.after }}</p>
         <div class="ph-ts__acts">
           <HdButton variant="plain" size="small" :disabled="!!busy" data-test="ts-new-link" @click="connect(true)">{{ busy === 'connect' ? 'Getting a new link…' : 'Get a new link' }}</HdButton>
           <HdButton v-if="!ts.account" variant="plain" size="small" :disabled="!!busy" data-test="ts-cancel" @click="disconnect">Cancel</HdButton>
@@ -58,47 +57,37 @@
       <section v-else-if="ts.state === 'approval'" class="ph-ts__hero" role="status" data-test="ts-approval">
         <q-icon name="sym_o_hourglass_top" size="24px" aria-hidden="true" />
         <div>
-          <h2>Approve this server in Tailscale</h2>
-          <p>Your tailnet only lets in devices that an admin has approved. Open the list of machines, find <b>{{ ts.name }}</b>, open its
-            menu and select <b>Approve</b>. This page continues by itself.</p>
+          <h2>{{ ts.words.title }}</h2>
+          <p><Words :text="ts.words.text" /> {{ ts.words.after }}</p>
           <div class="ph-ts__acts">
-            <HdButton variant="accent" :href="ADMIN + 'machines'" target="_blank" rel="noopener noreferrer">Open Tailscale's machines</HdButton>
+            <HdButton variant="accent" :href="ts.words.link?.url" target="_blank" rel="noopener noreferrer">{{ ts.words.link?.label }}</HdButton>
             <HdButton variant="plain" :disabled="!!busy" @click="disconnect">Cancel</HdButton>
           </div>
         </div>
       </section>
 
       <!-- signed out, or the sign-in or its link ended: connect -->
-      <template v-else-if="needsSignIn">
+      <template v-else-if="ts.words.connect">
         <section v-if="ts.state !== 'signed-out'" class="ph-ts__hero is-bad" role="alert" data-test="ts-ended">
           <q-icon name="sym_o_error" size="24px" aria-hidden="true" />
-          <div v-if="ts.state === 'expired'">
-            <h2>The Tailscale sign-in has expired</h2>
-            <p>Your devices can't reach this server through Tailscale until you sign in again. The address stays the same.</p>
-          </div>
-          <div v-else-if="ts.state === 'link-expired'">
-            <h2>That sign-in link has ended</h2>
-            <p>It may have expired or been used already. Get a new one and try again.</p>
-          </div>
-          <div v-else>
-            <h2>Tailscale is switched off</h2>
-            <p>It was stopped on the server. Connect again to use it.</p>
+          <div>
+            <h2>{{ ts.words.title }}</h2>
+            <p>{{ ts.words.text }}</p>
+            <p v-if="ts.state !== 'link-expired'" data-test="ts-home">{{ ts.home }}</p>
           </div>
         </section>
         <p v-if="ts.message && ts.state === 'signed-out'" class="ph-err" role="alert">{{ ts.message }}.</p>
         <form class="ph-ts__form" data-test="ts-form" @submit.prevent="connect(false)">
-          <h2 v-if="ts.state === 'signed-out'">Connect to Tailscale</h2>
           <template v-if="ts.state === 'signed-out'">
-            <HdTextField v-model="name" label="Name of this server" autocomplete="off"
-                         helper="It becomes part of the address, and it's listed publicly when the address gets its certificate, so don't use anything personal." data-test="ts-name" />
+            <h2>{{ ts.words.title }}</h2>
+            <HdTextField v-model="name" label="Name of this server" autocomplete="off" :helper="ts.form?.nameHelp" data-test="ts-name" />
           </template>
           <template v-if="useKey">
-            <HdTextField v-model="key" type="password" label="Auth key" autocomplete="off" helper="Used once to connect and then forgotten." data-test="ts-key" />
-            <p class="ph-muted ph-ts__p">To make one, open <a :href="ADMIN + 'settings/keys'" target="_blank" rel="noopener noreferrer">Tailscale's Keys page</a>
-              and select Generate auth key. Leave Ephemeral off.</p>
+            <HdTextField v-model="key" type="password" label="Auth key" autocomplete="off" :helper="ts.form?.keyHelp" data-test="ts-key" />
+            <p class="ph-muted ph-ts__p"><Words :text="ts.form?.keyHow" /></p>
           </template>
           <div class="ph-ts__acts">
-            <HdButton type="submit" variant="accent" :disabled="!!busy" data-test="ts-connect">{{ busy === 'connect' ? 'Connecting…' : connectWord }}</HdButton>
+            <HdButton type="submit" variant="accent" :disabled="!!busy" data-test="ts-connect">{{ busy === 'connect' ? 'Connecting…' : useKey ? 'Connect' : ts.words.connect }}</HdButton>
             <HdButton variant="plain" :disabled="!!busy" data-test="ts-use-key" @click="useKey = !useKey; key = ''">{{ useKey ? 'Sign in instead' : 'Use an auth key' }}</HdButton>
           </div>
         </form>
@@ -106,47 +95,28 @@
 
       <!-- in: the address, what is still missing for it, and what is set -->
       <template v-else>
-        <section class="ph-ts__hero" :class="{ 'is-ok': ts.url && ts.state === 'connected', 'is-bad': ts.state === 'offline' || ts.https === 'failed' }" role="status" data-test="ts-status">
-          <q-icon :name="ts.state === 'offline' ? 'sym_o_cloud_off' : ts.https === 'failed' ? 'sym_o_error' : ts.url ? 'sym_o_check_circle' : 'sym_o_hourglass_top'" size="24px" aria-hidden="true" />
+        <section class="ph-ts__hero" :class="{ 'is-ok': ts.words.kind === 'ok', 'is-bad': ts.words.kind === 'bad' }" role="status" data-test="ts-status">
+          <q-icon :name="ts.state === 'offline' ? 'sym_o_cloud_off' : { ok: 'sym_o_check_circle', bad: 'sym_o_error', wait: 'sym_o_hourglass_top', ask: 'sym_o_hourglass_top' }[ts.words.kind]" size="24px" aria-hidden="true" />
           <div>
-            <template v-if="ts.state === 'offline'">
-              <h2>Tailscale is offline</h2>
-              <p>This server can't reach Tailscale right now. Check its internet connection. It reconnects by itself.</p>
-            </template>
-            <template v-else-if="ts.url">
-              <h2>Connected</h2>
-              <p>Your devices with Tailscale can open this server here:</p>
+            <h2>{{ ts.words.title }}</h2>
+            <p><Words :text="ts.words.text" /></p>
+            <template v-if="ts.words.kind === 'ok'">
               <p class="ph-ts__addr" data-test="ts-url">{{ ts.url }}</p>
               <div class="ph-ts__acts">
                 <HdButton variant="accent" :href="ts.url" target="_blank" rel="noopener noreferrer" data-test="ts-open">Open</HdButton>
-                <HdButton data-test="ts-copy" @click="copy(ts.url, 'url')">{{ copied === 'url' ? 'Copied' : 'Copy' }}</HdButton>
+                <HdButton data-test="ts-copy" @click="copy(ts.url || '', 'url')">{{ copied === 'url' ? 'Copied' : 'Copy' }}</HdButton>
               </div>
             </template>
-            <template v-else-if="ts.https === 'getting'">
-              <h2>Getting the certificate</h2>
-              <p>This server is connected. Its HTTPS address is ready in a minute or so.</p>
-            </template>
-            <template v-else-if="ts.https === 'failed'">
-              <h2>The certificate couldn't be created</h2>
-              <p>This server is connected, but its HTTPS address doesn't work yet. The server tries again every 15 minutes. After many
-                tries or new names in a short time, it can take a day or two.</p>
-              <p class="ph-muted ph-small" data-test="ts-https-error">{{ ts.httpsError }}</p>
-            </template>
-            <template v-else-if="ts.https">
-              <h2>One more step: turn on HTTPS</h2>
-              <p>This server is connected. Its address needs two settings in your Tailscale account:</p>
-              <ol class="ph-ts__steps" data-test="ts-https-steps">
-                <li :class="{ 'is-done': ts.https === 'https-off' }">
-                  <q-icon v-if="ts.https === 'https-off'" name="sym_o_check" size="20px" aria-label="Done:" />
-                  MagicDNS: select <b>Enable MagicDNS</b>.</li>
-                <li>HTTPS Certificates: select <b>Enable HTTPS</b>.</li>
-              </ol>
-              <div class="ph-ts__acts">
-                <HdButton variant="accent" :href="ADMIN + 'dns'" target="_blank" rel="noopener noreferrer" data-test="ts-open-dns">Open Tailscale's DNS page</HdButton>
-              </div>
-              <p class="ph-muted ph-ts__p">Both are on that page. This page continues by itself when they are on.</p>
-            </template>
-            <p v-else>{{ ts.message }}</p>
+            <p v-if="ts.httpsError" class="ph-muted ph-small" data-test="ts-https-error">{{ ts.httpsError }}</p>
+            <ol v-if="ts.words.steps" class="ph-ts__steps" data-test="ts-https-steps">
+              <li v-for="s in ts.words.steps" :key="s.text" :class="{ 'is-done': s.done }">
+                <q-icon v-if="s.done" name="sym_o_check" size="20px" aria-label="Done:" /> <Words :text="s.text" /></li>
+            </ol>
+            <div v-if="ts.words.link" class="ph-ts__acts">
+              <HdButton variant="accent" :href="ts.words.link.url" target="_blank" rel="noopener noreferrer" data-test="ts-open-dns">{{ ts.words.link.label }}</HdButton>
+            </div>
+            <p v-if="ts.words.after" class="ph-muted ph-ts__p">{{ ts.words.after }}</p>
+            <p v-if="ts.words.kind === 'bad'" data-test="ts-home">{{ ts.home }}</p>
           </div>
         </section>
 
@@ -175,7 +145,7 @@
         <ul class="ph-ts__facts">
           <li>Each phone and computer needs <a href="https://tailscale.com/download" target="_blank" rel="noopener noreferrer">the Tailscale app</a>, signed in to
             the same account.</li>
-          <li>At home, the address you use now keeps working.</li>
+          <li v-if="ts.words.kind !== 'bad'" data-test="ts-home">{{ ts.home }}</li>
           <li>To your browser, the Tailscale address is a new place: connect there once. <b>Passkeys made at another address don't work
             there</b>; add one when you're connected. A password works there together with two-step verification.</li>
         </ul>
@@ -192,7 +162,7 @@
           <q-card-section class="ph-ts__dlg">
             <template v-if="asking === 'disconnect'">
               <h2>Disconnect from Tailscale?</h2>
-              <p>Your devices can't reach this server through Tailscale until you connect it again. Its address at home keeps working.</p>
+              <p>Your devices can't reach this server through Tailscale until you connect it again. {{ ts?.home }}</p>
             </template>
             <template v-else-if="asking === 'renew'">
               <h2>Sign in again?</h2>
@@ -217,7 +187,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
 import { HdButton, HdListItem, HdProgressBar, HdStatusState, HdTextField } from '@etesian-design/vue'
 import { state, apiCall } from '../cloud'
 import { toast } from '../toast'
@@ -227,7 +197,16 @@ interface Tailscale {
   state: 'off' | 'busy' | 'starting' | 'failing' | 'signed-out' | 'waiting' | 'link-expired' | 'approval' | 'expired' | 'stopped' | 'offline' | 'connected'
   message?: string; authUrl?: string; qr?: string; account?: string; tailnet?: string; name?: string; dnsName?: string; ips?: string[]
   https?: 'magicdns-off' | 'https-off' | 'getting' | 'failed' | 'ready'; httpsError?: string; url?: string; keyExpiry?: string; keyExpiring?: boolean
+  words: { kind: 'wait' | 'ask' | 'ok' | 'bad'; title: string; text: string; steps?: { text: string; done?: boolean }[]; link?: { label: string; url: string }; after?: string; connect?: string }
+  form?: { nameHelp: string; keyHelp: string; keyHow: string }
+  home?: string // the other way in, when this one has a problem
 }
+/** The manager's words: **bold** and [link](https://...). */
+const Words = (p: { text?: string }) => (p.text || '').split(/(\*\*.+?\*\*|\[.+?\]\(https:.+?\))/).map((x) => {
+  const l = /^\[(.+)\]\((https:.+)\)$/.exec(x)
+  return l ? h('a', { href: l[2], target: '_blank', rel: 'noopener noreferrer' }, l[1]) : x.startsWith('**') ? h('b', x.slice(2, -2)) : x
+})
+Words.props = ['text']
 const ADMIN = 'https://console.tailscale.com/admin/'
 const DOCS = 'https://github.com/Phorepoc/cloud-companion/blob/main/docs/tailscale.md'
 
@@ -244,8 +223,6 @@ const useKey = ref(false)
 const copied = ref('')
 const asking = ref<'' | 'disconnect' | 'renew' | 'rename'>('')
 
-const needsSignIn = computed(() => ['signed-out', 'link-expired', 'expired', 'stopped'].includes(ts.value?.state || ''))
-const connectWord = computed(() => (ts.value?.state === 'link-expired' && !useKey.value ? 'Get a new link' : ts.value?.state === 'expired' ? 'Sign in again' : 'Connect'))
 const phone = computed(() => (ts.value?.https === 'magicdns-off' ? ts.value.ips?.[0] : ts.value?.dnsName) + ':7400')
 const here = computed(() => !!ts.value?.dnsName && location.hostname === ts.value.dnsName)
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) : '')
