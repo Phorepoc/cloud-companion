@@ -145,12 +145,24 @@ Object.assign(cmds, {
   // the page area is w x h device px, the layout w/zoom css px wide
   async pView(m) {
     const p = tabOf(m)
-    let W = m.w, H = m.h
-    for (let i = 0; i < 3; i++) {
-      await browser.windows.update(p.win, { width: W, height: H })
+    // The window is given its own size plus what the page area is short of. A resize lands a moment after windows.update
+    // answers: the page area is read again only once it has changed and come to rest (or has had the time to). Read while it is
+    // still the old one, it gave a correction twice over: a window below nothing when it was made much smaller.
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    for (let i = 0; i < 4; i++) {
       const t = await browser.tabs.get(m.tab)
       if (t.width === m.w && t.height === m.h) break
-      W += m.w - t.width; H += m.h - t.height
+      const w = await browser.windows.get(p.win)
+      await browser.windows.update(p.win, { width: Math.max(1, w.width + m.w - t.width), height: Math.max(1, w.height + m.h - t.height) })
+      let was = t, moved = false
+      for (let n = 0; n < 40; n++) {
+        await wait(25)
+        const now = await browser.tabs.get(m.tab)
+        const same = now.width === was.width && now.height === was.height
+        if (moved && same) break
+        if (!same) moved = true
+        was = now
+      }
     }
     if ((await browser.tabs.getZoom(m.tab)) !== m.zoom) await browser.tabs.setZoom(m.tab, m.zoom)
     return true

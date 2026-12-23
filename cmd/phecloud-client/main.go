@@ -15,6 +15,10 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"image"
+	"image/draw"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -62,6 +66,9 @@ func main() {
 	gray := flag.Bool("gray", false, "byte budget: grayscale tiles")
 	typ := flag.String("type", "", "after the first page, type this text into the first input")
 	flag.BoolVar(&acceptCert, "accept-cert", false, "answer \"continue anyway\" to a refused certificate")
+	width := flag.Int("width", 360, "the window's width")
+	height := flag.Int("height", 0, "the window's height (0 = the server's own for a phone)")
+	flag.StringVar(&probes, "probe", "", "page points \"x,y x,y ...\": the colour the page's tiles have there is in the summary (px=)")
 	var us urls
 	flag.Var(&us, "url", "URL to open (repeatable)")
 	flag.Parse()
@@ -166,7 +173,9 @@ func main() {
 				view = step("tabnew", "(tab new)", func() { proto.Write(nc, proto.Tab{T: proto.TTab, Action: "new"}) }).active
 				stopOnTabs = false
 			}
-			step("open", u, func() { proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: 360, DPR: 1}) })
+			step("open", u, func() {
+				proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: *width, Height: *height, DPR: 1})
+			})
 			fmt.Printf("MEM-READY %d\n", i+1)
 			in.ReadString('\n')
 		}
@@ -174,7 +183,9 @@ func main() {
 	}
 	if *scenario == "tabs" && len(us) >= 3 { // views: open pages in three tabs, hit the per-device cap, switch, close
 		openIn := func(name, u string) *summary {
-			return step(name, u, func() { proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: 360, DPR: 1}) })
+			return step(name, u, func() {
+				proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: *width, Height: *height, DPR: 1})
+			})
 		}
 		tabCmd := func(name, action string, v int, mode string) *summary {
 			stopOnTabs, expectErr = mode == "tabs", mode == "err"
@@ -197,7 +208,9 @@ func main() {
 		return
 	}
 	for i, u := range us {
-		sum := step("open", u, func() { proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: 360, DPR: 1}) })
+		sum := step("open", u, func() {
+			proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: *width, Height: *height, DPR: 1})
+		})
 		if *tap && i == 0 {
 			if r := find(sum.regions, func(r proto.Region) bool { return r.Kind == "link" && r.Layer == 0 }); r != nil {
 				tapRegion("tap", *r)
@@ -217,6 +230,12 @@ func main() {
 			if r := find(z.regions, func(r proto.Region) bool { return r.Kind == "link" && r.Layer == 0 }); r != nil {
 				tapRegion("zoomtap", *r)
 			}
+		}
+		if *scenario == "turn" && i == 0 { // the phone is turned and turned back: the page is laid out for each window
+			step("turn", "(turned)", func() { proto.Write(nc, proto.Viewport{T: proto.TViewport, V: view, Width: *height, Height: *width}) })
+			step("turnback", "(turned back)", func() {
+				proto.Write(nc, proto.Viewport{T: proto.TViewport, V: view, Width: *width, Height: *height})
+			})
 		}
 		if *scenario == "scroll" && i == 0 {
 			if r := find(sum.regions, func(r proto.Region) bool { return r.Label == "deep" }); r != nil {
@@ -259,6 +278,9 @@ var wconn io.Writer
 
 var acceptCert bool
 
+// probes are the page points (-probe) whose colour a step's summary names.
+var probes string
+
 // view is the view (tab) the requests are about.
 var view = 1
 
@@ -288,6 +310,36 @@ type summary struct {
 	dlgKind, dlgMsg  string
 	downloads        int
 	dlName           string
+	shot             *image.RGBA // the page's own tiles (layer 0) of this step, put together: only with -probe
+}
+
+// px names the colour at each -probe point, a hex digit per channel ("f00"); "-" where the step sent no tile.
+func (s *summary) px() string {
+	if probes == "" {
+		return "-"
+	}
+	var out []string
+	for _, p := range strings.Fields(probes) {
+		var x, y int
+		fmt.Sscanf(p, "%d,%d", &x, &y)
+		if s.shot == nil || !image.Pt(x, y).In(s.shot.Rect) || s.shot.RGBAAt(x, y).A == 0 {
+			out = append(out, "-")
+			continue
+		}
+		c := s.shot.RGBAAt(x, y)
+		out = append(out, fmt.Sprintf("%x%x%x", (int(c.R)+8)/17, (int(c.G)+8)/17, (int(c.B)+8)/17))
+	}
+	return strings.Join(out, ",")
+}
+
+// link names the place of the page's first link: "x,y,w,h".
+func (s *summary) link() string {
+	for _, r := range s.regions {
+		if r.Kind == "link" && r.Layer == 0 {
+			return fmt.Sprintf("%d,%d,%d,%d", r.X, r.Y, r.W, r.H)
+		}
+	}
+	return "-"
 }
 
 func collect(r *counter, dir string, start time.Time) *summary {
@@ -369,6 +421,20 @@ func collect(r *counter, dir string, start time.Time) *summary {
 				s.png++
 				s.pngB += len(tl.Data)
 			}
+			if probes != "" && tl.Layer == 0 {
+				if img, _, err := image.Decode(strings.NewReader(string(tl.Data))); err == nil {
+					at := image.Rect(tl.X, tl.Y, tl.X+img.Bounds().Dx(), tl.Y+img.Bounds().Dy())
+					if s.shot == nil || !at.In(s.shot.Rect) {
+						grown := image.NewRGBA(at.Union(image.Rect(0, 0, 1, 1)))
+						if s.shot != nil {
+							grown = image.NewRGBA(at.Union(s.shot.Rect))
+							draw.Draw(grown, s.shot.Rect, s.shot, s.shot.Rect.Min, draw.Src)
+						}
+						s.shot = grown
+					}
+					draw.Draw(s.shot, at, img, img.Bounds().Min, draw.Src)
+				}
+			}
 			ext := map[string]string{"jpeg": "jpg", "png": "png"}[tl.Fmt]
 			os.WriteFile(filepath.Join(dir, fmt.Sprintf("L%d_y%05d_x%03d.%s", tl.Layer, tl.Y, tl.X, ext)), tl.Data, 0o644)
 		case proto.TDone:
@@ -424,11 +490,11 @@ func (s *summary) print(step, label string, wire int64) {
 		}
 		fmt.Printf("SUMMARY step=%s url=%s h=%d tiles=%d tilebytes=%d hx=%016x regions=%d layers=%d trunc=%v "+
 			"title=%s back=%v fwd=%v focus=%s ftype=%s fvalue=%s opts=%d sel=%d dialogs=%d dlgkind=%s dlgmsg=%s dl=%d dlname=%s "+
-			"zoom=%d tabs=%d active=%d err=%s\n",
+			"w=%d link=%s px=%s zoom=%d tabs=%d active=%d err=%s\n",
 			step, u, s.page.H, s.tiles, s.pngB+s.jpgB, s.hx, len(s.regions), s.layers, s.page.Trunc,
 			sp(s.page.Title), s.page.Back, s.page.Fwd, s.focus.Kind, sp(s.focus.Type), sp(s.focus.Value), nopts, sel,
 			s.dialogs, sp(s.dlgKind), sp(s.dlgMsg), s.downloads, sp(s.dlName),
-			max(s.page.Zoom, 100), len(lastTabs), lastActive, sp(s.errMsg))
+			s.page.W, s.link(), s.px(), max(s.page.Zoom, 100), len(lastTabs), lastActive, sp(s.errMsg))
 	}
 	kinds := map[string]int{}
 	for _, r := range s.regions {

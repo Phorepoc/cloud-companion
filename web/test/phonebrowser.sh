@@ -47,6 +47,10 @@ client /tmp/pc.json /tmp/tc "$OUT/cert.log" -accept-cert -url https://site-bad/p
 # the exception goes with the view: once the server has closed that device's views, opening the page again asks again
 for i in $(seq 30); do [ "$(closed)" -gt "$n" ] && break; sleep 1; done
 client /tmp/pc.json /tmp/tc2 "$OUT/cert2.log" -accept-cert -url https://site-bad/phone.html
+# the scale test page has squares at known places, and px= names their colour in the tiles the device got
+Z=http://site/zoom.html
+# the phone is turned (a window less than half as tall) and turned back: the page is laid out for each
+client /tmp/z3.json /tmp/tz5 "$OUT/turn.log" -width 360 -height 760 -scenario turn -url $Z -probe "710,50 310,50"
 # on a miss, what the two devices saw
 for f in cert cert2; do grep "^SUMMARY step=open " "$OUT/$f.log" | cut -c1-400 | sed "s/^/$f: /"; done
 # what the phone saw, step by step (SUMMARY lines of the test client)
@@ -61,6 +65,9 @@ check select 'sel=2 ' 'a select option'
 check dialog 'dlgkind=confirm ' "a page's confirm is asked on the phone"
 check trust 'title=tap:true' 'a tap is a trusted event (isTrusted)'
 check download 'dl=1 dlname=hello.txt' 'a download is reported to the phone'
+checkf() { if grep "^SUMMARY step=$2 " "$OUT/$1.log" | grep -q -- "$3"; then echo "ok - $4"; else echo "not ok - $4"; grep "^SUMMARY step=$2 " "$OUT/$1.log" | cut -c1-400; tail -2 "$OUT/$1.log" | grep -i error; fail=1; fi; }
+checkf turn turn 'w=760 .* px=0f0,fff ' 'turning the phone lays the page out for the wide window'
+checkf turn turnback 'w=360 .* px=-,0f0 ' 'turning it back lays it out for the narrow one'
 for f in cookie-a cookie-b cookie-a2 cert cert2; do grep -q '^SUMMARY' "$OUT/$f.log" || { echo "not ok - no summary in $f.log"; fail=1; }; done
 if grep '^SUMMARY step=open ' "$OUT/cookie-a.log" | grep -q 'title=cookie:who=alice'; then echo 'ok - alice sets a cookie'; else echo 'not ok - alice sets a cookie'; fail=1; fi
 if grep '^SUMMARY step=open ' "$OUT/cookie-b.log" | grep -q 'title=cookie: '; then echo 'ok - another device does not see it'; else echo 'not ok - another device does not see it'; fail=1; fi
