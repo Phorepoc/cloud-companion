@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright The Phorepoc Authors, SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- The Cloud Companion logo mark of the web app (web/src/brand.ts, logoPath on its 64 x 64 grid), inside the launcher's
+     safe zone; the launcher masks the brand colour behind it to its own shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <group android:pivotX="32" android:pivotY="32" android:scaleX="0.72" android:scaleY="0.72">
+        <path android:fillColor="#FFFFFF" android:pathData="M20 42a9 9 0 0 1 1-18 12 12 0 0 1 23 3 7.5 7.5 0 0 1 0 15z" />
+    </group>
+</vector>

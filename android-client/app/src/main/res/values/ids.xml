@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- fields whose text survives a turn of the phone -->
+    <item name="field_address" type="id" />
+    <item name="field_username" type="id" />
+    <item name="field_code" type="id" />
+    <item name="field_search" type="id" />
+    <item name="field_message" type="id" />
+    <item name="field_number" type="id" />
+    <item name="field_url" type="id" />
+</resources>

@@ -1,0 +1,94 @@
+// Copyright The Phorepoc Authors
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.bompotis.cloudcompanion
+
+import com.bompotis.cloudcompanion.api.Hit
+import com.bompotis.cloudcompanion.api.Layer
+import com.bompotis.cloudcompanion.api.Region
+import com.bompotis.cloudcompanion.api.Sections
+import com.bompotis.cloudcompanion.api.ServerAddress
+import com.bompotis.cloudcompanion.api.ServerHas
+import com.bompotis.cloudcompanion.api.maps
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The rules that need no server: the address, what Home lists, and where a tap on the cloud browser's page lands. */
+class RulesTest {
+    @Test fun aServerAtHomeMayUseHttpAndAnyOtherNeedsHttps() {
+        assertEquals("http://192.168.1.20:8080", ServerAddress.parse(" 192.168.1.20:8080 ").text)
+        assertEquals("http://cloud-companion.local", ServerAddress.parse("cloud-companion.local").text)
+        assertEquals("https://cloud-companion.local", ServerAddress.parse("https://cloud-companion.local/").text)
+        assertEquals("http://10.0.2.2:18080", ServerAddress.parse("http://10.0.2.2:18080/pair?code=x#y").text)
+        assertEquals("https://cloud.example.org", ServerAddress.parse("cloud.example.org").text)
+        assertEquals("https://cloud.example.org:8443", ServerAddress.parse("cloud.example.org:8443/settings").text)
+        assertEquals("http://[fd00::1]:8080", ServerAddress.parse("http://[fd00::1]:8080").text)
+        for (bad in listOf("http://cloud.example.org", "http://8.8.8.8:8080", "http://172.32.0.1", "http://[2001:db8::1]")) {
+            assertTrue(bad, assertThrows(ServerAddress.Invalid::class.java) { ServerAddress.parse(bad) }.message!!.contains("https"))
+        }
+        for (bad in listOf("", "   ", "ftp://cloud.example.org", "http://")) assertThrows(bad, ServerAddress.Invalid::class.java) { ServerAddress.parse(bad) }
+        assertEquals("/sms/thread?key=1", ServerAddress.parse("cloud.example.org").url("/sms/thread?key=1").let { it.encodedPath + "?" + it.encodedQuery })
+    }
+
+    @Test fun homeListsWhatTheServerHasInTheWebAppsOrder() {
+        val all = Sections.available(admin = true, has = ServerHas())
+        assertEquals(listOf("browse", "chats", "mail", "calendar", "contacts", "files", "photos", "feeds", "music", "android"), all.take(10).map { it.id })
+        assertEquals(Sections.all.size, all.size)
+        val plain = Sections.available(admin = false, has = ServerHas()).map { it.id }
+        assertEquals(listOf("browse", "chats", "mail", "calendar", "contacts", "files", "photos", "feeds", "music"), plain)
+        val bare = Sections.available(admin = true, has = ServerHas(board = false, browser = false, android = false, hub = false)).map { it.id }
+        assertEquals(listOf("chats", "files", "photos", "feeds", "music", "connections", "devices", "ai", "services", "catalogue"), bare)
+        assertTrue(Sections.built.all { id -> Sections.all.any { it.id == id } })
+    }
+
+    private val layers = Fixtures.frame("layers").maps("list").map(Layer::of)   // fixed 0..48, sticky at 300 (top 0), scroll box at 600
+    private val regions = Fixtures.frame("regions").maps("list").map(Region::of) // link at y 100, input at 200, button on the fixed layer
+    private val none = emptyMap<Int, Hit.Point>()
+
+    @Test fun aTapLandsOnTheTopmostLayerAndItsSmallestRegion() {
+        // the page: document coordinates, the scroll added
+        var h = Hit.test(layers, regions, 0f, none, 20f, 110f, 640f)
+        assertEquals("link", h.region?.kind)
+        assertEquals(listOf(0, 20f, 110f), listOf(h.tapLayer, h.tapX, h.tapY))
+        h = Hit.test(layers, regions, 60f, none, 20f, 50f, 640f)
+        assertEquals("link", h.region?.kind)
+        assertEquals(110f, h.tapY)
+        // the fixed bar stays at the top whatever the scroll: layer coordinates
+        h = Hit.test(layers, regions, 500f, none, 310f, 20f, 640f)
+        assertEquals("button", h.region?.kind)
+        assertEquals(listOf(1, 310f, 20f), listOf(h.tapLayer, h.tapX, h.tapY))
+        // under the fixed bar the page's own link is not reachable
+        h = Hit.test(layers, regions, 90f, none, 20f, 20f, 640f)
+        assertNull(h.region)
+        // nothing there
+        assertNull(Hit.test(layers, regions, 0f, none, 350f, 500f, 640f).region)
+    }
+
+    @Test fun stickyAndScrollLayers() {
+        val sticky = layers[1]
+        assertEquals(300f, Hit.layerScreenY(sticky, 0f, 640f))
+        assertEquals(0f, Hit.layerScreenY(sticky, 400f, 640f)) // it stops at its top offset
+        val foot = Layer(9, "sticky", 0, 2000, 360, 50, 1, bottom = 0)
+        assertEquals(590f, Hit.layerScreenY(foot, 0f, 640f))
+        // a tap on a sticky layer is a page tap, in document coordinates
+        var h = Hit.test(layers, regions, 100f, none, 100f, 210f, 640f)
+        assertEquals(listOf(2, 0, 100f, 310f), listOf(h.layer, h.tapLayer, h.tapX, h.tapY))
+        // a scroll box: content coordinates, with its own scroll (the server's, until the user scrolls it here)
+        h = Hit.test(layers, regions, 0f, none, 30f, 610f, 640f)
+        assertEquals(listOf(3, 10f, 20f), listOf(h.tapLayer, h.tapX, h.tapY))
+        h = Hit.test(layers, regions, 0f, mapOf(3 to Hit.Point(0f, 100f)), 30f, 610f, 640f)
+        assertEquals(110f, h.tapY)
+    }
+
+    @Test fun whereARegionIsInTheWindow() {
+        val link = Hit.regionRect(layers, regions[0], 60f, none, 640f)!!
+        assertEquals(listOf(10f, 40f, 120f, 20f), listOf(link.x, link.y, link.w, link.h))
+        val button = Hit.regionRect(layers, regions[2], 900f, none, 640f)!!
+        assertEquals(listOf(300f, 8f), listOf(button.x, button.y))
+        assertNull(Hit.regionRect(emptyList(), regions[2], 0f, none, 640f))
+        assertFalse(ServerAddress.isLocal("example.org"))
+    }
+}

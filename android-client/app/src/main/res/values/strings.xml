@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cloud Companion</string>
+    <string name="try_again">Try again</string>
+    <string name="not_connected">Not connected to the server.</string>
+    <string name="refresh">Refresh</string>
+
+    <!-- connecting -->
+    <string name="connect_subtitle">Connect this phone</string>
+    <string name="address_text">Enter the address of your Cloud Companion server: the one you open its web app at.</string>
+    <string name="address_hint">cloud.example.org</string>
+    <string name="next">Next</string>
+    <string name="local_network_needed">This server is on your home network. Allow the app to reach devices on the local network, then try again: without it Android blocks the connection.</string>
+    <string name="server_is">Server: %1$s</string>
+    <string name="other_server">Use another server</string>
+    <string name="sign_in">Sign in</string>
+    <string name="username">User name</string>
+    <string name="password">Password</string>
+    <string name="or_pair">Or pair with a code</string>
+    <string name="pair_title">Pair with a code</string>
+    <string name="pair_text">Ask your server for a code and enter it below: in the web app, Settings, Pair a new device. The code works once and expires after 10 minutes.</string>
+    <string name="pair_code">Pairing code</string>
+    <string name="enter_code">Enter the pairing code.</string>
+    <string name="connect">Connect</string>
+    <string name="two_step">Two-step verification</string>
+    <string name="two_step_text">Enter the 6-digit code from your authenticator app.</string>
+    <string name="two_step_code">Code</string>
+    <string name="verify">Verify</string>
+    <string name="start_again">Start again</string>
+    <string name="needs_passkey">This server asks for a passkey as the second step, which this app cannot use. Pair with a code instead.</string>
+
+    <!-- home -->
+    <string name="connected_to">Connected to %1$s</string>
+    <string name="connecting">Connecting…</string>
+    <string name="your_server">Your server</string>
+    <string name="this_app">This app</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="disconnect_title">Disconnect this app?</string>
+    <string name="disconnect_text">The app forgets the server and its key. To use it again, sign in or pair it again. The device stays in the server\'s list until you remove it there, in Settings, Devices.</string>
+    <string name="not_in_app">Not in the app yet</string>
+    <string name="not_in_app_text">%1$s is in the web app of your server, at %2$s.</string>
+
+    <!-- contacts -->
+    <string name="contacts">Contacts</string>
+    <string name="contact">Contact</string>
+    <plurals name="contact_count">
+        <item quantity="one">%d contact</item>
+        <item quantity="other">%d contacts</item>
+    </plurals>
+    <string name="search_contacts">Search contacts</string>
+    <string name="loading_contacts">Loading contacts…</string>
+    <string name="no_contacts">No contacts yet. The contacts of your server\'s address book show here.</string>
+    <string name="no_contact_matches">No contact matches “%1$s”.</string>
+    <string name="no_hub">Mail, contacts and calendar isn\'t set up on this server. An admin can turn it on in Settings → Features.</string>
+    <string name="call">Call</string>
+    <string name="email">Email</string>
+    <string name="phone">Phone</string>
+    <string name="note">Note</string>
+    <string name="type_mobile">Mobile</string>
+    <string name="type_home">Home</string>
+    <string name="type_work">Work</string>
+    <string name="type_other">Other</string>
+    <string name="no_app_for_that">No app on this phone can open that.</string>
+
+    <!-- chats -->
+    <string name="chats">Chats</string>
+    <string name="chats_subtitle">Text messages from your phones</string>
+    <plurals name="conversation_count">
+        <item quantity="one">%d conversation</item>
+        <item quantity="other">%d conversations</item>
+    </plurals>
+    <string name="a_phone">phone</string>
+    <string name="new_message">New</string>
+    <string name="new_message_title">New message</string>
+    <string name="search_chats">Search chats</string>
+    <string name="no_sms_devices">Text messages (SMS) from your own phones show here: each phone syncs its own, and a message you send goes out through the phone you pick. No phone is sharing its text messages yet. Pair a phone that has the Cloud Companion SMS app, and its messages will appear here.</string>
+    <string name="no_conversations">No messages yet. Text messages from your phones show here; a message you send goes out through the phone you pick.</string>
+    <string name="chats_owner_only">Text messages are only shown to the owner\'s devices. Sign in with the owner\'s password, or pair this app with an admin code.</string>
+    <string name="not_sent">Not sent</string>
+    <string name="you_prefix">You:\u0020</string>
+    <string name="to_number">To (phone number)</string>
+    <string name="enter_number">Enter the phone number to send to.</string>
+    <string name="write_message">Write a message</string>
+    <string name="send">Send</string>
+    <string name="send_through">Send through</string>
+    <string name="sent_through">sent through %1$s</string>
+    <string name="text_messages">text messages</string>
+    <string name="status_queued">waiting for the phone</string>
+    <string name="status_sent">sent</string>
+    <string name="status_delivered">delivered</string>
+    <string name="status_failed">not sent</string>
+
+    <!-- browser -->
+    <string name="back">Back</string>
+    <string name="forward">Forward</string>
+    <string name="reload">Reload</string>
+    <string name="address_or_search">Search or enter an address</string>
+    <string name="browser_start">Enter an address above, or what to search for. Pages open in Firefox on your server and show here.</string>
+    <string name="browser_not_set_up">Browser isn\'t set up on this server. An admin can turn it on in Settings → Features.</string>
+    <string name="download_saved">Saved in Files, Downloads: %1$s</string>
+    <string name="page_asks">This page asks:</string>
+    <string name="continue_anyway">Continue anyway</string>
+</resources>

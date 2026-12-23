@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright The Phorepoc Authors, SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Plain http is allowed here because a server at home is often reached that way; the app itself refuses http for any
+     address outside the home network (ServerAddress). Certificates the user installed are trusted too: a Cloud Companion
+     board makes its own certificate, which its setup page offers for download. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

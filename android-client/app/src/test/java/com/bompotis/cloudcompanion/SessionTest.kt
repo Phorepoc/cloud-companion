@@ -1,0 +1,275 @@
+// Copyright The Phorepoc Authors
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.bompotis.cloudcompanion
+
+import com.bompotis.cloudcompanion.api.ApiException
+import com.bompotis.cloudcompanion.api.Contact
+import com.bompotis.cloudcompanion.api.CredentialStore
+import com.bompotis.cloudcompanion.api.Creds
+import com.bompotis.cloudcompanion.api.Event
+import com.bompotis.cloudcompanion.api.Frame
+import com.bompotis.cloudcompanion.api.Rest
+import com.bompotis.cloudcompanion.api.Sections
+import com.bompotis.cloudcompanion.api.Session
+import com.bompotis.cloudcompanion.api.Session.Status
+import com.bompotis.cloudcompanion.api.Signer
+import com.bompotis.cloudcompanion.api.int
+import com.bompotis.cloudcompanion.api.maps
+import com.bompotis.cloudcompanion.api.str
+import com.bompotis.cloudcompanion.api.strings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.util.concurrent.Executors
+
+/** The app's connection against a server of its own on this machine (FakeCloud): sign-in, the socket, the web API. */
+class SessionTest {
+    private val cloud = FakeCloud()
+    private val http = OkHttpClient()
+    private val thread = Executors.newSingleThreadExecutor()
+    private val main = thread.asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + main)
+
+    private class Memory : CredentialStore {
+        var saved: CredentialStore.Saved? = null
+        override fun load() = saved
+        override fun save(address: String, creds: Creds) { saved = CredentialStore.Saved(address, creds) }
+        override fun clear() { saved = null }
+    }
+
+    private val store = Memory()
+    private val statuses = Channel<Status>(Channel.UNLIMITED)
+    private val events = Channel<Event>(Channel.UNLIMITED)
+    private val frames = Channel<Frame>(Channel.UNLIMITED)
+    private val has = Channel<List<String>>(Channel.UNLIMITED)
+
+    private fun session(): Session = Session(store, http, scope, "Test phone").also { s ->
+        s.addListener(object : Session.Listener {
+            override fun onSession() { statuses.trySend(s.status); has.trySend(Sections.available(s.admin, s.has).map { it.id }) }
+            override fun onEvent(event: Event) { events.trySend(event) }
+            override fun onFrame(frame: Frame) { frames.trySend(frame) }
+        })
+        s.setActive(true)
+    }
+
+    private fun <T> onMain(block: suspend () -> T): T = runBlocking(main) { withTimeout(15_000) { block() } }
+    private suspend fun until(want: Status) { while (statuses.receive() != want) { /* the ones before it */ } }
+
+    @After fun stop() {
+        scope.cancel()
+        http.dispatcher.cancelAll() // the app's side goes first: the fake waits for its connections to end
+        http.connectionPool.evictAll()
+        cloud.stop()
+        thread.shutdownNow()
+        http.dispatcher.executorService.shutdown()
+    }
+
+    @Test fun pairsWithACodeAndKeepsTheKey() = onMain {
+        val s = session()
+        s.pair(cloud.address, " abcd-efgh ") // as typed: the server's codes are upper case
+        assertEquals(Status.ONLINE, s.status)
+        assertTrue(s.admin)
+        assertEquals("dev-fake-1", store.saved!!.creds.dev)
+        assertArrayEquals(cloud.key, store.saved!!.creds.key)
+        assertEquals(cloud.address.text, store.saved!!.address)
+        // it says what it follows, and offers nothing to other devices
+        val node = cloud.next("node")
+        assertEquals(listOf("sms", "contacts"), node.strings("sync"))
+        assertTrue(node.strings("caps").isEmpty())
+    }
+
+    @Test fun aWrongCodeIsRefusedInTheServersWords() = onMain {
+        val s = session()
+        try { s.pair(cloud.address, "NOPE-NOPE"); fail("paired") } catch (e: ApiException) { assertEquals("unknown or expired pairing code", e.message) }
+        assertEquals(Status.SIGNED_OUT, s.status)
+        assertNull(store.saved)
+    }
+
+    @Test fun staysSignedInAcrossARestartOfTheApp() = onMain {
+        store.save(cloud.address.text, Creds(cloud.dev, cloud.key))
+        val s = session().also { it.setActive(false) }
+        s.restore()
+        assertEquals(Status.OFFLINE, s.status)
+        s.setActive(true) // a screen comes into view: it connects by itself
+        until(Status.ONLINE)
+        assertEquals(1, cloud.connections)
+    }
+
+    @Test fun signsInWithThePasswordAndTheAuthenticatorCode() = onMain {
+        cloud.password = true
+        val s = session()
+        assertTrue(s.hasPassword(cloud.address))
+        try { s.signIn(cloud.address, "owner", "wrong"); fail("signed in") } catch (e: ApiException) { assertEquals("That user name and password did not match.", e.message) }
+        assertNull(s.signIn(cloud.address, "owner", "correct horse"))
+        assertEquals(Status.ONLINE, s.status)
+        s.signOut()
+        assertNull(store.saved)
+        cloud.totp = true
+        val second = s.signIn(cloud.address, "owner", "correct horse")!!
+        assertTrue(second.totp)
+        assertEquals(Status.SIGNED_OUT, s.status)
+        try { s.signInCode(cloud.address, second.ticket, "000000"); fail("signed in") } catch (e: ApiException) { assertTrue(e.message!!.contains("code did not work")) }
+        s.signInCode(cloud.address, second.ticket, "123456")
+        assertEquals(Status.ONLINE, s.status)
+        assertEquals("dev-fake-1", store.saved!!.creds.dev)
+    }
+
+    @Test fun aDeviceRemovedOnTheServerIsSignedOutAndForgotten() = onMain {
+        store.save(cloud.address.text, Creds(cloud.dev, cloud.key))
+        cloud.revoked = true
+        val s = session()
+        s.restore()
+        try { s.connect(); fail("connected") } catch (e: ApiException) { assertTrue(e.message!!.contains("signed out from another device")) }
+        assertEquals(Status.SIGNED_OUT, s.status)
+        assertNull(store.saved)
+        assertEquals(1, cloud.connections) // and it does not keep trying: each try would count as a failed sign-in
+    }
+
+    @Test fun removedWhileConnected() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        cloud.push("error-revoked")
+        until(Status.SIGNED_OUT)
+        assertNull(store.saved)
+    }
+
+    @Test fun contactsComeFromTheHub() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        val list = s.hub("contacts.list").maps("contacts").map(Contact::of)
+        assertEquals(listOf("Ada Lovelace", "Åsa Öberg", "Charles Babbage"), list.map { it.name })
+        assertEquals("contacts.list", cloud.next("hub").let { if (it.str("op") == "events.list") cloud.next("hub").str("op") else it.str("op") })
+    }
+
+    @Test fun aServerWithoutTheHubSaysSoAndHomeLeavesItsPartsOut() = onMain {
+        cloud.hub = false
+        cloud.browser = false
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        try { s.hub("contacts.list"); fail("answered") } catch (e: ApiException) { assertEquals("the hub is not set up on this server", e.message) }
+        var ids = has.receive()
+        while ("contacts" in ids) ids = has.receive()
+        assertEquals(listOf("chats", "files", "photos", "feeds", "music", "connections", "devices", "ai", "services", "catalogue"), ids)
+    }
+
+    @Test fun eventsAndBrowserFramesReachTheScreens() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        cloud.push("event-sms")
+        assertEquals("sms", events.receive().topic)
+        assertTrue(s.send("open", mapOf("url" to "https://example.org/", "width" to 411, "height" to 700, "dpr" to 1.0)))
+        val open = cloud.next("open")
+        assertEquals(listOf(1, 411), listOf(open.int("v"), open.int("width")))
+        for (f in listOf("page", "layers", "tile", "regions", "focus-none", "done")) cloud.push(f)
+        assertEquals(listOf("page", "layers", "tile", "regions", "focus", "done"), (1..6).map { frames.receive().str("t") })
+        s.view = 2
+        s.send("input", mapOf("kind" to "tap", "x" to 5, "y" to 6))
+        assertEquals(2, cloud.next("input").int("v"))
+    }
+
+    @Test fun connectsAgainByItselfWhenTheServerComesBack() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        while (statuses.tryReceive().isSuccess) { /* what pairing reported */ }
+        cloud.drop()
+        until(Status.OFFLINE)
+        assertEquals(Session.LOST, s.error)
+        until(Status.ONLINE) // after a second
+        assertEquals(2, cloud.connections)
+        assertEquals("", s.error)
+    }
+
+    @Test fun noScreenInViewNoConnection() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        s.setActive(false)
+        assertEquals(Status.OFFLINE, s.status)
+        assertFalse(s.send("ping"))
+        s.setActive(true)
+        until(Status.ONLINE)
+    }
+
+    @Test fun aServerThatIsDownIsAClearStateNotACrash() = onMain {
+        store.save("http://127.0.0.1:9", Creds(cloud.dev, cloud.key)) // nothing listens there
+        val s = session().also { it.setActive(false) }
+        s.restore()
+        try { s.connect(); fail("connected") } catch (e: ApiException) { assertEquals(Rest.UNREACHABLE, e.message) }
+        assertEquals(Status.OFFLINE, s.status)
+        assertEquals(Rest.UNREACHABLE, s.error)
+        try { s.api { rest, c -> rest.conversations(c) }; fail("answered") } catch (e: ApiException) { assertEquals(Rest.UNREACHABLE, e.message) }
+        assertEquals(cloud.dev, store.saved!!.creds.dev) // still signed in: it is the server that is away
+    }
+
+    // ---- the web API ----
+
+    private fun conv(key: String, number: String, name: String?, last: String, ts: Long, dir: String) = JSONObject().put("key", key).put("number", number)
+        .put("name", name ?: JSONObject.NULL).put("last", last).put("last_ts", ts).put("last_dir", dir).put("count", 2).put("devices", JSONArray().put("phone-1")).put("last_failed", false).put("unread", 0)
+    private fun msg(id: Long, key: String, dir: String, body: String, status: String) = JSONObject().put("id", id).put("device", "phone-1").put("dev_msg_id", "m$id")
+        .put("number", "+44 20 7946 0001").put("key", key).put("dir", dir).put("body", body).put("ts", 1700000000 + id).put("status", status)
+
+    @Test fun textMessagesListThreadAndSendWithEveryRequestSigned() = onMain {
+        cloud.conversations = JSONArray().put(conv("079460001", "+44 20 7946 0001", "Ada Lovelace", "See you at 8", 1700000100, "in")).put(conv("555000111", "22395", null, "Your code is 1234", 1700000000, "in"))
+        cloud.messages = JSONArray().put(msg(1, "079460001", "out", "Dinner?", "delivered")).put(msg(2, "079460001", "in", "See you at 8", "received")).put(msg(3, "555000111", "in", "Your code is 1234", "received"))
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+
+        val first = s.api { rest, c -> rest.conversations(c) }
+        assertEquals(listOf("Ada Lovelace", ""), first.list.map { it.name })
+        assertEquals(listOf("Pixel"), first.devices.map { it.name })
+        assertFalse(first.list[0].lastOut)
+        // nothing changed: the server says only that, and the app keeps what it has
+        val again = s.api { rest, c -> rest.conversations(c, first.seen) }
+        assertTrue(again.same)
+        assertEquals(first.seen, again.seen)
+
+        val thread = s.api { rest, c -> rest.thread(c, "079460001") }
+        assertEquals(listOf("Dinner?" to true, "See you at 8" to false), thread.messages.map { it.body to it.out })
+        assertEquals("delivered", thread.messages[0].status)
+        assertTrue(s.api { rest, c -> rest.thread(c, "079460001", thread.seen) }.same)
+
+        val key = s.api { rest, c -> rest.sendSms(c, "phone-1", "+44 20 7946 0001", "On my way — 5 min’s") }
+        assertEquals("079460001", key)
+        assertEquals("On my way — 5 min’s", cloud.sent.single().getString("body"))
+        try { s.api { rest, c -> rest.sendSms(c, "phone-9", "1", "x") }; fail("sent") } catch (e: ApiException) { assertEquals("that device does not sync SMS", e.message); assertEquals(404, e.status) }
+
+        assertTrue(cloud.refused.isEmpty())
+        assertTrue(cloud.calls.containsAll(listOf("GET /sms/conversations", "GET /sms/conversations?seen=${first.seen}", "GET /sms/thread?key=079460001", "POST /sms/send")))
+    }
+
+    @Test fun aSignatureIsGoodForOneRequestAndOneBody() {
+        val c = Creds(cloud.dev, cloud.key)
+        val h = Signer.header(c, "GET", "/sms/conversations", ByteArray(0), now = 1700000000, nonce = "00112233445566778899aabb")
+        val p = h.split(".")
+        assertEquals(listOf("v2", "dev-fake-1", "1700000000", "00112233445566778899aabb", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"), p.take(5))
+        assertEquals(Signer.hex(Signer.hmac(cloud.key, "v2.dev-fake-1.1700000000.00112233445566778899aabb.${p[4]}.GET /sms/conversations".toByteArray())), p[5])
+        // another nonce each time, so a header seen on the network cannot be sent again
+        assertFalse(Signer.header(c, "GET", "/x", ByteArray(0)) == Signer.header(c, "GET", "/x", ByteArray(0)))
+        // the proof of the socket's sign-in: HMAC-SHA256(key, nonce || "phecloud-v1")
+        assertArrayEquals(Signer.hmac(cloud.key, "0123456789abcdefphecloud-v1".toByteArray()), Signer.helloMac(cloud.key, "0123456789abcdef".toByteArray()))
+    }
+
+    @Test fun aDeviceThatIsNotAnAdminIsToldSo() = onMain {
+        cloud.admin = false
+        store.save(cloud.address.text, Creds(cloud.dev, cloud.key))
+        val s = session()
+        s.restore()
+        s.connect()
+        assertFalse(s.admin)
+        try { s.api { rest, c -> rest.conversations(c) }; fail("answered") } catch (e: ApiException) { assertEquals("sign in as the owner", e.message) }
+    }
+}
