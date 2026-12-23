@@ -146,7 +146,7 @@ jobs:
           - group: desktop
             suites: desktop widgets feeds settings shapes services
           - group: sign-in
-            suites: csp passkey oauth proxy
+            suites: csp passkey oauth proxy connection
           - group: chats
             suites: chats routing sipservice xmpp xmppfront telegram signal
           - group: files

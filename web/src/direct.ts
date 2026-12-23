@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Asking the browser for the server itself. A page that is open cannot show why its server is out of reach: a browser tells a
-// page nothing about a certificate it does not accept, and the saved copy of the app (sw.ts) opens whether the server answers
-// or not. A navigation with ?direct in its address is left to the browser by the service worker, so when the server cannot be
-// reached the browser shows its own page: its certificate warning, where the certificate can be looked at and accepted, or
+// page nothing about a certificate it does not accept (the live connection just fails), and only the browser's own page
+// lets one look at a certificate and accept it. A navigation with ?direct in its address is left to the browser by the
+// service worker (sw.ts), so when the server cannot be reached the browser shows its own page: its certificate warning, or
 // its own "can't connect". When the server answers, the app opens and the mark is taken out of the address again.
 
 /** The mark in the address (sw.ts knows it by the same name). */

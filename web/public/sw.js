@@ -11,8 +11,9 @@ sw.addEventListener('fetch', (e) => {
     if (e.request.method !== 'GET' || u.pathname.endsWith('/ws'))
         return;
     // The app asks the browser for the server itself (direct.ts, "Try again" when the server is out of reach): left to the browser,
-    // which then shows its own page when the server does not answer. That page is the only place where a certificate the browser
-    // does not accept can be looked at and accepted; the saved copy would open instead and hide it.
+    // which then shows its own page when the server does not answer, such as its certificate warning. Answered from here, a
+    // navigation that fails ends in this worker's own failure instead: seen in Chromium, where a reload after the server's
+    // certificate had changed gave net::ERR_FAILED and not the certificate error.
     if (e.request.mode === 'navigate' && u.searchParams.has('direct'))
         return;
     e.respondWith(fetch(e.request).then((r) => {

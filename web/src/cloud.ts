@@ -190,20 +190,33 @@ const base = () => location.pathname.replace(/[^/]*$/, '')
 
 // A connection that says it is open can be dead (a laptop that slept, a network that changed): the server is asked for a sign
 // of life now and then, and when the page is looked at again. A socket that gives none is closed, and connecting starts again.
+// The server answers a ping at once, whatever it is doing for this connection (internal/server readFrames).
 const PING_MS = 25000
 const PONG_MS = 10000
+// A timer that fires this much later than it was set for means the page itself was not running (a tab in the background
+// whose timers the browser slows down, a page that was frozen): an answer may be waiting to be handed over, so the
+// silence proves nothing and the server is asked again.
+const LATE_MS = 2000
 let pingTimer: ReturnType<typeof setInterval> | undefined
 let lastHeard = 0
+let checking: PheClient | null = null // one question at a time
 function checkAlive(c: PheClient) {
-  const asked = Date.now()
-  c.ping()
-  setTimeout(() => {
-    if (client !== c || state.status !== 'online' || lastHeard >= asked) return
-    c.close()
-    state.status = 'offline'
-    state.error = SLOW
-    reconnectSoon()
-  }, PONG_MS)
+  if (checking === c) return
+  checking = c
+  const ask = () => {
+    const asked = Date.now()
+    c.ping()
+    setTimeout(() => {
+      if (client !== c || state.status !== 'online' || lastHeard >= asked) { if (checking === c) checking = null; return }
+      if (Date.now() - asked > PONG_MS + LATE_MS) return ask()
+      checking = null
+      c.close()
+      state.status = 'offline'
+      state.error = SLOW
+      reconnectSoon()
+    }, PONG_MS)
+  }
+  ask()
 }
 function watchAlive(c: PheClient) {
   clearInterval(pingTimer)

@@ -2,8 +2,9 @@
      SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Says why a paired browser is not connected (cloud.ts `away`), once it has not been for a few seconds, and offers the way to
      the browser's own word on it: "Try again" asks the browser for the server itself (direct.ts), which shows the browser's
-     certificate warning when the server's certificate is one it does not accept. A server that restarts (a backup, an update)
-     is back before this shows. -->
+     certificate warning when the server's certificate is one it does not accept. Measured with a certificate accepted by
+     hand and then renewed (web/test/certrenew.sh): the open page stays connected through the renewal and loses its server
+     for good once nothing of the old connection is left (Caddy started again). -->
 <template>
   <div v-if="shown" class="ph-away">
     <q-banner class="ph-note is-error" role="alert" data-test="away">
