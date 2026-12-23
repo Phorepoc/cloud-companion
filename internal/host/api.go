@@ -162,6 +162,38 @@ func (m *Manager) Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"available": true, "settings": s})
 	})
+	// the Tailscale feature's connection (tailscale.go)
+	mux.HandleFunc("GET /v1/tailscale", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, m.Tailscale(r.Context()))
+	})
+	mux.HandleFunc("POST /v1/tailscale/connect", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Name    string `json:"name"`
+			AuthKey string `json:"authKey"`
+			Renew   bool   `json:"renew"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+			writeError(w, http.StatusBadRequest, errors.New("bad request")) // never the decoder's words: they may quote the key
+			return
+		}
+		st, err := m.TailscaleConnect(r.Context(), in.Name, in.AuthKey, in.Renew)
+		tailscaleReply(w, st, err)
+	})
+	mux.HandleFunc("PUT /v1/tailscale/name", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		st, err := m.TailscaleRename(r.Context(), in.Name)
+		tailscaleReply(w, st, err)
+	})
+	mux.HandleFunc("POST /v1/tailscale/disconnect", func(w http.ResponseWriter, r *http.Request) {
+		st, err := m.TailscaleDisconnect(r.Context())
+		tailscaleReply(w, st, err)
+	})
 	// updates (update.go)
 	mux.HandleFunc("GET /v1/update", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, m.updateInfo())
@@ -231,6 +263,14 @@ func jobReply(w http.ResponseWriter, j *Job, err error) {
 	default:
 		writeJSON(w, http.StatusAccepted, j.Status())
 	}
+}
+
+func tailscaleReply(w http.ResponseWriter, st TailscaleStatus, err error) {
+	if err != nil {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

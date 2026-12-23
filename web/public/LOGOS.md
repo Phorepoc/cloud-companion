@@ -15,6 +15,7 @@ Icons gives. They are trademarks of their owners and are used only to name the s
 | Signal | signal-cli-rest-api (Signal) | Simple Icons `signal` |
 | HTTPS | Caddy | Simple Icons `caddy` |
 | Android apps | Redroid (Android) | Simple Icons `android` |
+| Tailscale | Tailscale | Simple Icons `tailscale` |
 | Portainer | Portainer CE | Simple Icons `portainer` |
 | AI models | Ollama and Open WebUI | Simple Icons `ollama` |
 

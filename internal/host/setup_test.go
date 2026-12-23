@@ -434,6 +434,13 @@ func TestOwnerLinkWithoutHTTPS(t *testing.T) {
 	if got := s.ownerLink(r, true, true); got != "https://[fe80::1]/" {
 		t.Errorf("IPv6: %s", got)
 	}
+	if got := s.ownerLink(r, false, false); !strings.Contains(got, ":8080/#/pair?code=") || strings.Contains(got, "next=") {
+		t.Errorf("first owner: %s", got)
+	}
+	s.M.state.Features[TailscaleFeature] = map[string]string{}
+	if got := s.ownerLink(r, false, false); !strings.HasSuffix(got, "&next=tailscale") {
+		t.Errorf("Tailscale chosen: connecting it is not the next step: %s", got)
+	}
 	res, err := http.Get(srv.URL + "/api/ca.crt")
 	if err != nil {
 		t.Fatal(err)

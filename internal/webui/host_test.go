@@ -63,7 +63,7 @@ func TestHostAPI(t *testing.T) {
 	go hs.Serve(l)
 	defer hs.Close()
 
-	for _, path := range []string{"/phe/host", "/phe/host/features"} {
+	for _, path := range []string{"/phe/host", "/phe/host/features", "/phe/host/tailscale"} {
 		if code, _ := phone.call(t, "GET", path, nil); code != 403 {
 			t.Errorf("%s for a device that is not an admin: %d", path, code)
 		}

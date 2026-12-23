@@ -200,6 +200,7 @@
   <section id="done" class="card hide">
     <h2 class="ok">Ready</h2>
     <p>Cloud Companion is running. Open it to finish setup. This browser becomes its owner.</p>
+    <p id="tailscale" class="hide">Next, connect it to your Tailscale account in Settings → Tailscale.</p>
     <a id="open" href="#" class="hd-button hd-focusable hd-sqf hd-button--accent">Open Cloud Companion</a>
     <div id="secure" class="hide" style="margin-top:1em">
       <p class="muted">The connection is private (HTTPS), but your browser will warn you once, because the certificate is this device's own and not from a company the browser knows. That is expected: choose to continue (it may be under "Advanced").</p>
@@ -309,6 +310,7 @@ async function refresh() {
   }
   if (st.phase === 'done') {
     $('open').href = st.open
+    $('tailscale').classList.toggle('hide', !st.tailscale)
     $('secure').classList.toggle('hide', !st.fallback)
     if (st.fallback) { $('fallback').href = st.fallback; $('fallback').textContent = st.fallback.split('#')[0]; $('fingerprint').textContent = st.fingerprint || 'not ready yet, reload this page in a moment' }
     return show('done')

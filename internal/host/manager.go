@@ -60,6 +60,8 @@ type Manager struct {
 	Portainer string        // Portainer's own pages on this machine (portainer.go); "" = https://127.0.0.1:9443
 	OpenWebUI string        // Open WebUI on this machine, the AI feature (openwebui.go); "" = http://127.0.0.1:3000
 
+	TailscaleServer string // where the Tailscale feature signs in (tailscale.go); "" = Tailscale itself
+
 	SSHUser string // the board's account remote login unlocks (ssh.go); "" = no switch (a server set up by hand)
 
 	// updates (update.go)
@@ -75,11 +77,14 @@ type Manager struct {
 	usage       sampler
 
 	mu    sync.Mutex // the state and the compose project
+	tsmu  sync.Mutex // the Tailscale feature (tailscale.go): one look, or change, at a time
 	jmu   sync.Mutex
 	umu   sync.Mutex // update.json (editUpdate)
 	smu   sync.Mutex // remote login (SetSSH): one change at a time
 	jobs  map[string]*Job
 	state State
+
+	tsCert tailscaleCert // tsmu
 }
 
 func (m *Manager) Load() error {

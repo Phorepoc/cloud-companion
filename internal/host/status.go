@@ -204,7 +204,11 @@ func (m *Manager) FeatureStatuses(ctx context.Context) ([]FeatureStatus, error) 
 				}
 			}
 		}
-		out = append(out, m.featureStatus(ctx, id, own, cs))
+		st := m.featureStatus(ctx, id, own, cs)
+		if id == TailscaleFeature && st.State == "ok" { // running is not yet connected
+			st.Message = m.tailscaleNote(ctx)
+		}
+		out = append(out, st)
 	}
 	return out, nil
 }

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Tailscale, for a private HTTPS address that only your own devices can open (docs/tailscale.md). Start with
+#   docker compose -f docker-compose.yml -f docker-compose.tailscale.yml up -d
+# On a board, Settings, Tailscale connects it to your account; anywhere else, docs/tailscale.md has the three commands.
+#
+# It runs without any privilege: userspace networking (no /dev/net/tun, no NET_ADMIN), so it cannot touch this machine's network
+# interfaces, routes or DNS. It opens no port here and has a network of its own with Cloud Companion, so it reaches no other
+# container.
+services:
+  phecloud:
+    environment:
+      # Tailscale's container is a proxy in front of the web app (docs/reverse-proxy.md)
+      PHECLOUD_TRUSTED_PROXIES: ${PHECLOUD_TRUSTED_PROXIES:-172.16.0.0/12}
+      # the phone port for Tailscale's container alone (it is not published): with each phone's own address ahead of its connection
+      PHECLOUD_PROXY_LISTEN: ":7403"
+    networks: [default, tailscale]
+  tailscale:
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4   # amd64, arm64
+    container_name: phe-tailscale
+    hostname: ${PHECLOUD_TAILSCALE_NAME:-cloud-companion}   # the machine's name on your tailnet, unless another is chosen
+    # the daemon itself, not the image's start script: that one gives up, and starts over with a new sign-in link, after a minute
+    entrypoint: ["tailscaled"]
+    # --no-logs-no-support: no logs are sent to Tailscale (nor kept on the disk for it)
+    command: ["--tun=userspace-networking", "--statedir=/var/lib/tailscale", "--no-logs-no-support"]
+    cpus: 2
+    mem_limit: 256m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp, /var/run/tailscale]
+    volumes:
+      - phecloud-tailscale:/var/lib/tailscale   # this machine's identity on your tailnet, and its certificate
+    networks: [tailscale]
+    depends_on:
+      - phecloud
+    restart: unless-stopped
+networks:
+  tailscale:
+volumes:
+  phecloud-tailscale:
+    labels:
+      # never in a backup: a second server restored from it would have the same identity as this one
+      cloud.phorepoc.backup: "false"

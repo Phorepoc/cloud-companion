@@ -97,6 +97,15 @@ func (h *hostAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /phe/host/settings", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/settings") })
 	mux.HandleFunc("PUT /phe/host/settings", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "PUT", "/v1/settings") })
 	mux.HandleFunc("GET /phe/host/system", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/system") })
+	// the Tailscale feature's connection (internal/host/tailscale.go)
+	mux.HandleFunc("GET /phe/host/tailscale", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/tailscale") })
+	mux.HandleFunc("POST /phe/host/tailscale/connect", func(w http.ResponseWriter, r *http.Request) {
+		h.pass(w, r, "POST", "/v1/tailscale/connect")
+	})
+	mux.HandleFunc("PUT /phe/host/tailscale/name", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "PUT", "/v1/tailscale/name") })
+	mux.HandleFunc("POST /phe/host/tailscale/disconnect", func(w http.ResponseWriter, r *http.Request) {
+		h.pass(w, r, "POST", "/v1/tailscale/disconnect")
+	})
 	mux.HandleFunc("GET /phe/host/update", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "GET", "/v1/update") })
 	mux.HandleFunc("PUT /phe/host/update", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "PUT", "/v1/update") })
 	mux.HandleFunc("POST /phe/host/update", func(w http.ResponseWriter, r *http.Request) { h.pass(w, r, "POST", "/v1/update") })

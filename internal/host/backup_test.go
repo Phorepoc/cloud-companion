@@ -34,10 +34,14 @@ func (d *resticDocker) Run(ctx context.Context, dir string, args []string, out i
 	d.calls = append(d.calls, args)
 	switch {
 	case args[0] == "volume" && args[1] == "ls":
-		io.WriteString(out, "cloud_phecloud-data\ncloud_signal-data\n")
+		io.WriteString(out, "cloud_phecloud-data\ncloud_phecloud-tailscale\ncloud_signal-data\n")
 	case args[0] == "volume" && args[1] == "inspect":
 		for _, n := range args[4:] {
-			b, _ := json.Marshal(volumeInfo{Name: n, Labels: map[string]string{"com.docker.compose.project": "cloud", "com.docker.compose.volume": strings.TrimPrefix(n, "cloud_")}})
+			l := map[string]string{"com.docker.compose.project": "cloud", "com.docker.compose.volume": strings.TrimPrefix(n, "cloud_")}
+			if n == "cloud_phecloud-tailscale" { // as docker-compose.tailscale.yml labels it
+				l[noBackupLabel] = "false"
+			}
+			b, _ := json.Marshal(volumeInfo{Name: n, Labels: l})
 			out.Write(append(b, '\n'))
 		}
 	case args[0] == "volume" && args[1] == "create":
@@ -209,6 +213,13 @@ func TestBackupSetupAndRun(t *testing.T) {
 		if !slices.Contains(backupArgs, want) {
 			t.Errorf("volume not backed up: %s in %v", want, backupArgs)
 		}
+	}
+	stageVolumes, _ := os.ReadFile(filepath.Join(m.StateDir, stageDir, "volumes.json"))
+	if strings.Contains(strings.Join(backupArgs, " ")+string(stageVolumes), "tailscale") { // two boards must not have one identity
+		t.Errorf("the board's Tailscale identity is in the backup: %v\n%s", backupArgs, stageVolumes)
+	}
+	if b, _ := os.ReadFile("../../docker-compose.tailscale.yml"); !strings.Contains(string(b), noBackupLabel+`: "false"`) {
+		t.Error("docker-compose.tailscale.yml does not keep the identity out of backups")
 	}
 	if c := m.BackupConfig(); c.Last == nil || !c.Last.OK || c.Last.Snapshot != "4f2a9c1e" {
 		t.Errorf("last run: %+v", c.Last)

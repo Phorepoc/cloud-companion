@@ -309,6 +309,7 @@ func (s *Setup) Handler() http.Handler {
 					cancel()
 				}
 				out["restored"] = restored
+				out["tailscale"] = s.M.On(TailscaleFeature)
 			}
 		}
 		writeJSON(w, http.StatusOK, out)
@@ -675,7 +676,11 @@ func (s *Setup) ownerLink(r *http.Request, restored, https bool) string {
 	if restored {
 		return base
 	}
-	return base + "#/pair?code=" + s.M.Value("core", "first-owner")
+	link := base + "#/pair?code=" + s.M.Value("core", "first-owner")
+	if s.M.On(TailscaleFeature) {
+		link += "&next=tailscale" // connecting it is the owner's next step (PairPage.vue)
+	}
+	return link
 }
 
 var zoneName = regexp.MustCompile(`^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$`)

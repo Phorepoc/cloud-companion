@@ -498,7 +498,11 @@ func (m *Manager) backup(ctx context.Context, d Destination, j *Job) (string, st
 	return snap, "", nil
 }
 
-// volumes lists the compose project's volumes with their labels.
+// noBackupLabel marks a volume that is left out of the backups (docker-compose.tailscale.yml: a machine's identity on a network,
+// which a second server restored from the backup would otherwise share with the first).
+const noBackupLabel = "cloud.phorepoc.backup"
+
+// volumes lists the compose project's volumes to back up, with their labels.
 func (m *Manager) volumes(ctx context.Context) ([]volumeInfo, error) {
 	var out bytes.Buffer
 	if err := m.Run.Run(ctx, m.ComposeDir, []string{"volume", "ls", "-q", "--filter", "label=com.docker.compose.project=" + Project}, &out); err != nil {
@@ -515,7 +519,7 @@ func (m *Manager) volumes(ctx context.Context) ([]volumeInfo, error) {
 	var vols []volumeInfo
 	for _, l := range strings.Split(out.String(), "\n") {
 		var v volumeInfo
-		if json.Unmarshal([]byte(l), &v) == nil && v.Name != "" {
+		if json.Unmarshal([]byte(l), &v) == nil && v.Name != "" && v.Labels[noBackupLabel] != "false" {
 			vols = append(vols, v)
 		}
 	}

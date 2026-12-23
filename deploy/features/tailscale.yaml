@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Connecting it to a Tailscale account is a step of its own: Settings, Tailscale (internal/host/tailscale.go).
+id: tailscale
+title: Tailscale
+about: "Reach this server from your own devices when you're away from home, at a private HTTPS address. Needs a Tailscale account. After installing, connect it in Settings, Tailscale."
+files: [docker-compose.tailscale.yml]
+needs: { memory: 128M, arch: [amd64, arm64] }
+env:
+  # Tailscale's container on the compose network: its X-Forwarded-* headers (https, the name the browser used, the visitor) are believed
+  PHECLOUD_TRUSTED_PROXIES: 172.16.0.0/12
+url: https://tailscale.com/
+logo: tailscale
