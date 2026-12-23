@@ -148,6 +148,34 @@ opening any ports. For details, see [Reverse proxy](docs/reverse-proxy.md).
 Phones connect on a separate port, 7400. It accepts only TLS 1.3 connections from paired devices and listens on all
 interfaces. To restrict it to one address, set `PHECLOUD_PHONE_BIND`.
 
+## Android app
+
+Cloud Companion has an app for Android phones and tablets (Android 12 and later). It is a client of your server, like
+the web app: it shows what your server has, and it changes nothing else on the phone.
+
+- **Home** lists what your server offers.
+- **Browser** opens pages in Firefox on your server and shows them on the phone, with taps, scrolling and typing.
+- **Chats** shows the text messages of your phones, sends through the phone you pick, and shows new messages as they
+  arrive.
+- **Contacts** lists your address book, searches it, and opens a contact to call or email.
+
+For every other part of your server, the app tells you where it is in the web app.
+
+To connect the app:
+
+1. Open it and enter the address of your server: the one you open the web app at, such as `cloud.example.org`. Away
+   from home the address must use HTTPS. A server on your home network may use plain HTTP; Android 17 and later ask
+   you to let the app reach devices on your local network first.
+2. Sign in with your user name and password, and the code of your authenticator app if you set one up. Or pair with a
+   code: **Settings → Pair a new device** in the web app, or `docker exec phe-cloud phecloud paircode --admin` on the
+   server. Text messages and the server's own pages are shown only to an admin device.
+
+The app keeps its device key encrypted on the phone and stays connected only while it is open. **Disconnect** on Home
+makes the app forget the server; to remove the device from the server as well, use **Settings → Devices** in the web
+app.
+
+To build the app yourself, see [Develop Cloud Companion](#develop-cloud-companion).
+
 ## Settings
 
 You configure Cloud Companion with environment variables in `docker-compose.yml`. The most commonly changed settings are:
@@ -258,6 +286,7 @@ Report vulnerabilities privately, as described in `SECURITY.md`.
 | `cmd/phecloud` | The server |
 | `web/` | The web app |
 | `client/` | The phone-side code |
+| `android-client/` | The Android app |
 | `deploy/` | The additional containers |
 
 For how these components work together, see [How Cloud Companion works](docs/architecture.md).
@@ -266,6 +295,10 @@ For how these components work together, see [How Cloud Companion works](docs/arc
   `GOFLAGS=-tags=goolm`), which builds Matrix encryption in pure Go.
 - The browser tests are in `web/test/`.
 - `make -C client check` tests the phone-side code.
+- `./gradlew :app:testDebugUnitTest :app:assembleRelease` in `android-client/` tests and builds the Android app. It
+  needs the Android SDK, and the Etesian UI libraries: from GitHub Packages with `GITHUB_PACKAGES_TOKEN` set (a token
+  with `read:packages`), or from a checkout of [android-ui](https://github.com/Etesian-design/android-ui) given with
+  `-PuiDir=`.
 - `npm install` installs the Git hooks that lint commit messages and type-check the web app.
 
 ## Acknowledgements
