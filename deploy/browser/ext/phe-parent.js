@@ -73,6 +73,17 @@ this.phe = class extends ExtensionAPI {
       Services.cache2.clear()
       return n
     }
-    return { phe: { click: guard(click), acceptCert: guard(acceptCert), clearCert: guard(clearCert) } }
+    // A phone view's zoom is its own. Firefox keeps zoom per site: what is set in one tab goes to every tab showing that site, is
+    // kept for the next visit, and gives way to the next site's on a navigation; an extension cannot ask for anything else
+    // (tabs.setZoomSettings refuses). Each window reads that rule for itself (its FullZoom), and a phone view is a window of its
+    // own: there the rule is switched off, so the zoom stays with the tab and nothing is kept.
+    const ownZoom = async (tabId) => {
+      const b = browserOf(tabId)
+      const fz = (b.documentGlobal || b.ownerGlobal).FullZoom // the window of the tab: Firefox renamed ownerGlobal
+      fz._siteSpecificPref = false
+      if (fz.siteSpecific !== false) throw new Error('this Firefox keeps the zoom per site')
+      return true
+    }
+    return { phe: { click: guard(click), acceptCert: guard(acceptCert), clearCert: guard(clearCert), ownZoom: guard(ownZoom) } }
   }
 }

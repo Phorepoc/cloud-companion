@@ -4,4 +4,6 @@
  {"name":"acceptCert","type":"function","async":true,"description":"Accept the certificate of the failed load the tab shows (temporary, this site).",
   "parameters":[{"name":"tabId","type":"integer"}]},
  {"name":"clearCert","type":"function","async":true,"description":"Take a site's temporary certificate exception away again.",
-  "parameters":[{"name":"host","type":"string"},{"name":"port","type":"integer"}]}]}]
+  "parameters":[{"name":"host","type":"string"},{"name":"port","type":"integer"}]},
+ {"name":"ownZoom","type":"function","async":true,"description":"The tab's window keeps the zoom with the tab: not per site, and not for later.",
+  "parameters":[{"name":"tabId","type":"integer"}]}]}]

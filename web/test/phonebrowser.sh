@@ -47,8 +47,14 @@ client /tmp/pc.json /tmp/tc "$OUT/cert.log" -accept-cert -url https://site-bad/p
 # the exception goes with the view: once the server has closed that device's views, opening the page again asks again
 for i in $(seq 30); do [ "$(closed)" -gt "$n" ] && break; sleep 1; done
 client /tmp/pc.json /tmp/tc2 "$OUT/cert2.log" -accept-cert -url https://site-bad/phone.html
-# the scale test page has squares at known places, and px= names their colour in the tiles the device got
-Z=http://site/zoom.html
+# scale and window: the scale test page has squares at known places, and px= names their colour in the tiles the device got.
+# Rendered at 200% in a window twice as wide, the page is laid out as at 100% and drawn twice the size, once; the scale stays with
+# the view: the same device later, and another device, get the same site at 100%
+Z=http://site/zoom.html; PLAIN="50,50 150,50 150,150 310,50"
+client /tmp/z1.json /tmp/tz1 "$OUT/scale-plain.log" -url $Z -probe "$PLAIN"
+client /tmp/z2.json /tmp/tz2 "$OUT/scale-zoom.log" -width 720 -height 1280 -scenario zoom -url $Z -probe "100,100 300,100 300,300 620,100"
+client /tmp/z2.json /tmp/tz3 "$OUT/scale-later.log" -url $Z -probe "$PLAIN"
+client /tmp/z1.json /tmp/tz4 "$OUT/scale-other.log" -url $Z -probe "$PLAIN"
 # the phone is turned (a window less than half as tall) and turned back: the page is laid out for each
 client /tmp/z3.json /tmp/tz5 "$OUT/turn.log" -width 360 -height 760 -scenario turn -url $Z -probe "710,50 310,50"
 # on a miss, what the two devices saw
@@ -66,6 +72,11 @@ check dialog 'dlgkind=confirm ' "a page's confirm is asked on the phone"
 check trust 'title=tap:true' 'a tap is a trusted event (isTrusted)'
 check download 'dl=1 dlname=hello.txt' 'a download is reported to the phone'
 checkf() { if grep "^SUMMARY step=$2 " "$OUT/$1.log" | grep -q -- "$3"; then echo "ok - $4"; else echo "not ok - $4"; grep "^SUMMARY step=$2 " "$OUT/$1.log" | cut -c1-400; tail -2 "$OUT/$1.log" | grep -i error; fail=1; fi; }
+checkf scale-plain open 'w=360 link=20,220,.* px=f00,fff,00f,0f0 zoom=100' 'the scale test page at 100%'
+checkf scale-zoom zoom 'w=720 link=40,440,.* px=f00,fff,00f,0f0 zoom=200' 'at 200% the page is drawn twice the size, once, and its links are where they are drawn'
+checkf scale-zoom zoomtap 'url=https://site/two.html .*zoom=200' 'a tap at 200% lands, and the next page keeps the scale'
+checkf scale-later open 'w=360 link=20,220,.* px=f00,fff,00f,0f0 zoom=100' 'the same device later gets the site at 100% again'
+checkf scale-other open 'w=360 link=20,220,.* px=f00,fff,00f,0f0 zoom=100' 'another device is not given the scale of the first'
 checkf turn turn 'w=760 .* px=0f0,fff ' 'turning the phone lays the page out for the wide window'
 checkf turn turnback 'w=360 .* px=-,0f0 ' 'turning it back lays it out for the narrow one'
 for f in cookie-a cookie-b cookie-a2 cert cert2; do grep -q '^SUMMARY' "$OUT/$f.log" || { echo "not ok - no summary in $f.log"; fail=1; }; done

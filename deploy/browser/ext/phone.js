@@ -131,7 +131,7 @@ Object.assign(cmds, {
     mobile.add(t)
     // the stream shows the main window: if opening the view took the focus, it gets it back
     if (was && !(await mainWindow()).focused && was.focused) await browser.windows.update(was.id, { focused: true }).catch(() => {})
-    await browser.tabs.setZoomSettings(t, { scope: 'per-tab' }).catch(() => {})
+    await browser.phe.ownZoom(t) // the view's scale is its own: not the site's in other tabs, and not kept for a later visit
     return t
   },
   async pClose(m) {
@@ -242,7 +242,10 @@ Object.assign(cmds, {
   },
   async pShot(m) {
     tabOf(m)
-    return browser.tabs.captureTab(m.tab, { rect: { x: m.x, y: m.y, width: m.w, height: m.h }, scale: m.scale })
+    // m.scale is picture px per css px of the page. captureTab multiplies its scale by the tab's zoom, which is already that
+    // scale (pView): asked for as it is, the picture would be scaled twice.
+    const zoom = await browser.tabs.getZoom(m.tab)
+    return browser.tabs.captureTab(m.tab, { rect: { x: m.x, y: m.y, width: m.w, height: m.h }, scale: m.scale / zoom })
   },
   async pHist(m) {
     const h = tabOf(m).hist
