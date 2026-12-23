@@ -266,6 +266,14 @@ func (s *session) dispatch(ctx context.Context, t string, raw []byte) error {
 			}
 			o.Width = w
 		}
+		if o.Zoom > 0 { // the scale comes with the page: it is drawn once, at it (a client that sends none keeps the view's)
+			if pct := proto.SnapZoom(o.Zoom); pct != tb.zoom {
+				if err := tb.br.SetScale(ctx, pct); err != nil {
+					return err
+				}
+				tb.zoom = pct
+			}
+		}
 		if err := tb.br.Open(ctx, o.URL, o.Width, o.DPR); err != nil {
 			return err
 		}

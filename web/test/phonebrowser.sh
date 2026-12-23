@@ -57,6 +57,8 @@ client /tmp/z2.json /tmp/tz3 "$OUT/scale-later.log" -url $Z -probe "$PLAIN"
 client /tmp/z1.json /tmp/tz4 "$OUT/scale-other.log" -url $Z -probe "$PLAIN"
 # the phone is turned (a window less than half as tall) and turned back: the page is laid out for each
 client /tmp/z3.json /tmp/tz5 "$OUT/turn.log" -width 360 -height 760 -scenario turn -url $Z -probe "710,50 310,50"
+# a view opened at a scale: its first picture is at the scale already (the page is not drawn at 100% first)
+client /tmp/z5.json /tmp/tz7 "$OUT/scale-open.log" -width 720 -height 1280 -zoom 200 -url $Z -probe "100,100 300,100 300,300 620,100"
 # a tall phone's window in the screen's own pixels: the page is laid out for all of it and drawn down to its bottom
 client /tmp/z4.json /tmp/tz6 "$OUT/tall.log" -width 1080 -height 2400 -url $Z -probe "540,2390"
 # on a miss, what the two devices saw
@@ -81,6 +83,7 @@ checkf scale-later open 'w=360 link=20,220,.* px=f00,fff,00f,0f0 zoom=100' 'the 
 checkf scale-other open 'w=360 link=20,220,.* px=f00,fff,00f,0f0 zoom=100' 'another device is not given the scale of the first'
 checkf turn turn 'w=760 .* px=0f0,fff ' 'turning the phone lays the page out for the wide window'
 checkf turn turnback 'w=360 .* px=-,0f0 ' 'turning it back lays it out for the narrow one'
+checkf scale-open open 'w=720 link=40,440,.* px=f00,fff,00f,0f0 zoom=200' 'a view opened at 200% is drawn at it from its first picture'
 checkf tall open 'h=2400 .*w=1080 .* px=fff ' "a tall phone's window is as tall as its screen"
 for f in cookie-a cookie-b cookie-a2 cert cert2; do grep -q '^SUMMARY' "$OUT/$f.log" || { echo "not ok - no summary in $f.log"; fail=1; }; done
 if grep '^SUMMARY step=open ' "$OUT/cookie-a.log" | grep -q 'title=cookie:who=alice'; then echo 'ok - alice sets a cookie'; else echo 'not ok - alice sets a cookie'; fail=1; fi

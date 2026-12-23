@@ -103,6 +103,7 @@ type Open struct {
 	Height int     `cbor:"height,omitempty"` // 0 = 640
 	DPR    float64 `cbor:"dpr"`
 	Site   string  `cbor:"site,omitempty"` // "desktop" or "mobile": which site the page asks for; "" = by the window's width
+	Zoom   int     `cbor:"zoom,omitempty"` // the scale the page is drawn at from its first picture (percent, as in Zoom; the "openzoom" feature); 0 = the view's own
 }
 
 // Navigate: URL, or Action = back | forward | reload.

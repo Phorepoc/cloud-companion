@@ -115,6 +115,37 @@ func opened(t *testing.T, rep map[string]string) (*Firefox, *fakeExt, Session) {
 	return f, e, s
 }
 
+// A scale given before the first page costs nothing of its own: the view is laid out once, at the scale, and the page is drawn once.
+func TestFirefoxScaleBeforeTheFirstPage(t *testing.T) {
+	ctx := context.Background()
+	_, e, s := opened(t, nil)
+	if err := s.SetViewport(ctx, 720, 1280); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetScale(ctx, 200); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.log(); got != "pOpen" {
+		t.Fatalf("before the page is opened nothing more is asked of Firefox than the view; got %s", got)
+	}
+	if err := s.Open(ctx, "https://example.com/", 720, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := e.log(), "pOpen,pSite,pView,pNav https://example.com/,pSettle"; got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+	if v := e.sent("pView"); len(v) != 1 || v[0]["zoom"] != 2.0 || v[0]["w"] != 720.0 || v[0]["h"] != 1280.0 {
+		t.Fatalf("the view is laid out once, 720 x 1280 at 200%%; got %v", v)
+	}
+	// a scale changed later lays the view out again, as before
+	if err := s.SetScale(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.sent("pView"); len(v) != 2 || v[1]["zoom"] != 1.0 {
+		t.Fatalf("a later scale: %v", v)
+	}
+}
+
 func TestFirefoxViewOpensInTheDevicesContainer(t *testing.T) {
 	_, e, _ := opened(t, nil)
 	if o := e.sent("pOpen"); len(o) != 1 || o[0]["dev"] != "dev1" {

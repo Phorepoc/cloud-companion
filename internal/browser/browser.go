@@ -40,7 +40,7 @@ type Session interface {
 	// layers. quick = only the first screenful (and no lazy-load pass); Snapshot.Partial then says more follows.
 	Snapshot(ctx context.Context, quick bool) (*Snapshot, error)
 	// SetScale re-lays the page out at 360/scale css px and renders at device scale factor scale (pct = 100..300); all geometry in
-	// a Snapshot is then in device pixels at that scale.
+	// a Snapshot is then in device pixels at that scale. Before Open it only says the scale the first page is laid out and drawn at.
 	SetScale(ctx context.Context, pct int) error
 	// SetViewport sets the size of the window the page is shown in (device pixels at scale 100; the layout is width/scale css px wide). Before Open it only stores the size;
 	// after, the page is laid out again.

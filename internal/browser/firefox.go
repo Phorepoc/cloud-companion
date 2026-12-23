@@ -779,6 +779,9 @@ func (s *ffSession) applyView(ctx context.Context) error {
 
 func (s *ffSession) SetScale(ctx context.Context, pct int) error {
 	s.pct = pct
+	if !s.opened { // before the first page: Open lays the view out at it
+		return nil
+	}
 	if err := s.applyView(ctx); err != nil {
 		return err
 	}

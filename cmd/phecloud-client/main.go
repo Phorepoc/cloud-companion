@@ -68,6 +68,7 @@ func main() {
 	flag.BoolVar(&acceptCert, "accept-cert", false, "answer \"continue anyway\" to a refused certificate")
 	width := flag.Int("width", 360, "the window's width")
 	height := flag.Int("height", 0, "the window's height (0 = the server's own for a phone)")
+	zoom := flag.Int("zoom", 0, "the scale pages are opened at, in percent (0 = none asked for)")
 	flag.StringVar(&probes, "probe", "", "page points \"x,y x,y ...\": the colour the page's tiles have there is in the summary (px=)")
 	var us urls
 	flag.Var(&us, "url", "URL to open (repeatable)")
@@ -174,7 +175,7 @@ func main() {
 				stopOnTabs = false
 			}
 			step("open", u, func() {
-				proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: *width, Height: *height, DPR: 1})
+				proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: *width, Height: *height, DPR: 1, Zoom: *zoom})
 			})
 			fmt.Printf("MEM-READY %d\n", i+1)
 			in.ReadString('\n')
@@ -184,7 +185,7 @@ func main() {
 	if *scenario == "tabs" && len(us) >= 3 { // views: open pages in three tabs, hit the per-device cap, switch, close
 		openIn := func(name, u string) *summary {
 			return step(name, u, func() {
-				proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: *width, Height: *height, DPR: 1})
+				proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: *width, Height: *height, DPR: 1, Zoom: *zoom})
 			})
 		}
 		tabCmd := func(name, action string, v int, mode string) *summary {
@@ -209,7 +210,7 @@ func main() {
 	}
 	for i, u := range us {
 		sum := step("open", u, func() {
-			proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: *width, Height: *height, DPR: 1})
+			proto.Write(nc, proto.Open{T: proto.TOpen, V: view, URL: u, Width: *width, Height: *height, DPR: 1, Zoom: *zoom})
 		})
 		if *tap && i == 0 {
 			if r := find(sum.regions, func(r proto.Region) bool { return r.Kind == "link" && r.Layer == 0 }); r != nil {
