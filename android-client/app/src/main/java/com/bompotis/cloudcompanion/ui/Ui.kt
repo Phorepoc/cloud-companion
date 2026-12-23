@@ -162,8 +162,8 @@ object Ui {
     fun field(ctx: Context, hint: CharSequence, type: Int = InputType.TYPE_CLASS_TEXT): EditText = EditText(ctx).apply {
         this.hint = hint
         contentDescription = hint
-        inputType = type
         setSingleLine()
+        inputType = type // after setSingleLine, which would put a password back in plain sight
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         setTextColor(TEXT)
         setHintTextColor(SECONDARY)
