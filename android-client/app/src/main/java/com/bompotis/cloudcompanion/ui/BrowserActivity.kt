@@ -22,6 +22,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import com.bompotis.cloudcompanion.R
+import com.bompotis.cloudcompanion.api.BrowserWindow
 import com.bompotis.cloudcompanion.api.Focus
 import com.bompotis.cloudcompanion.api.Frame
 import com.bompotis.cloudcompanion.api.Layer
@@ -55,7 +56,8 @@ class BrowserActivity : Screen(), BrowserView.Link {
     private var sentH = 0
     private var page: PageInfo? = null
     private var keyboard = false
-    private var resizing = 0         // 1: a new size was sent and not answered yet; 2: it was sent a second time
+    private var sentZoom = 100       // the scale the server was last asked for, in percent
+    private var plain = false        // the server refused the scale: pages are asked for at 100%
     private var wanted = ""          // an address typed before the view was open
     private var dialog: AlertDialog? = null
 
@@ -132,16 +134,15 @@ class BrowserActivity : Screen(), BrowserView.Link {
 
     // ---- the window: the server lays pages out for it ----
 
-    /**
-     * Tells the server the window: this view's size as a page sees it (CSS pixels), so pages are laid out as for this
-     * phone. The server sends the page in those pixels and the view shows it across its whole width.
-     */
+    /** Tells the server the window and the scale for this view ([BrowserWindow]). */
     private fun size() {
         if (session.status != Session.Status.ONLINE || view.width == 0 || view.height == 0 || keyboard) return
-        val density = resources.displayMetrics.density
-        val w = Math.round(view.width / density).coerceIn(240, 2560)
-        val h = Math.round(view.height / density).coerceIn(240, 1600)
-        val site = if (w < 600) "mobile" else ""
+        val win = BrowserWindow.of(view.width, view.height, resources.displayMetrics.density, !plain && "zoom" in session.features)
+        val w = win.width
+        val h = win.height
+        val zoom = win.zoom
+        // the site a phone gets, whichever way it is held: turning it must not load the page again as on a desktop
+        val site = if (resources.configuration.smallestScreenWidthDp < 600) "mobile" else ""
         if (!opened) {
             val url = wanted.ifEmpty { prefs.getString("url", "").orEmpty() }
             start.visibility = if (url.isEmpty()) View.VISIBLE else View.GONE
@@ -150,30 +151,26 @@ class BrowserActivity : Screen(), BrowserView.Link {
             wanted = ""
             page = null
             view.clear() // a new connection numbers its pages from the start: what was shown is not this page
-            view.windowW = w
+            view.window(w, h)
             session.view = 1
             say("")
             loading(true)
             session.send("open", mapOf("url" to url, "width" to w, "height" to h, "dpr" to 1.0, "site" to site))
-        } else if (w != sentW || h != sentH) {
+            if (zoom != 100) session.send("zoom", mapOf("pct" to zoom))
+        } else if (w != sentW || h != sentH || zoom != sentZoom) {
             loading(true)
-            view.windowW = w
-            resizing = 1
+            view.window(w, h)
+            if (zoom != sentZoom) session.send("zoom", mapOf("pct" to zoom))
             session.send("viewport", mapOf("width" to w, "height" to h, "site" to site))
         }
-        sentW = w; sentH = h
+        sentW = w; sentH = h; sentZoom = zoom
     }
 
-    // The server can fail to resize its window when the new one is much smaller (turning the phone): it has then taken
-    // the size but not laid the page out. It only acts on a size that differs, so it is asked again one pixel shorter.
-    private fun resizeAgain(): Boolean {
-        if (resizing != 1 || !opened) return false
-        resizing = 2
-        view.postDelayed({
-            if (opened && resizing == 2) session.send("viewport", mapOf("width" to sentW, "height" to sentH - 1, "site" to if (sentW < 600) "mobile" else ""))
-        }, 300)
-        return true
-    }
+    /**
+     * Is the page that is arriving drawn at the scale asked for? A view opens at the server's plain scale and is drawn
+     * again at this screen's a moment later: the first, laid out for a window several times as wide, is not shown.
+     */
+    private fun scaled() = (page?.zoom ?: 0).coerceAtLeast(100) == sentZoom
 
     // ---- what the server sent ----
 
@@ -182,23 +179,23 @@ class BrowserActivity : Screen(), BrowserView.Link {
         when (frame.str("t")) {
             "page" -> if (v <= 1) PageInfo.of(frame).let { p ->
                 page = p
-                resizing = 0
                 if (!url.hasFocus()) url.setText(if (p.url == "about:blank") "" else p.url)
                 if (p.url.isNotEmpty() && p.url != "about:blank") prefs.edit().putString("url", p.url).apply()
                 loading(true)
                 tools()
-                view.onPage(p)
+                if (scaled()) view.onPage(p)
             }
-            "tile" -> if (v <= 1) view.onTile(Tile.of(frame))
-            "layers" -> if (v <= 1) view.onLayers(frame.maps("list").map(Layer::of))
-            "regions" -> if (v <= 1) view.onRegions(frame.maps("list").map(Region::of))
-            "focus" -> if (v <= 1) view.onFocus(Focus.of(frame))
-            "done" -> if (v <= 1 && !frame.bool("more")) {
-                loading(false); say("")
-            }
+            "tile" -> if (v <= 1 && scaled()) view.onTile(Tile.of(frame))
+            "layers" -> if (v <= 1 && scaled()) view.onLayers(frame.maps("list").map(Layer::of))
+            "regions" -> if (v <= 1 && scaled()) view.onRegions(frame.maps("list").map(Region::of))
+            "focus" -> if (v <= 1 && scaled()) view.onFocus(Focus.of(frame))
+            "done" -> if (v <= 1 && !frame.bool("more") && scaled()) { loading(false); say("") }
             "dialog" -> ask(PageDialog.of(frame))
             "download" -> Toast.makeText(this, getString(R.string.download_saved, frame.str("name").ifEmpty { frame.str("url") }), Toast.LENGTH_LONG).show()
-            "error" -> if (!resizeAgain()) { loading(false); say(friendly(frame.str("msg"))) }
+            "error" -> if (opened && page != null && !scaled() && !plain) {
+                plain = true // the server did not take the scale: the page is shown at its plain one, laid out for this window
+                size()
+            } else { loading(false); say(friendly(frame.str("msg"))) }
         }
     }
 

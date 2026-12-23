@@ -33,7 +33,7 @@ import java.util.concurrent.Executors
  * (web/src/renderer.ts): nothing here talks to the server except through [Link].
  *
  * Units: the server sends tiles, layers and regions in the pixels of its own render scale ("page units"); the view shows
- * a window of [windowW] page units across its whole width.
+ * a window of [windowW] page units across its whole width: one to one when that is the view's own width in pixels.
  */
 class BrowserView(context: Context) : View(context) {
     /** What the view asks of the server. */
@@ -46,9 +46,13 @@ class BrowserView(context: Context) : View(context) {
     }
 
     var link: Link? = null
-    /** The width of the server's window in page units: what the view's width shows. */
+    /** The server's window in page units: its width is what the view's width shows, its height where the page's fixed parts sit. */
     var windowW = 360
-        set(v) { field = v; clamp(); invalidate() }
+        private set
+    var windowH = 0
+        private set
+
+    fun window(w: Int, h: Int) { windowW = w; windowH = h; clamp(); invalidate() }
 
     private var page: PageInfo? = null
     private val tiles = HashMap<Int, HashMap<Long, Bitmap>>() // layer id -> (x, y) -> picture; layer 0 is the page
@@ -109,12 +113,15 @@ class BrowserView(context: Context) : View(context) {
         focus = f
         val imm = context.getSystemService(InputMethodManager::class.java)
         if (typing()) {
-            if (was.id != f.id || was.kind != f.kind || !hasFocus()) {
+            val other = was.id != f.id || was.kind != f.kind
+            if (other || !hasFocus()) {
                 requestFocus()
                 imm.restartInput(this)
                 imm.showSoftInput(this, 0)
             }
-            reveal()
+            // the field comes into view when it gets the keyboard and as it is typed in; the server names the focus with every
+            // update, and one that says nothing new must not pull back a page the user has scrolled away from the field
+            if (other || was.value != f.value) reveal()
         } else if (was.kind == "text" || was.kind == "textarea") {
             imm.hideSoftInputFromWindow(windowToken, 0)
         }
@@ -144,7 +151,9 @@ class BrowserView(context: Context) : View(context) {
     // ---- geometry ----
 
     private fun key(x: Int, y: Int): Long = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
-    private val scale: Float get() = if (windowW > 0 && width > 0) width.toFloat() / windowW else 1f
+    // a window a few pixels narrower than the view (cut to what its scale divides) is shown as it is, not stretched over them
+    private val scale: Float get() = if (windowW <= 0 || width <= 0 || width - windowW in 0..5) 1f else width.toFloat() / windowW
+    private val winH: Float get() = if (windowH > 0) windowH.toFloat() else viewH
     private val viewH: Float get() = height / scale
     private fun maxScroll(): Float = maxOf(0f, (page?.h ?: 0) - viewH)
     private fun clamp() { scrollPos = scrollPos.coerceIn(0f, maxScroll()) }
@@ -188,7 +197,7 @@ class BrowserView(context: Context) : View(context) {
         }
         for (l in layers.sortedWith(compareBy<Layer> { it.z }.thenBy { it.id })) {
             val m = tiles[l.id] ?: continue
-            val ly = Hit.layerScreenY(l, scrollPos, vh)
+            val ly = Hit.layerScreenY(l, scrollPos, vh, winH)
             canvas.save()
             canvas.clipRect(l.x.toFloat(), ly, (l.x + l.w).toFloat(), ly + l.h)
             val sx = if (l.kind == "scroll") local[l.id]?.x ?: l.sx.toFloat() else 0f
@@ -200,7 +209,7 @@ class BrowserView(context: Context) : View(context) {
         highlight?.let { r ->
             val age = SystemClock.uptimeMillis() - highlightAt
             if (age < 350) {
-                Hit.regionRect(layers, r, scrollPos, local, vh)?.let { b ->
+                Hit.regionRect(layers, r, scrollPos, local, vh, winH)?.let { b ->
                     glow.color = Color.argb((77 * (1 - age / 350f)).toInt(), 30, 120, 255)
                     canvas.drawRect(b.x, b.y, b.x + b.w, b.y + b.h, glow)
                 }
@@ -220,7 +229,7 @@ class BrowserView(context: Context) : View(context) {
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             val k = scale
-            val h = Hit.test(layers, regions, scrollPos, local, e.x / k, e.y / k, viewH)
+            val h = Hit.test(layers, regions, scrollPos, local, e.x / k, e.y / k, viewH, winH)
             val r = h.region
             if (r != null && r.kind == "select" && r.options.isNotEmpty()) { link?.select(r); return true }
             if (r != null) { highlight = r; highlightAt = SystemClock.uptimeMillis(); invalidate() }
@@ -246,7 +255,7 @@ class BrowserView(context: Context) : View(context) {
     })
 
     private fun boxAt(px: Float, py: Float): Layer? {
-        val h = Hit.test(layers, regions, scrollPos, local, px / scale, py / scale, viewH)
+        val h = Hit.test(layers, regions, scrollPos, local, px / scale, py / scale, viewH, winH)
         return layers.firstOrNull { it.id == h.layer && it.kind == "scroll" }
     }
 

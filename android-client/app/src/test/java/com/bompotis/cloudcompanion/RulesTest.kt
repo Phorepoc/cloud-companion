@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import com.bompotis.cloudcompanion.api.BrowserWindow
 import com.bompotis.cloudcompanion.api.Hit
 import com.bompotis.cloudcompanion.api.Layer
 import com.bompotis.cloudcompanion.api.Region
@@ -81,6 +82,35 @@ class RulesTest {
         assertEquals(listOf(3, 10f, 20f), listOf(h.tapLayer, h.tapX, h.tapY))
         h = Hit.test(layers, regions, 0f, mapOf(3 to Hit.Point(0f, 100f)), 30f, 610f, 640f)
         assertEquals(110f, h.tapY)
+    }
+
+    @Test fun fixedPartsOfTheLowerHalfKeepTheirDistanceToTheBottomOfATallerScreen() {
+        val bar = layers[0] // fixed at the top
+        val foot = Layer(9, "fixed", 0, 590, 360, 50, 1) // fixed at the foot of the server's window, 640 high
+        assertEquals(590f, Hit.layerScreenY(foot, 0f, 640f))
+        assertEquals(790f, Hit.layerScreenY(foot, 300f, 840f, 640f))
+        assertEquals(0f, Hit.layerScreenY(bar, 300f, 840f, 640f))
+        val cover = Layer(10, "fixed", 0, 0, 360, 640, 1) // one that covers the window starts at the top
+        assertEquals(0f, Hit.layerScreenY(cover, 0f, 840f, 640f))
+        // a tap there is the layer's: layer coordinates
+        val h = Hit.test(layers + foot, regions, 0f, none, 20f, 800f, 840f, 640f)
+        assertEquals(listOf(9, 20f, 10f), listOf(h.tapLayer, h.tapX, h.tapY))
+        assertTrue(Hit.test(layers + foot, regions, 0f, none, 20f, 600f, 840f, 640f).layer != 9) // and not where the server had it
+    }
+
+    @Test fun theBrowsersWindowIsTheViewInTheScreensOwnPixels() {
+        fun win(w: Int, h: Int, d: Float, scales: Boolean = true) = BrowserWindow.of(w, h, d, scales).let { listOf(it.width, it.height, it.zoom) }
+        assertEquals(listOf(1080, 1600, 250), win(1080, 2100, 2.625f)) // a tall phone: the server's largest height
+        assertEquals(listOf(1080, 1600, 300), win(1080, 2100, 3f))
+        assertEquals(listOf(2335, 900, 250), win(2337, 900, 2.625f))   // turned: a width the scale divides evenly
+        assertEquals(listOf(1440, 1600, 300), win(1440, 2900, 3.5f))   // no scale above the ladder's last
+        assertEquals(listOf(720, 1280, 200), win(720, 1280, 2f))
+        assertEquals(listOf(2560, 1500, 200), win(2560, 1500, 2f))
+        assertEquals(listOf(800, 1200, 100), win(800, 1200, 1f))
+        // a server without scales: the view as a page sees it
+        assertEquals(listOf(411, 800, 100), win(1080, 2100, 2.625f, scales = false))
+        // every window is a whole number of the page's pixels wide
+        for (z in BrowserWindow.LADDER) for (w in 700..760) BrowserWindow.of(w, 1000, z / 100f, true).let { assertEquals(0, it.width * 100 % it.zoom) }
     }
 
     @Test fun whereARegionIsInTheWindow() {
