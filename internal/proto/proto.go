@@ -408,7 +408,8 @@ type Tabs struct {
 }
 
 // Viewport tells the server how large the window showing this view is (device pixels at render scale 100): the page is laid out at that width and
-// the screenful is that high, instead of the 360 x 640 of a small phone. Sizes are clamped to 240..2560 x 240..1600.
+// the screenful is that high, instead of the 360 x 640 of a small phone. Sizes are clamped: 240 to 3840 a side and at most a 4K screen's pixels with
+// the "tall" feature, 240..2560 x 240..1600 on a server without it.
 type Viewport struct {
 	T      string `cbor:"t"`
 	V      int    `cbor:"v,omitempty"`

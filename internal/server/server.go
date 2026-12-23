@@ -23,8 +23,9 @@ import (
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
-// Features are advertised in the welcome frame.
-var Features = []string{"zoom", "tabs", "viewport"}
+// Features are advertised in the welcome frame. "tall": a window may be as tall as a phone's screen in its own pixels (clampViewport), where
+// servers before it stopped at 1600.
+var Features = []string{"zoom", "tabs", "viewport", "tall"}
 
 type Server struct {
 	Store   *store.Store

@@ -57,6 +57,8 @@ client /tmp/z2.json /tmp/tz3 "$OUT/scale-later.log" -url $Z -probe "$PLAIN"
 client /tmp/z1.json /tmp/tz4 "$OUT/scale-other.log" -url $Z -probe "$PLAIN"
 # the phone is turned (a window less than half as tall) and turned back: the page is laid out for each
 client /tmp/z3.json /tmp/tz5 "$OUT/turn.log" -width 360 -height 760 -scenario turn -url $Z -probe "710,50 310,50"
+# a tall phone's window in the screen's own pixels: the page is laid out for all of it and drawn down to its bottom
+client /tmp/z4.json /tmp/tz6 "$OUT/tall.log" -width 1080 -height 2400 -url $Z -probe "540,2390"
 # on a miss, what the two devices saw
 for f in cert cert2; do grep "^SUMMARY step=open " "$OUT/$f.log" | cut -c1-400 | sed "s/^/$f: /"; done
 # what the phone saw, step by step (SUMMARY lines of the test client)
@@ -79,6 +81,7 @@ checkf scale-later open 'w=360 link=20,220,.* px=f00,fff,00f,0f0 zoom=100' 'the 
 checkf scale-other open 'w=360 link=20,220,.* px=f00,fff,00f,0f0 zoom=100' 'another device is not given the scale of the first'
 checkf turn turn 'w=760 .* px=0f0,fff ' 'turning the phone lays the page out for the wide window'
 checkf turn turnback 'w=360 .* px=-,0f0 ' 'turning it back lays it out for the narrow one'
+checkf tall open 'h=2400 .*w=1080 .* px=fff ' "a tall phone's window is as tall as its screen"
 for f in cookie-a cookie-b cookie-a2 cert cert2; do grep -q '^SUMMARY' "$OUT/$f.log" || { echo "not ok - no summary in $f.log"; fail=1; }; done
 if grep '^SUMMARY step=open ' "$OUT/cookie-a.log" | grep -q 'title=cookie:who=alice'; then echo 'ok - alice sets a cookie'; else echo 'not ok - alice sets a cookie'; fail=1; fi
 if grep '^SUMMARY step=open ' "$OUT/cookie-b.log" | grep -q 'title=cookie: '; then echo 'ok - another device does not see it'; else echo 'not ok - another device does not see it'; fail=1; fi
