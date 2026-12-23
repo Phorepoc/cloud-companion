@@ -5,6 +5,8 @@ package com.bompotis.cloudcompanion
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Contact
 import com.bompotis.cloudcompanion.api.CredentialStore
+import com.bompotis.cloudcompanion.api.CalEvent
+import com.bompotis.cloudcompanion.api.Device
 import com.bompotis.cloudcompanion.api.Creds
 import com.bompotis.cloudcompanion.api.Event
 import com.bompotis.cloudcompanion.api.Frame
@@ -213,6 +215,39 @@ class SessionTest {
         assertEquals(Rest.UNREACHABLE, s.error)
         try { s.api { rest, c -> rest.conversations(c) }; fail("answered") } catch (e: ApiException) { assertEquals(Rest.UNREACHABLE, e.message) }
         assertEquals(cloud.dev, store.saved!!.creds.dev) // still signed in: it is the server that is away
+    }
+
+    @Test fun theCalendarsEventsAndASavedOne() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        val events = s.hub("events.list", mapOf("from" to "2026-02-23", "to" to "2026-04-06")).maps("events").map(CalEvent::of)
+        // the app asks the hub other things of its own as it connects: the request meant is found by its operation
+        fun asked(op: String): Frame { while (true) cloud.next("hub").let { if (it.str("op") == op) return it } }
+        asked("events.list").let { assertEquals(listOf("2026-02-23", "2026-04-06"), listOf(it.str("from"), it.str("to"))) }
+        assertEquals(listOf("Dentist", "Trip"), events.map { it.title })
+        assertEquals(listOf("2026-03-10T13:00:00Z", "Europe/Athens", "Main Street 12", false), events[0].let { listOf(it.start, it.tz, it.location, it.allDay) })
+        assertEquals(listOf(true, true, "Pack light", "2026-03-15"), events[1].let { listOf(it.allDay, it.recurs, it.notes, it.end) })
+        // a changed event goes back with its address and version, so that a newer one on the server is not lost
+        val changed = CalEvent(events[0].href, events[0].etag, "Dentist, moved", "2026-03-11T15:00:00", "2026-03-11T16:00:00", false, "", "", false, "")
+        s.hub("events.save", mapOf("event" to changed.toFrame("Europe/Athens")))
+        val sent = asked("events.save")["event"] as Map<*, *>
+        assertEquals(listOf("/dav/cal/owner/default/1.ics", "\"e1\"", "Dentist, moved", "2026-03-11T15:00:00", "Europe/Athens"), listOf(sent["href"], sent["etag"], sent["title"], sent["start"], sent["tz"]))
+    }
+
+    @Test fun anAdminDeviceListsTheDevicesAndSignsOneOut() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        assertTrue(s.request("devices"))
+        var list: Frame
+        do { list = withTimeout(5000) { frames.receive() } } while (list.str("t") != "devicelist")
+        val devices = list.maps("list").map(Device::of)
+        assertEquals(listOf("Test phone", "Firefox on laptop", ""), devices.map { it.name })
+        assertEquals(listOf(true, false, 1700003600L), devices[0].let { listOf(it.admin, it.revoked, it.seen) })
+        assertEquals(listOf(true, 0L), listOf(devices[2].revoked, devices[1].seen))
+        assertEquals(cloud.dev, s.creds?.dev) // the one that is this app
+        cloud.next("devices").let { assertFalse(it.containsKey("v")) } // no view goes with it
+        assertTrue(s.request("revoke", mapOf("id" to "dev-2")))
+        assertEquals("dev-2", cloud.next("revoke").str("id"))
     }
 
     // ---- the web API ----

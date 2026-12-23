@@ -193,7 +193,7 @@ class Session(private val store: CredentialStore, private val http: OkHttpClient
         when (f.str("t")) {
             "event" -> Event.of(f).let { e -> listeners.forEach { it.onEvent(e) } }
             "error" -> if (f.str("msg") == REVOKED) removed() else listeners.forEach { it.onFrame(f) }
-            "pong", "nodelist", "devicelist", "sessionlist", "sent" -> {}
+            "pong", "nodelist", "sessionlist", "sent" -> {}
             else -> listeners.forEach { it.onFrame(f) }
         }
     }
@@ -245,6 +245,9 @@ class Session(private val store: CredentialStore, private val http: OkHttpClient
 
     /** A frame of the cloud browser, for the current view. Returns false when the app is not connected. */
     fun send(type: String, fields: Map<String, Any?> = emptyMap()): Boolean = socket?.send(type, fields) ?: false
+
+    /** A request about the account itself (the list of devices, signing one out): no view goes with it. */
+    fun request(type: String, fields: Map<String, Any?> = emptyMap()): Boolean = socket?.send(type, fields, false) ?: false
 
     /** The cloud browser's view (tab) later frames are about. */
     var view: Int

@@ -53,6 +53,7 @@ func main() {
 	out("welcome-plain", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Server: "phecloud", Features: []string{"zoom", "tabs", "viewport"}})
 	out("error-revoked", proto.Error{T: proto.TError, Msg: proto.ErrRevoked})
 	out("error-code", proto.Error{T: proto.TError, Msg: "unknown or expired pairing code"})
+	out("error-admin", proto.Error{T: proto.TError, Msg: "admin only"})
 	out("hubres-contacts", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Contacts: []proto.Contact{
 		{Href: "/dav/card/owner/default/a.vcf", ETag: "\"1\"", Name: "Ada Lovelace", Given: "Ada", Family: "Lovelace", Org: "Analytical Engines",
 			Note: "Wrote the first programme.", Phones: []proto.Labeled{{Type: "cell", Value: "+44 20 7946 0001"}, {Type: "work", Value: "+44 20 7946 0002"}},
@@ -61,6 +62,16 @@ func main() {
 		{Href: "/dav/card/owner/default/c.vcf", ETag: "\"3\"", Name: "Charles Babbage", Emails: []proto.Labeled{{Type: "work", Value: "charles@example.org"}}},
 	}})
 	out("hubres-empty", proto.HubRes{T: proto.THubRes, ID: 1, OK: true})
+	out("hubres-events", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Events: []proto.Event{
+		{Href: "/dav/cal/owner/default/1.ics", ETag: "\"e1\"", Title: "Dentist", Start: "2026-03-10T13:00:00Z", End: "2026-03-10T14:00:00Z", Location: "Main Street 12", TZ: "Europe/Athens"},
+		{Href: "/dav/cal/owner/default/2.ics", ETag: "\"e2\"", Title: "Trip", Start: "2026-03-12", End: "2026-03-15", AllDay: true, Notes: "Pack light", Recurs: true},
+	}})
+	out("hubres-event", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Event: &proto.Event{Href: "/dav/cal/owner/default/3.ics", ETag: "\"e3\"", Title: "Lunch", Start: "2026-05-04T09:00:00Z"}})
+	out("devicelist", proto.DeviceList{T: proto.TDeviceList, List: []proto.DeviceInfo{
+		{ID: "dev-fake-1", Name: "Test phone", Created: 1700000000, Seen: 1700003600, Admin: true},
+		{ID: "dev-2", Name: "Firefox on laptop", Created: 1700000100, Seen: 0},
+		{ID: "dev-3", Name: "", Created: 1700000200, Seen: 1700000300, Revoked: true},
+	}})
 	out("hubres-nohub", proto.HubRes{T: proto.THubRes, ID: 1, Err: "the hub is not set up on this server"})
 	out("event-sms", proto.Push{T: proto.TEvent, Topic: "sms", Kind: "new", Data: map[string]any{"count": 1}})
 	out("event-contacts", proto.Push{T: proto.TEvent, Topic: "contacts", Kind: "changed"})

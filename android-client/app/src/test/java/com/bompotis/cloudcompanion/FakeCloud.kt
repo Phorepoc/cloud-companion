@@ -246,10 +246,13 @@ class FakeCloud {
                 return
             }
             received += f
+            if (f.str("t") == "devices") webSocket.send(Fixtures.bytes(if (admin) "devicelist" else "error-admin").toByteString())
             if (f.str("t") == "hub") {
                 val fixture = when {
                     !hub -> "hubres-nohub"
                     f.str("op") == "contacts.list" -> "hubres-contacts"
+                    f.str("op") == "events.list" -> "hubres-events"
+                    f.str("op") == "events.save" -> "hubres-event"
                     else -> "hubres-empty"
                 }
                 // the answer carries the request's id
