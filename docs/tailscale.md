@@ -64,7 +64,7 @@ key: Tailscale removes such a machine when it goes offline.
    You can also open the address at home.
 
 If the board restarts before you finish, open `http://cloud-companion.local` again and enter the recovery passphrase to
-continue.
+continue. After a restore, continue in **Settings → Tailscale** instead.
 
 The setup page isn't encrypted. If you connect with an auth key there, leave **Reusable** off when you generate it, so that
 the key is worth nothing after the board has used it.

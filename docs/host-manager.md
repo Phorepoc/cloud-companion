@@ -75,7 +75,10 @@ address you used. The board keeps each certificate for 820 days and replaces it 
 then warns again. A page that is open at that time can lose its connection and then says that it can't reach your
 server: select **Try again**, and the browser shows its warning.
 
-After setup, `http://cloud-companion.local` sends you to the HTTPS address. You can turn HTTPS off in Settings,
+If the board restarts before you have opened Cloud Companion for the first time, open `http://cloud-companion.local` again
+and enter the recovery passphrase. The page then takes you to Cloud Companion.
+
+After that, `http://cloud-companion.local` sends you to the HTTPS address. You can turn HTTPS off in Settings,
 Features; Cloud Companion is then at `http://cloud-companion.local:8080`.
 
 To use Cloud Companion away from home at an address without this warning, add Tailscale in setup or later. The address at
