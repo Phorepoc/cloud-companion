@@ -119,6 +119,67 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
           secrets: github_packages_token=${{ secrets.GITHUB_TOKEN }}   # the Etesian design packages for the web app
 
+  # The Android app (android-client/), signed, on the same release page and with the same version. On every release, so the
+  # newest one always has it. Its key is this repository's own (secrets ANDROID_KEYSTORE, a PKCS#12 file as base64, and
+  # ANDROID_KEYSTORE_PASS): Android refuses an update signed with any other, so the key can never be replaced or lost.
+  android-app:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: android-client
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: UI libraries version
+        id: ui
+        run: echo "version=$(sed -n 's/^etesianUi = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Etesian-design/android-ui
+          ref: v${{ steps.ui.outputs.version }}
+          path: android-client/android-ui
+          persist-credentials: false
+      - name: Build
+        run: |
+          # the runner's own Java 21; a download that fails is tried again
+          export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}"
+          for try in 1 2 3; do
+            ./gradlew --no-daemon -PuiDir=android-ui -PappVersion="$VERSION" :app:assembleRelease && exit 0
+            echo "try $try failed"; sleep 20
+          done
+          exit 1
+      - name: Sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "::error::the secrets ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASS are not set"; exit 1
+          fi
+          trap 'rm -f "$RUNNER_TEMP/app.p12"' EXIT
+          printf %s "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/app.p12"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
+          mkdir -p out
+          apk="out/CloudCompanion-$VERSION.apk"
+          "$tools/apksigner" sign --v4-signing-enabled false --ks "$RUNNER_TEMP/app.p12" --ks-pass env:KEYSTORE_PASS \
+            --out "$apk" app/build/outputs/apk/release/app-release-unsigned.apk
+          # the signer is public (it is in every APK): printed, so a failed check says what it found
+          "$tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/signer.txt"
+          grep -q 'certificate DN: CN=Cloud Companion$' "$RUNNER_TEMP/signer.txt" || { echo "::error::not signed with the Cloud Companion key"; exit 1; }
+          cd out && sha256sum "CloudCompanion-$VERSION.apk" > "CloudCompanion-$VERSION.apk.sha256"
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "v$VERSION" out/* --clobber   # a second run of this job replaces them
+
   # The board files (deploy/board/bundle.sh) and the Raspberry Pi image (deploy/images/pi), on the same release page, only when
   # this release changed something of theirs: install.sh finds the newest release that has them.
   board-changed:

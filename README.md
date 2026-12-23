@@ -153,6 +153,9 @@ interfaces. To restrict it to one address, set `PHECLOUD_PHONE_BIND`.
 Cloud Companion has an app for Android phones and tablets (Android 12 and later). It is a client of your server, like
 the web app: it shows what your server has, and it changes nothing else on the phone.
 
+Download `CloudCompanion-<version>.apk` from the [newest release](https://github.com/Phorepoc/cloud-companion/releases/latest)
+and open it on the phone. Android asks once whether your browser may install apps.
+
 - **Home** lists what your server offers.
 - **Browser** opens pages in Firefox on your server and shows them on the phone, with taps, scrolling and typing.
 - **Chats** shows the text messages of your phones, sends through the phone you pick, and shows new messages as they
