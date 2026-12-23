@@ -4,12 +4,15 @@
 package hub
 
 import (
+	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/phorepoc/cloud-companion/internal/davhub"
+	"github.com/phorepoc/cloud-companion/internal/mailpics"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -137,3 +140,121 @@ func TestHubClientMail(t *testing.T) {
 		t.Fatalf("nothing stays in Drafts: %d", n)
 	}
 }
+
+// The files of a message and the pictures of its formatted view, through the real hub client: listed under safe names, read by
+// message and part only, uploaded and sent, forwarded; pictures only when asked, and then only what the rules allow.
+func TestHubClientMailFiles(t *testing.T) {
+	ts := httptest.NewServer(New())
+	defer ts.Close()
+	c := &davhub.Client{URL: ts.URL, Owner: Owner, Token: Token, HTTP: http.DefaultClient}
+	folders, err := c.MailFolders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	box := map[string]string{}
+	for _, f := range folders {
+		box[f.Role] = f.ID
+	}
+	find := func(folder, subject string) string {
+		t.Helper()
+		list, _, err := c.MailList(box[folder], 0, subject)
+		if err != nil || len(list) == 0 {
+			t.Fatalf("no %q in %s: %v", subject, folder, err)
+		}
+		return list[0].ID
+	}
+	read := func(id, part string) (string, string) {
+		t.Helper()
+		name, _, r, err := c.MailFile(id, part)
+		if err != nil {
+			t.Fatalf("file %s of %s: %v", part, id, err)
+		}
+		defer r.Close()
+		b, _ := io.ReadAll(r)
+		return name, string(b)
+	}
+
+	// listed: the names made safe, the sender's types not passed on
+	report := find("inbox", "report")
+	m, err := c.MailRead(report)
+	if err != nil || len(m.Files) != 2 || m.Files[0].Name != "report.pdf" || m.Files[1].Name != "holidaygpj.html" || m.Files[0].Size != 22 {
+		t.Fatalf("the report's files: %+v %v", m.Files, err)
+	}
+	if name, body := read(report, m.Files[0].ID); name != "report.pdf" || !strings.HasPrefix(body, "%PDF-1.4") {
+		t.Errorf("report.pdf: %q %q", name, body)
+	}
+	// read by message and part only
+	fest := find("junk", "festival")
+	for why, ask := range map[string][2]string{"a part that is not there": {report, "p99"}, "no part": {report, ""}, "another message's part": {find("inbox", "Lunch"), m.Files[0].ID},
+		"a blob id in place of a part": {report, "blob40"}, "a message that is not there": {"m9999", m.Files[0].ID}} {
+		if _, _, r, err := c.MailFile(ask[0], ask[1]); err == nil {
+			r.Close()
+			t.Errorf("%s was opened", why)
+		}
+	}
+
+	// pictures: counted but never shown unless asked; the message's own picture is not listed as a file
+	f, err := c.MailRead(fest)
+	if err != nil || f.Pics != 4 || f.PicsIn || strings.Contains(f.Safe, "<img") || len(f.Files) != 1 || f.Files[0].Name != "programme.txt" {
+		t.Fatalf("the festival message, not asked: pics %d in %v files %+v %v\n%s", f.Pics, f.PicsIn, f.Files, err, f.Safe)
+	}
+	// asked: its own picture is there; the one from a reserved address, the one from inside the network and the page called a
+	// picture are left out
+	f, err = c.MailReadPictures(context.Background(), fest, mailpics.NewFetcher())
+	if err != nil || !f.PicsIn || f.PicsLeft != 3 || strings.Count(f.Safe, "<img") != 1 || !strings.Contains(f.Safe, `src="data:image/png;base64,`) || !strings.Contains(f.Safe, `alt="Festival banner"`) {
+		t.Fatalf("the festival message, asked: in %v left %d %v\n%s", f.PicsIn, f.PicsLeft, err, f.Safe)
+	}
+	for _, bad := range []string{"script", "onerror", "192.168", "203.0.113", "cid:", "http://"} {
+		if strings.Contains(f.Safe, bad) {
+			t.Errorf("the formatted view with pictures has %q:\n%s", bad, f.Safe)
+		}
+	}
+	// a message without pictures is the same either way
+	if l, err := c.MailReadPictures(context.Background(), find("inbox", "Lunch"), mailpics.NewFetcher()); err != nil || l.PicsIn || l.Pics != 0 {
+		t.Errorf("a message without pictures: %+v %v", l, err)
+	}
+
+	// send: an uploaded file and a forwarded one
+	up, err := c.MailUpload("../notes\u202e.txt", strings.NewReader("line one\n"))
+	if err != nil || up.Name != "notes.txt" || up.Size != 9 || up.ID == "" {
+		t.Fatalf("upload: %+v %v", up, err)
+	}
+	attach, err := c.MailAttachments([]string{up.ID}, report, []string{m.Files[0].ID})
+	if err != nil || len(attach) != 2 {
+		t.Fatalf("attachments: %+v %v", attach, err)
+	}
+	if err := c.MailSendWith(Owner, "With files", "See attached.", "", "", attach); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.MailRead(find("inbox", "With files"))
+	if err != nil || len(got.Files) != 2 || got.Files[0].Name != "notes.txt" || got.Files[1].Name != "report.pdf" || !got.Attach {
+		t.Fatalf("the message that arrived: %+v %v", got.Files, err)
+	}
+	if _, body := read(got.ID, got.Files[0].ID); body != "line one\n" {
+		t.Errorf("the uploaded file arrived as %q", body)
+	}
+	// refused: a made-up id, a part that is not in the forwarded message, an empty file, too many files
+	if _, err := c.MailAttachments([]string{"blob1"}, "", nil); err == nil {
+		t.Error("a bare blob id was taken as an upload")
+	}
+	if _, err := c.MailAttachments(nil, report, []string{"p99"}); err == nil {
+		t.Error("a part that is not in the message was forwarded")
+	}
+	if _, err := c.MailUpload("empty.txt", strings.NewReader("")); err == nil {
+		t.Error("an empty file was taken")
+	}
+	many := make([]string, davhub.MaxFiles+1)
+	for i := range many {
+		many[i] = up.ID
+	}
+	if _, err := c.MailAttachments(many, "", nil); err == nil {
+		t.Error("more files than a message may carry were taken")
+	}
+	if _, err := c.MailUpload("big.bin", io.LimitReader(zeros{}, davhub.MaxFile+1)); err == nil {
+		t.Error("a file over the size limit was taken")
+	}
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }

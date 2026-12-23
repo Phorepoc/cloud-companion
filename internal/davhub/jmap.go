@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/mailpics"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -226,6 +227,7 @@ type jmapEmail struct {
 	BodyValues map[string]struct {
 		Value string `json:"value"`
 	} `json:"bodyValues"`
+	Attachments []attachPart `json:"attachments"`
 }
 
 func (e jmapEmail) item() proto.MailItem {
@@ -292,7 +294,7 @@ func (c *Client) MailRead(id string) (*proto.MailBody, error) {
 		return nil, err
 	}
 	rs, err := c.call([]string{capCore, capMail}, []any{"Email/get", map[string]any{"accountId": acc, "ids": []string{id},
-		"properties":          []string{"id", "subject", "from", "to", "cc", "receivedAt", "preview", "keywords", "hasAttachment", "textBody", "htmlBody", "bodyValues"},
+		"properties":          []string{"id", "subject", "from", "to", "cc", "receivedAt", "preview", "keywords", "hasAttachment", "textBody", "htmlBody", "bodyValues", "attachments"},
 		"fetchTextBodyValues": true, "fetchHTMLBodyValues": true, "maxBodyValueBytes": 200000}, "g1"})
 	if err != nil {
 		return nil, err
@@ -337,9 +339,12 @@ func (c *Client) MailRead(id string) (*proto.MailBody, error) {
 	for _, p := range e.HTMLBody {
 		hs = append(hs, e.BodyValues[p.PartID].Value)
 	}
-	if h := strings.Join(hs, "\n"); strings.TrimSpace(h) != "" && (body.HTML || looksHTML(h)) {
+	h := strings.Join(hs, "\n")
+	if strings.TrimSpace(h) != "" && (body.HTML || looksHTML(h)) {
 		body.Safe = SanitizeHTML(h)
+		body.Pics = mailpics.Count(h)
 	}
+	body.Files = files(e.Attachments, h)
 	return body, nil
 }
 

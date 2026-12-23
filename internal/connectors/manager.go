@@ -390,6 +390,26 @@ func (m *Manager) SendAs(account string, to []string, subject, body string) erro
 	return m.Send(account, to, subject, body)
 }
 
+// SendAsWith is SendAs with files attached.
+func (m *Manager) SendAsWith(accountID string, to []string, subject, body string, files []davhub.FileData) error {
+	a, ok := m.St.Account(accountID)
+	if !ok || a.Kind != "imap" {
+		return errors.New("no such mail account")
+	}
+	var c MailCfg
+	if err := json.Unmarshal([]byte(a.Config), &c); err != nil {
+		return err
+	}
+	if c.SMTP.Host == "" || c.From == "" {
+		return errors.New("this account has no SMTP server or sender address configured")
+	}
+	pass, err := m.secret(a)
+	if err != nil {
+		return err
+	}
+	return Relay(c, pass, c.From, to, BuildMessageWith(c.From, to, subject, body, files))
+}
+
 // DAV returns the configuration and password of a CardDAV account (for writes that go back to the device).
 func (m *Manager) DAV(accountID string) (DAVCfg, string, error) {
 	a, ok := m.St.Account(accountID)

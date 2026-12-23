@@ -12,17 +12,23 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
+
+	"github.com/phorepoc/cloud-companion/internal/davhub"
 )
 
 // ServerCfg is one IMAP or SMTP endpoint.
@@ -312,6 +318,37 @@ func BuildMessage(from string, to []string, subject, body string) []byte {
 	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n",
 		from, strings.Join(to, ", "), strings.NewReplacer("\r", " ", "\n", " ").Replace(subject), time.Now().Format(time.RFC1123Z))
 	b.WriteString(strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n"))
+	return b.Bytes()
+}
+
+// BuildMessageWith is BuildMessage with files: the text, then each file as an attachment (never inline), in base64.
+func BuildMessageWith(from string, to []string, subject, body string, files []davhub.FileData) []byte {
+	if len(files) == 0 {
+		return BuildMessage(from, to, subject, body)
+	}
+	var parts bytes.Buffer
+	w := multipart.NewWriter(&parts)
+	text, _ := w.CreatePart(textproto.MIMEHeader{"Content-Type": {"text/plain; charset=utf-8"}, "Content-Transfer-Encoding": {"8bit"}})
+	text.Write([]byte(strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")))
+	for _, f := range files {
+		name := davhub.SafeName(f.Name)
+		p, _ := w.CreatePart(textproto.MIMEHeader{
+			"Content-Type":              {mime.FormatMediaType(f.Type, map[string]string{"name": name})},
+			"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": name})},
+			"Content-Transfer-Encoding": {"base64"},
+		})
+		enc := base64.StdEncoding.EncodeToString(f.Data)
+		for len(enc) > 76 {
+			p.Write([]byte(enc[:76] + "\r\n"))
+			enc = enc[76:]
+		}
+		p.Write([]byte(enc + "\r\n"))
+	}
+	w.Close()
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=%s\r\n\r\n",
+		from, strings.Join(to, ", "), strings.NewReplacer("\r", " ", "\n", " ").Replace(subject), time.Now().Format(time.RFC1123Z), w.Boundary())
+	b.Write(parts.Bytes())
 	return b.Bytes()
 }
 

@@ -485,6 +485,10 @@ type Hub struct {
 	HTMLBody string   `cbor:"htmlbody,omitempty"` // mail.send: an HTML alternative (used by tests to deliver an HTML message locally)
 	Account  string   `cbor:"acct,omitempty"`     // mail.send: send through this connected mail account (its own SMTP server, copy in its Sent)
 	ReplyTo  string   `cbor:"replyto,omitempty"`  // mail.send: the Message-ID being answered
+	Pics     bool     `cbor:"pics,omitempty"`     // mail.read: with the message's pictures in its formatted view (internal/mailpics), this once
+	Files    []string `cbor:"files,omitempty"`    // mail.send: files to attach, by the ids POST /phe/mail/upload gave
+	FwdID    string   `cbor:"fwdid,omitempty"`    // mail.send: attach files of this message (a forward),
+	FwdParts []string `cbor:"fwdparts,omitempty"` // these of its MailBody.Files, by id
 }
 
 // MailAccount is a connected account that can send (shown in the composer's "From").
@@ -552,6 +556,21 @@ type MailBody struct {
 	Safe    string   `cbor:"safe,omitempty"`    // the HTML body, sanitised (no images, scripts, styles, forms or remote loads), when the message has one
 	MsgID   string   `cbor:"msgid,omitempty"`   // Message-ID, for replies
 	Folders []string `cbor:"folders,omitempty"` // roles of the folders it is in
+	// the files attached to it (not the pictures its formatted view shows itself); a file is had from GET /phe/mail/file
+	Files []MailFile `cbor:"files,omitempty"`
+	// how many pictures its formatted view asks for; they are in Safe only when mail.read asked (Hub.Pics): then PicsIn says so,
+	// and PicsLeft how many could not be had under the rules
+	Pics     int  `cbor:"pics,omitempty"`
+	PicsIn   bool `cbor:"picsin,omitempty"`
+	PicsLeft int  `cbor:"picsleft,omitempty"`
+}
+
+// MailFile is a file attached to a message. Name is made safe by the server (davhub.SafeName); what kind of file it is goes by
+// that name alone, never by what the sender called its type.
+type MailFile struct {
+	ID   string `cbor:"id" json:"id"`
+	Name string `cbor:"name" json:"name"`
+	Size int64  `cbor:"size" json:"size"`
 }
 
 // ---- mail actions, other devices' tabs ----

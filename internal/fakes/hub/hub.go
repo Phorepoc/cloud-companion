@@ -47,11 +47,12 @@ type Server struct {
 	mu    sync.Mutex
 	items map[string]item
 	mails map[string]*mail
+	blobs map[string][]byte
 	n     int
 }
 
 func New() *Server {
-	s := &Server{items: map[string]item{}, mails: map[string]*mail{}}
+	s := &Server{items: map[string]item{}, mails: map[string]*mail{}, blobs: map[string][]byte{}}
 	s.seedMail()
 	return s
 }

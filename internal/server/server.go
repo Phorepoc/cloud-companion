@@ -25,7 +25,9 @@ import (
 
 // Features are advertised in the welcome frame. "tall": a window may be as tall as a phone's screen in its own pixels (clampViewport), where
 // servers before it stopped at 1600. "openzoom": Open carries the scale, so that a page is not drawn at 100% first and again at the scale.
-var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom"}
+// "mailfiles": a message's files are listed, read (GET /phe/mail/file) and sent (POST /phe/mail/upload, mail.send's files);
+// "mailpics": mail.read puts a message's pictures in its formatted view when asked (Hub.Pics).
+var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics"}
 
 type Server struct {
 	Store   *store.Store

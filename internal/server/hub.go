@@ -4,12 +4,18 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
 
+	"github.com/phorepoc/cloud-companion/internal/davhub"
+	"github.com/phorepoc/cloud-companion/internal/mailpics"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
+
+// pictures gets the remote pictures of a message its reader asked to see (the rules are internal/mailpics').
+var pictures = mailpics.NewFetcher()
 
 // hubRequest answers one contacts/calendar request from the signed-in device. The owner of the hub is the person using the
 // device, so any paired device may use it; the hub account's credentials never leave the server.
@@ -76,7 +82,11 @@ func (s *session) hubRequest(raw []byte) error {
 	case "mail.list":
 		res.Mails, res.Total, err = hub.MailList(h.Folder, h.Pos, h.Search)
 	case "mail.read":
-		res.Mail, err = hub.MailRead(h.ID2)
+		if h.Pics { // asked for, for this message, this once
+			res.Mail, err = hub.MailReadPictures(context.Background(), h.ID2, pictures)
+		} else {
+			res.Mail, err = hub.MailRead(h.ID2)
+		}
 	case "mail.mark":
 		err = hub.MailMark(h.ID2, h.Flag == "read")
 	case "mail.move":
@@ -88,6 +98,10 @@ func (s *session) hubRequest(raw []byte) error {
 			res.Accounts = s.srv.Sender.MailAccounts()
 		}
 	case "mail.send":
+		var attach []davhub.Attach
+		if attach, err = hub.MailAttachments(h.Files, h.FwdID, h.FwdParts); err != nil {
+			break
+		}
 		if h.Account != "" { // through an outside account: its SMTP server, the copy in its Sent; no hub-domain restriction applies
 			if s.srv.Sender == nil {
 				return fail(errors.New("no mail account is connected"))
@@ -98,10 +112,24 @@ func (s *session) hubRequest(raw []byte) error {
 					to = append(to, r)
 				}
 			}
-			err = s.srv.Sender.SendAs(h.Account, to, h.Subject, h.Body)
+			if len(attach) == 0 {
+				err = s.srv.Sender.SendAs(h.Account, to, h.Subject, h.Body)
+				break
+			}
+			with, can := s.srv.Sender.(interface {
+				SendAsWith(account string, to []string, subject, body string, files []davhub.FileData) error
+			})
+			if !can {
+				err = errors.New("this account cannot send files")
+				break
+			}
+			var data []davhub.FileData
+			if data, err = hub.MailFileData(attach); err == nil {
+				err = with.SendAsWith(h.Account, to, h.Subject, h.Body, data)
+			}
 			break
 		}
-		err = hub.MailSend(h.Rcpt, h.Subject, h.Body, h.HTMLBody, h.ReplyTo)
+		err = hub.MailSendWith(h.Rcpt, h.Subject, h.Body, h.HTMLBody, h.ReplyTo, attach)
 	default:
 		err = errors.New("unknown hub operation")
 	}

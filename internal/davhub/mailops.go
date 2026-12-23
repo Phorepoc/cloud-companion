@@ -142,6 +142,11 @@ func (c *Client) checkRecipients(rcpt string) ([]string, error) {
 
 // MailSend writes a plain-text message and submits it (EmailSubmission). The copy is filed in Sent.
 func (c *Client) MailSend(rcpt, subject, body, htmlBody, inReplyTo string) error {
+	return c.MailSendWith(rcpt, subject, body, htmlBody, inReplyTo, nil)
+}
+
+// MailSendWith is MailSend with files attached (MailAttachments).
+func (c *Client) MailSendWith(rcpt, subject, body, htmlBody, inReplyTo string, attach []Attach) error {
 	to, err := c.checkRecipients(rcpt)
 	if err != nil {
 		return err
@@ -184,6 +189,13 @@ func (c *Client) MailSend(rcpt, subject, body, htmlBody, inReplyTo string) error
 	if htmlBody != "" {
 		draft["bodyStructure"] = map[string]any{"type": "multipart/alternative", "subParts": []map[string]any{{"partId": "1", "type": "text/plain"}, {"partId": "2", "type": "text/html"}}}
 		draft["bodyValues"] = map[string]any{"1": map[string]any{"value": body}, "2": map[string]any{"value": htmlBody}}
+	}
+	if len(attach) > 0 { // the text, then each file as a download: its type by its name, never shown in place
+		parts := []any{draft["bodyStructure"]}
+		for _, a := range attach {
+			parts = append(parts, map[string]any{"blobId": a.BlobID, "type": typeByName(a.Name), "name": a.Name, "disposition": "attachment"})
+		}
+		draft["bodyStructure"] = map[string]any{"type": "multipart/mixed", "subParts": parts}
 	}
 	if inReplyTo != "" {
 		draft["inReplyTo"] = []string{strings.Trim(inReplyTo, "<>")}
