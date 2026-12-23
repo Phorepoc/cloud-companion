@@ -62,11 +62,19 @@ database, mail and files, is still written to the card.
    download and start the components, and displays its progress.
 5. When Cloud Companion is ready, the page opens it at `https://cloud-companion.local`, and you are signed in.
 
-The board serves Cloud Companion over HTTPS from the start, with a certificate it makes itself. Browsers warn once,
-because they don't know that certificate. The setup page shows its SHA-256 fingerprint, so you can compare it with the
-one your browser shows, and has a **Download certificate** button: install the certificate on a phone or computer as a
-trusted certificate, and the warning stops. After setup, `http://cloud-companion.local` sends you to the HTTPS address.
-You can turn HTTPS off in Settings, Features; Cloud Companion is then at `http://cloud-companion.local:8080`.
+The board serves Cloud Companion over HTTPS from the start, with certificates it makes itself. Browsers warn, because
+they don't know the board's root certificate. The setup page shows its SHA-256 fingerprint, so you can compare it with
+the one your browser shows, and has a **Download certificate** button: install the certificate on a phone or computer
+as a trusted certificate, and the warning stops for good. The Android app connects only to a server whose certificate
+the phone trusts, so install it on the phone before you connect the app.
+
+If you tell a browser to go on past the warning instead, it remembers the one certificate it saw, for the name or
+address you used. The board keeps each certificate for 820 days and replaces it after about 18 months, and the browser
+then warns again. A page that is open when that happens says that it can't reach your server: select **Try again**,
+and the browser shows its warning.
+
+After setup, `http://cloud-companion.local` sends you to the HTTPS address. You can turn HTTPS off in Settings,
+Features; Cloud Companion is then at `http://cloud-companion.local:8080`.
 
 ## Turn on a feature
 
