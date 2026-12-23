@@ -259,3 +259,40 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc make
       - run: make -C client check
+
+  # The Android app (android-client/): its unit tests and a release build. A job of its own: it shares nothing with the
+  # jobs above. The Etesian UI libraries are built from their repository at the version gradle/libs.versions.toml names
+  # (etesianUi), as the other Etesian apps' CI does.
+  android-client:
+    name: Android app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-client
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: UI libraries version
+        id: ui
+        run: echo "version=$(sed -n 's/^etesianUi = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Etesian-design/android-ui
+          ref: v${{ steps.ui.outputs.version }}
+          path: android-client/android-ui
+      - name: Unit tests and release build
+        run: |
+          # the runner's own Java 21; a download that fails is tried again
+          export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}"
+          for try in 1 2 3; do
+            ./gradlew --no-daemon -PuiDir=android-ui :app:testDebugUnitTest :app:assembleRelease && exit 0
+            echo "try $try failed"; sleep 20
+          done
+          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-client
+          path: |
+            android-client/app/build/outputs/apk/release/*.apk
+            android-client/app/build/reports/tests/
+          retention-days: 7
