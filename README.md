@@ -183,6 +183,8 @@ and open it on the phone. Android asks once whether your browser may install app
   turns them off, for an admin device.
 - **Features**, on a board, lists the optional parts of your server, shows how each is doing, and installs and
   removes them, for an admin device.
+- **Services** lists the containers on your server through Portainer, shows a container's recent log, and starts,
+  restarts and stops it, for an admin device.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
 

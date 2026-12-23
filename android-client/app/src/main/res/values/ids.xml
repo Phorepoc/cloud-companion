@@ -18,4 +18,5 @@
     <item name="field_body" type="id" />
     <item name="job_line" type="id" />
     <item name="form_problem" type="id" />
+    <item name="service_log" type="id" />
 </resources>
