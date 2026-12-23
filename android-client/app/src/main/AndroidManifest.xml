@@ -34,6 +34,9 @@
         <activity android:name=".ui.BrowserActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".ui.FilesActivity" android:exported="false" />
         <activity android:name=".ui.PhotosActivity" android:exported="false" />
+        <activity android:name=".ui.CalendarActivity" android:exported="false" />
+        <activity android:name=".ui.EventActivity" android:exported="false" />
+        <activity android:name=".ui.EventEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.PictureActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
         <activity android:name=".ui.PlaceholderActivity" android:exported="false" />
 
