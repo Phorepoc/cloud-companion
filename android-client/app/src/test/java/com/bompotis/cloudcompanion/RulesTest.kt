@@ -99,18 +99,46 @@ class RulesTest {
     }
 
     @Test fun theBrowsersWindowIsTheViewInTheScreensOwnPixels() {
-        fun win(w: Int, h: Int, d: Float, scales: Boolean = true) = BrowserWindow.of(w, h, d, scales).let { listOf(it.width, it.height, it.zoom) }
-        assertEquals(listOf(1080, 1600, 250), win(1080, 2100, 2.625f)) // a tall phone: the server's largest height
-        assertEquals(listOf(1080, 1600, 300), win(1080, 2100, 3f))
+        fun win(w: Int, h: Int, d: Float, scales: Boolean = true, tall: Boolean = true) = BrowserWindow.of(w, h, d, scales, tall).let { listOf(it.width, it.height, it.zoom) }
+        assertEquals(listOf(1080, 2100, 250), win(1080, 2100, 2.625f)) // a tall phone: all of its screen
+        assertEquals(listOf(1080, 2100, 300), win(1080, 2100, 3f))
         assertEquals(listOf(2335, 900, 250), win(2337, 900, 2.625f))   // turned: a width the scale divides evenly
-        assertEquals(listOf(1440, 1600, 300), win(1440, 2900, 3.5f))   // no scale above the ladder's last
+        assertEquals(listOf(1440, 2900, 300), win(1440, 2900, 3.5f))   // no scale above the ladder's last
+        assertEquals(listOf(1644, 3600, 300), win(1644, 3600, 3.5f))   // a 4K phone
         assertEquals(listOf(720, 1280, 200), win(720, 1280, 2f))
         assertEquals(listOf(2560, 1500, 200), win(2560, 1500, 2f))
         assertEquals(listOf(800, 1200, 100), win(800, 1200, 1f))
+        // more than the server's largest window: a side is cut, then the height until the pixels fit (as the server does)
+        assertEquals(listOf(3840, 2160, 200), win(5000, 5000, 2f))
+        assertEquals(listOf(3000, 2764, 200), win(3000, 3840, 2f))
+        // a server from before tall windows: its largest height, and the window ends above the screen's bottom
+        assertEquals(listOf(1080, 1600, 250), win(1080, 2100, 2.625f, tall = false))
+        assertEquals(listOf(1440, 1600, 300), win(1440, 2900, 3.5f, tall = false))
+        assertEquals(listOf(2560, 1600, 200), win(5000, 5000, 2f, tall = false))
         // a server without scales: the view as a page sees it
         assertEquals(listOf(411, 800, 100), win(1080, 2100, 2.625f, scales = false))
         // every window is a whole number of the page's pixels wide
-        for (z in BrowserWindow.LADDER) for (w in 700..760) BrowserWindow.of(w, 1000, z / 100f, true).let { assertEquals(0, it.width * 100 % it.zoom) }
+        for (z in BrowserWindow.LADDER) for (w in 700..760) BrowserWindow.of(w, 1000, z / 100f, true, true).let { assertEquals(0, it.width * 100 % it.zoom) }
+    }
+
+    @Test fun aViewIsOpenedAtItsScaleWhereTheServerTakesIt() {
+        val w = BrowserWindow(1080, 2100, 250)
+        // a server that takes the scale with the page: one frame, and the page is drawn once
+        val one = w.opening("https://example.org/", "mobile", scaleOnOpen = true)
+        assertEquals(listOf("open"), one.map { it.first })
+        assertEquals(mapOf("url" to "https://example.org/", "width" to 1080, "height" to 2100, "dpr" to 1.0, "site" to "mobile", "zoom" to 250), one[0].second)
+        // it is the frame as the server defines it (internal/proto Open)
+        val servers = Fixtures.frame("open-scaled")
+        assertEquals(servers.keys, one[0].second.keys + setOf("t", "v"))
+        for ((k, v) in one[0].second) assertEquals(k, v.toString().removeSuffix(".0"), servers[k].toString().removeSuffix(".0"))
+        // an older server: the page is opened as before, then drawn again at the scale
+        val two = w.opening("https://example.org/", "mobile", scaleOnOpen = false)
+        assertEquals(listOf("open", "zoom"), two.map { it.first })
+        assertFalse(two[0].second.containsKey("zoom"))
+        assertEquals(mapOf("pct" to 250), two[1].second)
+        // the plain scale is said too where it can be: the view may have been at another
+        assertEquals(100, BrowserWindow(800, 1200, 100).opening("about:blank", "", true)[0].second["zoom"])
+        assertEquals(listOf("open"), BrowserWindow(800, 1200, 100).opening("about:blank", "", false).map { it.first })
     }
 
     @Test fun whereARegionIsInTheWindow() {

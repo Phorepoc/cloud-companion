@@ -137,7 +137,7 @@ class BrowserActivity : Screen(), BrowserView.Link {
     /** Tells the server the window and the scale for this view ([BrowserWindow]). */
     private fun size() {
         if (session.status != Session.Status.ONLINE || view.width == 0 || view.height == 0 || keyboard) return
-        val win = BrowserWindow.of(view.width, view.height, resources.displayMetrics.density, !plain && "zoom" in session.features)
+        val win = BrowserWindow.of(view.width, view.height, resources.displayMetrics.density, !plain && "zoom" in session.features, "tall" in session.features)
         val w = win.width
         val h = win.height
         val zoom = win.zoom
@@ -155,8 +155,7 @@ class BrowserActivity : Screen(), BrowserView.Link {
             session.view = 1
             say("")
             loading(true)
-            session.send("open", mapOf("url" to url, "width" to w, "height" to h, "dpr" to 1.0, "site" to site))
-            if (zoom != 100) session.send("zoom", mapOf("pct" to zoom))
+            for ((type, fields) in win.opening(url, site, "openzoom" in session.features)) session.send(type, fields)
         } else if (w != sentW || h != sentH || zoom != sentZoom) {
             loading(true)
             view.window(w, h)
@@ -167,8 +166,9 @@ class BrowserActivity : Screen(), BrowserView.Link {
     }
 
     /**
-     * Is the page that is arriving drawn at the scale asked for? A view opens at the server's plain scale and is drawn
-     * again at this screen's a moment later: the first, laid out for a window several times as wide, is not shown.
+     * Is the page that is arriving drawn at the scale asked for? On a server that does not take the scale with the page,
+     * a view opens at the plain scale and is drawn again at this screen's a moment later: the first, laid out for a window
+     * several times as wide, is not shown.
      */
     private fun scaled() = (page?.zoom ?: 0).coerceAtLeast(100) == sentZoom
 

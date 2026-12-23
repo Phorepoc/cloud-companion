@@ -51,6 +51,7 @@ func main() {
 	out("welcome-pair", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Key: key, Server: "phecloud", Admin: true, Features: []string{"zoom", "tabs", "viewport"}})
 	out("welcome", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Server: "phecloud", Admin: true, Features: []string{"zoom", "tabs", "viewport"}})
 	out("welcome-plain", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Server: "phecloud", Features: []string{"zoom", "tabs", "viewport"}})
+	out("open-scaled", proto.Open{T: proto.TOpen, V: 1, URL: "https://example.org/", Width: 1080, Height: 2100, DPR: 1, Site: "mobile", Zoom: 250})
 	out("error-revoked", proto.Error{T: proto.TError, Msg: proto.ErrRevoked})
 	out("error-code", proto.Error{T: proto.TError, Msg: "unknown or expired pairing code"})
 	out("error-admin", proto.Error{T: proto.TError, Msg: "admin only"})
