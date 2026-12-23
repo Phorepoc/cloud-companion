@@ -15,6 +15,13 @@ export interface ClientFrame { t: string; v?: number; [field: string]: unknown }
 
 const enc = new TextEncoder()
 
+/** How long a connection may take to be opened and signed in. */
+export const CONNECT_MS = 15000
+/** Why a connection was not made, when the server said nothing itself (cloud.ts puts these in words). */
+export const REFUSED = 'connection failed'
+export const CLOSED = 'connection closed'
+export const SLOW = 'no answer'
+
 export class PheClient {
   ws: WebSocket | null
   onframe: (f: ServerFrame) => void
@@ -37,9 +44,11 @@ export class PheClient {
       this.ws = ws
       let stage = 'challenge'
       let settled = false
-      const fail = (e: unknown) => { if (!settled) { settled = true; reject(e instanceof Error ? e : new Error(String(e))) } }
-      ws.onerror = () => fail('connection failed')
-      ws.onclose = () => { fail('connection closed'); this.onclose() }
+      const fail = (e: unknown) => { if (!settled) { settled = true; clearTimeout(slow); reject(e instanceof Error ? e : new Error(String(e))) } }
+      // a socket that neither opens nor fails, or a server that never answers: given up after a while, not waited for for ever
+      const slow = setTimeout(() => { fail(SLOW); ws.onclose = null; ws.onerror = null; try { ws.close() } catch { /* never opened */ } }, CONNECT_MS)
+      ws.onerror = () => fail(REFUSED)
+      ws.onclose = () => { fail(stage === 'challenge' ? REFUSED : CLOSED); this.onclose() }
       ws.onmessage = (ev) => {
         const f = decode(new Uint8Array(ev.data)) as ServerFrame
         if (stage === 'challenge') {
@@ -56,6 +65,7 @@ export class PheClient {
           if (f.t !== 'welcome') return fail('unexpected ' + f.t)
           stage = 'open'
           settled = true
+          clearTimeout(slow)
           resolve(f)
         } else {
           this.onframe(f)
@@ -65,7 +75,7 @@ export class PheClient {
   }
 
   send(frame: ClientFrame) {
-    if (frame.v === undefined && frame.t !== 'pair' && frame.t !== 'hello') frame.v = this.view
+    if (frame.v === undefined && frame.t !== 'pair' && frame.t !== 'hello' && frame.t !== 'ping') frame.v = this.view
     if (this.ws && this.ws.readyState === 1) this.ws.send(encode(frame))
   }
 
@@ -85,6 +95,9 @@ export class PheClient {
   revoke(id: string) { this.send({ t: 'revoke', id }) }
   tab(action: string, v?: number) { this.send({ t: 'tab', action, v: v || 0 }) }
   zoom(pct: number) { this.send({ t: 'zoom', pct }) }
+
+  /** Asks the server for a sign of life (it answers "pong"). */
+  ping() { this.send({ t: 'ping' }) }
 
   close() { if (this.ws) { this.ws.onclose = null; this.ws.close() } this.ws = null }
 }

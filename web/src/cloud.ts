@@ -5,7 +5,7 @@
 // registers `onTile`/`onRedraw` hooks.
 import { reactive, shallowRef, watch } from 'vue'
 import { onResume } from './toast'
-import { PheClient, type Creds } from './pheclient'
+import { PheClient, REFUSED, CLOSED, SLOW, type Creds } from './pheclient'
 import { idbGet, idbSet, idbDel } from './idb'
 import { brand } from './brand'
 import type { DeviceInfo, Dialog, Focus, HubRequest, HubResFrame, Layer, PageInfo, PairCodeInfo, Region, ServerFrame, SessionInfo, TabInfo, TileFrame, WelcomeFrame } from './proto'
@@ -13,6 +13,7 @@ import type { DeviceInfo, Dialog, Focus, HubRequest, HubResFrame, Layer, PageInf
 export interface AppState {
   status: 'offline' | 'connecting' | 'online'
   error: string
+  away: Away
   dev: string
   admin: boolean
   page: PageInfo
@@ -36,6 +37,7 @@ export interface AppState {
 export const state = reactive<AppState>({
   status: 'offline',        // offline | connecting | online
   error: '',
+  away: '',                 // why a paired browser is not connected, once that is known (ServerAway.vue says it)
   dev: '',
   admin: false,
   page: { pid: 0, zoom: 100, url: '', title: '', w: 360, h: 640, back: false, fwd: false, trunc: false },
@@ -165,15 +167,60 @@ function onFrame(f: ServerFrame) {
   }
 }
 
+/**
+ * Why this browser is not connected though it is paired:
+ *   unreachable  nothing of the server answers: it is off or restarting, this device is on another network, or the browser
+ *                does not accept the server's certificate (one it accepted by hand was replaced by a new one)
+ *   refused      the server's pages answer, the live connection does not open: a proxy in between that does not pass
+ *                WebSockets, or a certificate the browser accepts for pages already open and not for a new connection
+ *   error        the server answered and said why (state.error)
+ */
+export type Away = '' | 'unreachable' | 'refused' | 'error'
+
+// A failed connection says nothing of its cause (a browser tells a page neither "refused" nor "bad certificate"): one plain
+// request tells a server that is not there from one that answers pages and not the socket.
+async function whyAway(reason: string): Promise<Away> {
+  if (reason !== REFUSED && reason !== CLOSED && reason !== SLOW) return 'error'
+  try {
+    await fetch(base() + 'auth/status?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+    return 'refused'
+  } catch { return 'unreachable' }
+}
+const base = () => location.pathname.replace(/[^/]*$/, '')
+
+// A connection that says it is open can be dead (a laptop that slept, a network that changed): the server is asked for a sign
+// of life now and then, and when the page is looked at again. A socket that gives none is closed, and connecting starts again.
+const PING_MS = 25000
+const PONG_MS = 10000
+let pingTimer: ReturnType<typeof setInterval> | undefined
+let lastHeard = 0
+function checkAlive(c: PheClient) {
+  const asked = Date.now()
+  c.ping()
+  setTimeout(() => {
+    if (client !== c || state.status !== 'online' || lastHeard >= asked) return
+    c.close()
+    state.status = 'offline'
+    state.error = SLOW
+    reconnectSoon()
+  }, PONG_MS)
+}
+function watchAlive(c: PheClient) {
+  clearInterval(pingTimer)
+  pingTimer = setInterval(() => { if (client !== c || state.status !== 'online') clearInterval(pingTimer); else checkAlive(c) }, PING_MS)
+}
+
 async function finishConnect(w: WelcomeFrame) {
   state.dev = w.dev
   state.admin = !!w.admin
   state.features = w.features || []
   state.status = 'online'
   state.error = ''
+  state.away = ''
   const c = client!
-  c.onframe = onFrame
-  c.onclose = () => { state.status = 'offline'; reconnectSoon() }
+  c.onframe = (f) => { lastHeard = Date.now(); onFrame(f) }
+  c.onclose = () => { if (client !== c) return; state.status = 'offline'; state.error = CLOSED; reconnectSoon() }
+  watchAlive(c)
   retry = 0
   if (state.settings.q !== 70 || state.settings.gray) c.settings(state.settings.q, state.settings.gray)
   window.__phe = Object.assign(window.__phe || {}, { state, forget })
@@ -194,9 +241,22 @@ function reconnectSoon() {
 }
 
 // At start: a paired device connects whatever page it opens on (a reload on Settings stayed offline), and keeps trying while
-// the server is not there.
+// the server is not there. A page that comes back (shown again after another tab, restored by Back, a laptop that woke up,
+// the network returning) does not wait out what is left of a long pause between two tries.
 export function connectAtStart() {
   if (creds.value) connect().catch(() => reconnectSoon())
+  const now = () => { if (state.status === 'online' && client) checkAlive(client); else connectNow() }
+  window.addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) now() })
+  window.addEventListener('online', now)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') now() })
+}
+
+/** Tries to connect now ("Try again"), not at the next turn of the waiting. */
+export function connectNow() {
+  if (!creds.value || state.status !== 'offline') return
+  retry = 0
+  clearTimeout(retryTimer)
+  connect().catch(() => reconnectSoon())
 }
 
 // Pair with a code; stores the device key in IndexedDB.
@@ -233,9 +293,11 @@ export async function connect() {
       const w = await client.connect(wsUrl(), { creds: c })
       await finishConnect(w)
     } catch (e) {
+      client?.close() // whatever is left of it: a late answer must not be taken for the next connection's
       state.status = 'offline'
       state.error = (e as Error).message
       if (state.error === REVOKED) { removed(); return } // retrying would only count as failed sign-ins against this address
+      state.away = await whyAway(state.error).catch(() => 'unreachable' as Away)
       throw e
     }
   })().finally(() => { connecting = null })

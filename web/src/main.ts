@@ -19,6 +19,7 @@ import './css/panes.css'
 import App from './App.vue'
 import router from './router'
 import { connectAtStart, loadCreds } from './cloud'
+import { dropDirect } from './direct'
 import { initTheme } from './theme'
 import { brand } from './brand'
 
@@ -33,6 +34,7 @@ document.addEventListener('scroll', (e) => {
   clearTimeout(scrolling.get(el))
   scrolling.set(el, window.setTimeout(() => el.classList.remove('is-scrolling'), 900))
 }, { capture: true, passive: true })
+dropDirect()
 loadCreds().then(() => {
   createApp(App).use(Quasar, { plugins: { Dark }, iconSet, config: { ripple: false } }).use(router).mount('#app')
   initTheme()

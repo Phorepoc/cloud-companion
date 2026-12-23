@@ -10,6 +10,11 @@ sw.addEventListener('fetch', (e) => {
     const u = new URL(e.request.url);
     if (e.request.method !== 'GET' || u.pathname.endsWith('/ws'))
         return;
+    // The app asks the browser for the server itself (direct.ts, "Try again" when the server is out of reach): left to the browser,
+    // which then shows its own page when the server does not answer. That page is the only place where a certificate the browser
+    // does not accept can be looked at and accepted; the saved copy would open instead and hide it.
+    if (e.request.mode === 'navigate' && u.searchParams.has('direct'))
+        return;
     e.respondWith(fetch(e.request).then((r) => {
         const copy = r.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => { });
