@@ -96,6 +96,7 @@ class PhotosActivity : Screen() {
         }
         box.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         page(header, box, grid)
+        box.setBackgroundColor(Color.BLACK) // pictures stand on black, as in the web app
         render()
     }
 
@@ -196,7 +197,7 @@ class PhotosActivity : Screen() {
             val ctx = parent.context
             val d = { v: Int -> Ui.dp(ctx, v) }
             return when (viewType) {
-                0 -> Ui.text(ctx, 15f, Ui.TEXT, Ui.bold).apply {
+                0 -> Ui.text(ctx, 15f, Color.WHITE, Ui.bold).apply {
                     setPadding(d(12), d(14), d(12), d(6))
                     layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }.let { Holder(it, title = it) }
@@ -208,13 +209,18 @@ class PhotosActivity : Screen() {
                         layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                         setPadding(d(1), d(1), d(1), d(1))
                     }
-                    val picture = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0xFFD9D9D9.toInt()) }
+                    val picture = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0xFF1E1E1E.toInt()) }
                     box.addView(picture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                     val play = ImageView(ctx).apply { setImageDrawable(Icons.drawable("play", Color.WHITE)); setBackgroundColor(0x66000000); setPadding(d(5), d(5), d(5), d(5)) }
                     box.addView(play, FrameLayout.LayoutParams(d(26), d(26), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, d(4), d(4)) })
                     Holder(box, picture = picture, play = play)
                 }
-                else -> Ui.Row(ctx).let { Holder(it.view, row = it) }
+                else -> Ui.Row(ctx, separator = false).let {
+                    it.line.setBackgroundResource(R.drawable.row_bg_dark)
+                    it.title.setTextColor(Color.WHITE)
+                    it.sub.setTextColor(0xFFB0B0B0.toInt())
+                    Holder(it.view, row = it)
+                }
             }
         }
 
@@ -235,7 +241,7 @@ class PhotosActivity : Screen() {
                     row.set(a.name, resources.getQuantityString(R.plurals.item_count, a.count, a.count) + " · " + getString(if (a.src == "f") R.string.folder else R.string.immich))
                     Ui.squircle(row.picture)
                     row.picture.scaleType = ImageView.ScaleType.CENTER_CROP
-                    row.picture.setBackgroundColor(0xFFD9D9D9.toInt())
+                    row.picture.setBackgroundColor(0xFF1E1E1E.toInt())
                     if (a.cover.isNotEmpty()) Pictures.into(row.picture, rest, "photo:${a.coverSrc.ifEmpty { a.src }}:${a.cover}", rest?.photoAddress(ticket, a.coverSrc.ifEmpty { a.src }, a.cover).orEmpty(), Ui.dp(this@PhotosActivity, 96))
                     else { row.picture.setTag(R.id.picture_key, null); row.picture.setImageDrawable(null) }
                     row.line.setOnClickListener { startActivity(Intent(this@PhotosActivity, PhotosActivity::class.java).putExtra("album_id", a.id).putExtra("album_src", a.src).putExtra("album_name", a.name)) }

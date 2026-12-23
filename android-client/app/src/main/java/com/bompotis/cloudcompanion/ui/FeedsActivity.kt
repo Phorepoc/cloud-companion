@@ -213,7 +213,12 @@ class FeedsActivity : Screen() {
             when (val it = rows[position]) {
                 is Source -> {
                     row.picture.visibility = View.VISIBLE
-                    row.picture.setImageDrawable(Ui.glyph(it.color, if (it.id == FeedsStore.STARRED) "star" else "rss"))
+                    // a feed is known by its letter and colour, as in the web app; the two lists over them by their signs
+                    row.picture.setImageDrawable(when (it.id) {
+                        FeedsStore.ALL -> Ui.glyph(it.color, "rss")
+                        FeedsStore.STARRED -> Ui.glyph(it.color, "star")
+                        else -> Ui.letters(it.title.take(1).uppercase(), it.color)
+                    })
                     val sub = when {
                         it.error.isNotEmpty() -> getString(R.string.feed_error, it.error)
                         it.id == FeedsStore.STARRED -> resources.getQuantityString(R.plurals.post_count, it.count, it.count)
@@ -234,7 +239,7 @@ class FeedsActivity : Screen() {
                     row.title.typeface = if (unread) Ui.bold else Ui.regular
                     row.title.setTextColor(if (unread) Ui.TEXT else 0xFF5A5A5A.toInt())
                     row.title.maxLines = 2
-                    row.sub.setTextColor(Ui.SECONDARY)
+                    row.sub.setTextColor(if (unread) 0xFFD96A00.toInt() else Ui.SECONDARY)
                     holder.star.visibility = View.VISIBLE
                     holder.star.setImageDrawable(Icons.drawable("star", if (starred) 0xFFE0A400.toInt() else 0xFFBDBDBD.toInt()))
                     holder.star.contentDescription = getString(if (starred) R.string.unstar else R.string.star)
