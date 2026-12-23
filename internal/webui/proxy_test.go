@@ -6,6 +6,7 @@ package webui
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -53,5 +54,28 @@ func TestResolve(t *testing.T) {
 	}
 	if _, err := ParseTrust("not-an-ip"); err == nil {
 		t.Error("a bad entry must be an error")
+	}
+}
+
+// What Tailscale Serve sends is believed for the scheme, the host and the visitor's address; the identity it adds never gets further.
+func TestTailscaleServe(t *testing.T) {
+	tr, _ := ParseTrust("172.16.0.0/12")
+	for _, remote := range []string{"172.20.0.3:4000", "203.0.113.9:5000"} {
+		var got *http.Request
+		tr.withInfo(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r })).ServeHTTP(httptest.NewRecorder(), req(remote, map[string]string{
+			"X-Forwarded-Proto": "https", "X-Forwarded-Host": "cloud.tail1234.ts.net", "X-Forwarded-For": "100.64.0.7",
+			"Tailscale-User-Login": "owner@example.com", "Tailscale-User-Name": "Owner", "Tailscale-Headers-Info": "https://tailscale.com/s/serve-headers"}))
+		for h := range got.Header {
+			if strings.HasPrefix(strings.ToLower(h), "tailscale") {
+				t.Errorf("%s: %s reached the app", remote, h)
+			}
+		}
+		want := Info{Scheme: "https", Host: "cloud.tail1234.ts.net", ClientIP: "100.64.0.7", Proxied: true}
+		if remote != "172.20.0.3:4000" {
+			want = Info{Scheme: "http", Host: "phecloud:8080", ClientIP: "203.0.113.9"}
+		}
+		if in := infoOf(got); in != want {
+			t.Errorf("%s: %+v, want %+v", remote, in, want)
+		}
 	}
 }

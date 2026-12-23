@@ -176,9 +176,16 @@ func (t *Trust) Resolve(r *http.Request) Info {
 	return in
 }
 
-// withInfo stores the resolved Info in the request context.
+// withInfo stores the resolved Info in the request context. Who a visitor is comes from their device's own sign-in alone: the names
+// Tailscale Serve adds (Tailscale-User-Login and others, which anyone else could send too) are dropped here, before anything reads them
+// or passes them on.
 func (t *Trust) withInfo(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for h := range r.Header {
+			if strings.HasPrefix(h, "Tailscale-") {
+				r.Header.Del(h)
+			}
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), infoKey{}, t.Resolve(r))))
 	})
 }

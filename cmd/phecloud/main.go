@@ -37,6 +37,7 @@ import (
 	"github.com/phorepoc/cloud-companion/internal/irc"
 	"github.com/phorepoc/cloud-companion/internal/matrix"
 	"github.com/phorepoc/cloud-companion/internal/nctalk"
+	"github.com/phorepoc/cloud-companion/internal/proxyproto"
 	"github.com/phorepoc/cloud-companion/internal/server"
 	"github.com/phorepoc/cloud-companion/internal/signal"
 	"github.com/phorepoc/cloud-companion/internal/sipgw"
@@ -169,6 +170,16 @@ func main() {
 			}
 			log.Warn("PLAIN (no TLS) listener enabled, development only", "addr", pln.Addr().String())
 			go srv.Serve(pln)
+		}
+		if pl := os.Getenv("PHECLOUD_PROXY_LISTEN"); pl != "" {
+			// the phone port again, for a proxy that says who the client is (PROXY protocol v2; Tailscale, docs/tailscale.md). Never publish it.
+			pln, err := net.Listen("tcp", pl)
+			if err != nil {
+				log.Error("proxy listen", "err", err)
+				os.Exit(1)
+			}
+			log.Info("phecloud listening behind a proxy", "addr", pln.Addr().String())
+			go srv.Serve(tls.NewListener(proxyproto.NewListener(pln), tcfg))
 		}
 		if hl := env("PHECLOUD_HTTP_LISTEN", ":8080"); hl != "" && hl != "off" {
 			// the web app and its WebSocket. Plain HTTP by default: put it behind a TLS reverse proxy for anything but
