@@ -131,7 +131,9 @@ Object.assign(cmds, {
     mobile.add(t)
     // the stream shows the main window: if opening the view took the focus, it gets it back
     if (was && !(await mainWindow()).focused && was.focused) await browser.windows.update(was.id, { focused: true }).catch(() => {})
-    await browser.phe.ownZoom(t) // the view's scale is its own: not the site's in other tabs, and not kept for a later visit
+    // the view's scale is its own: not the site's in other tabs, and not kept for a later visit. A Firefox that no longer lets it
+    // be so still opens the page (web/test/phonebrowser.sh then fails)
+    await browser.phe.ownZoom(t).catch((e) => console.error('the zoom is kept per site', e))
     return t
   },
   async pClose(m) {
