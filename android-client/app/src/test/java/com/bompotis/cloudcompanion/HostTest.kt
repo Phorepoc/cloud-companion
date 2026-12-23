@@ -8,6 +8,9 @@ import com.bompotis.cloudcompanion.api.BackupInfo
 import com.bompotis.cloudcompanion.api.BackupRules
 import com.bompotis.cloudcompanion.api.Board
 import com.bompotis.cloudcompanion.api.BoardSettings
+import com.bompotis.cloudcompanion.api.Feature
+import com.bompotis.cloudcompanion.api.FeatureHealth
+import com.bompotis.cloudcompanion.api.FeatureRules
 import com.bompotis.cloudcompanion.api.HostJob
 import com.bompotis.cloudcompanion.api.JobRules
 import com.bompotis.cloudcompanion.api.Ssh
@@ -170,5 +173,50 @@ class HostTest {
         assertEquals("Enter the server URL.", BackupRules.problem(BackupForm(kind = "rest"), false))
         assertEquals(mapOf("kind" to "sftp", "path" to "anna@nas.local:2222:cloud-backups"), BackupRules.dest(nas).let { j -> j.keys().asSequence().associateWith { j.getString(it) } })
         assertEquals(listOf("Choose a USB drive", "Computer details", "Cloud storage details", "Server details"), listOf("usb", "sftp", "s3", "rest").map(BackupRules::stepTwo))
+    }
+
+    @Test fun whatFeaturesSays() {
+        val all = Feature.list(JSONObject("""{"features":[
+            {"id":"signal","title":"Signal","about":"Signal messages in Chats.","on":false,"fits":true,"url":"https://signal.org"},
+            {"id":"hub","title":"Mail","about":"A mail server.","on":true,"fits":true,"settings":[{"key":"domain","label":"Mail domain (for example home.example)"},{"key":"admin","label":"Administrator password","secret":true,"min":10},{"key":"token","label":"Token","generate":true}],"values":{"domain":"hub.lan"}},
+            {"id":"core","title":"Cloud Companion","about":"The server itself.","core":true,"on":true,"fits":true},
+            {"id":"browser","title":"Browser","about":"Firefox on the server.","on":true,"fits":true,"requiredBy":["android","gone"]},
+            {"id":"android","title":"Android","about":"An Android phone on the server.","on":true,"fits":true},
+            {"id":"ai","title":"Open WebUI","about":"Chat with AI models.","on":false,"fits":false,"why":"Needs 16 GB of memory"},
+            {"id":"x","title":"Xtra","about":"Extra.","on":false,"fits":false}]}"""))
+        assertEquals(listOf("Cloud Companion", "Android", "Browser", "Mail", "Open WebUI", "Signal", "Xtra"), all.map { it.title }) // the server itself first, then by name
+        val by = all.associateBy { it.id }
+        val health = FeatureHealth.map(JSONObject("""{"features":[
+            {"id":"android","state":"failing","message":"Its container keeps restarting","containers":[{"name":"phe-android","service":"android","state":"restarting","exitCode":1,"restarts":7,"startedAt":"2026-12-23T11:37:00Z"}],"logs":"binder: failed"},
+            {"id":"browser","state":"parked","containers":[{"service":"browser","state":"parked"}]},
+            {"id":"hub","state":"starting","containers":[{"name":"phe-stalwart","service":"stalwart","state":"starting","restarts":1,"startedAt":"2026-12-23T11:59:40Z"}]},
+            {"id":"core","state":"ok","containers":[{"name":"phe-cloud","service":"phecloud","state":"running","startedAt":"2026-12-21T12:00:00Z"}]}]}"""))
+        fun row(id: String, job: HostJob? = null) = FeatureRules.row(by[id]!!, job, health[id], all)
+        assertEquals(listOf("Always on", "Not working: Its container keeps restarting", "Parked: starts when it is opened", "Starting…", "Signal messages in Chats.", "Needs 16 GB of memory", "Not available on this server"),
+            listOf("core", "android", "browser", "hub", "signal", "ai", "x").map { row(it) })
+        val running = HostJob("j", "enable", "signal", "running", "", listOf("pulling the images of Signal", "docker compose up -d", " "))
+        assertEquals(listOf("Installing…", "Removing…"), listOf(row("signal", running), row("android", running)))
+        assertEquals("pulling the images of Signal", FeatureRules.job(running)) // its last line that says something
+        assertEquals(listOf("Working…", "", "Couldn't change this feature: no space left. Nothing was changed.", "Couldn't change this feature: unknown error. Nothing was changed."),
+            listOf(HostJob("j", "", "", "running", "", emptyList()), HostJob("j", "", "", "done", "", emptyList()), HostJob("j", "", "", "failed", "no space left", emptyList()), HostJob("", "", "", "failed", "", emptyList())).map(FeatureRules::job))
+        // what can be switched: not the server itself, not what another part needs, not what does not fit, nothing while something runs
+        assertEquals(listOf(false, true, false, true, true, false), listOf("core", "android", "browser", "hub", "signal", "ai").map { FeatureRules.canSwitch(by[it]!!, false) })
+        assertTrue(all.none { FeatureRules.canSwitch(it, true) })
+        assertEquals(listOf("Required by Android, gone", "Needs 16 GB of memory", ""), listOf("browser", "ai", "signal").map { FeatureRules.note(by[it]!!, all) })
+        // what is asked: never what the manager makes itself
+        assertEquals(listOf("domain", "admin"), by["hub"]!!.asked.map { it.key })
+        assertEquals("Mail domain, Administrator password", FeatureRules.settingsSummary(by["hub"]!!))
+        assertEquals(listOf(mapOf("domain" to "hub.lan"), true, 10), listOf(by["hub"]!!.values, by["hub"]!!.asked[1].secret, by["hub"]!!.asked[1].min))
+
+        val now = java.time.Instant.parse("2026-12-23T12:00:00Z")
+        assertEquals("phe-android · restarting · exit code 1 · 7 restarts · last started 23 min ago", FeatureRules.container(health["android"]!!.containers[0], now))
+        assertEquals("browser · parked", FeatureRules.container(health["browser"]!!.containers[0], now))
+        assertEquals("phe-stalwart · starting · 1 restart · started just now", FeatureRules.container(health["hub"]!!.containers[0], now))
+        assertEquals("phe-cloud · running · started 2 days ago", FeatureRules.container(health["core"]!!.containers[0], now))
+        assertEquals(listOf("3 h ago", ""), listOf(FeatureRules.since("2026-12-23T09:00:00Z", now), FeatureRules.since("", now)))
+        assertEquals(listOf("Not working", "Parked", "Starting", "Running"), listOf("android", "browser", "hub", "core").map { FeatureRules.stateTitle(health[it]!!) })
+        assertEquals("Test board, 8 GB memory. Installing a feature downloads and starts it. Removing it stops it but keeps its data.", FeatureRules.board("Test board", 8L shl 30))
+        assertTrue(FeatureRules.board("", 0).startsWith("This server. "))
+        assertEquals(listOf("An update is being installed", "A backup is being restored", "A backup is running"), listOf("update", "restore", "backup").map { FeatureRules.other(it).substringBefore(". ") })
     }
 }

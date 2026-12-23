@@ -386,4 +386,17 @@
     <string name="bk_rest_help">If the server needs a username and password, include them in the URL.</string>
     <string name="bk_password_note">Backups are encrypted with this password. Keep it somewhere safe. Without it, nobody can restore your data, not even you.</string>
     <string name="bk_password_keep">Leave empty to keep it. The backups already at a location stay locked with the password they were made with, so a new password only works with a new location.</string>
+    <string name="installed">Installed</string>
+    <string name="available">Available</string>
+    <string name="install">Install</string>
+    <string name="installing">Installing…</string>
+    <string name="install_named">Install %1$s</string>
+    <string name="always_on">Always on</string>
+    <string name="latest_log">Its latest log lines:</string>
+    <string name="close">Close</string>
+    <string name="settings_word">Settings</string>
+    <string name="website">Website</string>
+    <string name="no_app_for_link">No app on this phone opens links.</string>
+    <string name="keep_current">Leave empty to keep the current one</string>
+    <string name="at_least">At least %1$d characters</string>
 </resources>

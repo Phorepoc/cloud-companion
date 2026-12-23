@@ -76,6 +76,7 @@ class HomeActivity : Screen() {
             "system" -> startActivity(Intent(this, SystemActivity::class.java))
             "updates" -> startActivity(Intent(this, UpdatesActivity::class.java))
             "backups" -> startActivity(Intent(this, BackupsActivity::class.java))
+            "features" -> startActivity(Intent(this, FeaturesActivity::class.java))
             "devices" -> startActivity(Intent(this, DevicesActivity::class.java))
             else -> PlaceholderActivity.start(this, s)
         }

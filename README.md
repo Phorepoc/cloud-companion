@@ -181,6 +181,8 @@ and open it on the phone. Android asks once whether your browser may install app
   switches automatic updates on and off, for an admin device.
 - **Backups**, on a board, shows whether your data is backed up, backs up now, sets where the backups go and when, and
   turns them off, for an admin device.
+- **Features**, on a board, lists the optional parts of your server, shows how each is doing, and installs and
+  removes them, for an admin device.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
 

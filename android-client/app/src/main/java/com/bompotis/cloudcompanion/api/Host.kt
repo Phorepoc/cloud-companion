@@ -290,3 +290,111 @@ object BackupRules {
         if (d.keyId.isNotEmpty()) put("keyId", d.keyId)
     }
 }
+
+/** An optional part of a board (GET /phe/host/features): what it is, whether it is installed and whether it fits this board. */
+class Feature(val id: String, val title: String, val about: String, val core: Boolean, val on: Boolean, val fits: Boolean, val why: String,
+              val requiredBy: List<String>, val settings: List<Setting>, val url: String, val values: Map<String, String>) {
+    /** Something asked when the feature is installed. [generate]: made by the manager, never asked. */
+    class Setting(val key: String, val label: String, val generate: Boolean, val secret: Boolean, val min: Int)
+
+    /** What is asked of the owner. */
+    val asked get() = settings.filter { !it.generate }
+
+    companion object {
+        private fun strings(a: org.json.JSONArray?) = a?.let { x -> (0 until x.length()).map { x.optString(it) } } ?: emptyList()
+
+        fun list(j: JSONObject): List<Feature> {
+            val a = j.optJSONArray("features") ?: return emptyList()
+            return (0 until a.length()).map { a.getJSONObject(it) }.map { f ->
+                val s = f.optJSONArray("settings")
+                val v = f.optJSONObject("values")
+                Feature(f.optString("id"), f.optString("title"), f.optString("about"), f.optBoolean("core"), f.optBoolean("on"), f.optBoolean("fits"), f.optString("why"),
+                    strings(f.optJSONArray("requiredBy")),
+                    (0 until (s?.length() ?: 0)).map { s!!.getJSONObject(it) }.map { Setting(it.optString("key"), it.optString("label"), it.optBoolean("generate"), it.optBoolean("secret"), it.optInt("min")) },
+                    f.optString("url"), v?.keys()?.asSequence()?.associateWith { v.optString(it) } ?: emptyMap())
+            }.sortedWith(compareBy<Feature> { !it.core }.thenBy { it.title.lowercase() }) // Cloud Companion first
+        }
+    }
+}
+
+/** How an installed feature is doing (GET /phe/host/features/status). */
+class FeatureHealth(val id: String, val state: String, val message: String, val containers: List<Container>, val logs: String) {
+    class Container(val name: String, val service: String, val state: String, val exitCode: Int, val restarts: Int, val startedAt: String)
+
+    companion object {
+        fun map(j: JSONObject): Map<String, FeatureHealth> {
+            val a = j.optJSONArray("features") ?: return emptyMap()
+            return (0 until a.length()).map { a.getJSONObject(it) }.associate { h ->
+                val c = h.optJSONArray("containers")
+                h.optString("id") to FeatureHealth(h.optString("id"), h.optString("state"), h.optString("message"),
+                    (0 until (c?.length() ?: 0)).map { c!!.getJSONObject(it) }.map { Container(it.optString("name"), it.optString("service"), it.optString("state"), it.optInt("exitCode"), it.optInt("restarts"), it.optString("startedAt")) },
+                    h.optString("logs"))
+            }
+        }
+    }
+}
+
+/** What the Features screen says, word for word as the web app's page. */
+object FeatureRules {
+    fun board(model: String, memory: Long): String =
+        "${model.ifEmpty { "This server" }}${if (memory > 0) ", ${Math.round(memory / 1073741824.0)} GB memory" else ""}. Installing a feature downloads and starts it. Removing it stops it but keeps its data."
+
+    /** Why a feature cannot be switched, or "". */
+    fun note(f: Feature, all: List<Feature>): String = when {
+        !f.fits -> f.why.ifEmpty { "Not available on this server" }
+        f.on && f.requiredBy.isNotEmpty() -> "Required by " + f.requiredBy.joinToString(", ") { id -> all.firstOrNull { it.id == id }?.title ?: id }
+        else -> ""
+    }
+
+    /** Whether it can be installed or removed now. [busy]: something is being changed, updated or backed up. */
+    fun canSwitch(f: Feature, busy: Boolean): Boolean = !busy && !f.core && (if (f.on) f.requiredBy.isEmpty() else f.fits)
+
+    fun row(f: Feature, job: HostJob?, health: FeatureHealth?, all: List<Feature>): String {
+        if (job?.running == true) return if (f.on) "Removing…" else "Installing…"
+        val h = if (f.on) health else null
+        return when {
+            h?.state == "failing" -> "Not working: " + h.message
+            h?.state == "parked" -> "Parked: starts when it is opened"
+            h?.state == "starting" -> "Starting…"
+            f.core -> "Always on"
+            !f.on && note(f, all).isNotEmpty() -> note(f, all)
+            else -> f.about
+        }
+    }
+
+    /** What a feature's job is doing: its last line that says something; what went wrong; "" when it ended well. */
+    fun job(j: HostJob): String = when {
+        j.failed -> "Couldn't change this feature: ${j.error.ifEmpty { "unknown error" }}. Nothing was changed."
+        j.state == "done" -> ""
+        else -> j.log.lastOrNull { it.isNotBlank() && !it.startsWith("docker ") }?.trim() ?: "Working…"
+    }
+
+    fun stateTitle(h: FeatureHealth): String = mapOf("ok" to "Running", "starting" to "Starting", "parked" to "Parked", "failing" to "Not working")[h.state] ?: h.state
+
+    fun since(iso: String, now: Instant = Instant.now()): String {
+        val t = try { Instant.parse(iso) } catch (e: Exception) { return "" }
+        val m = Math.round((now.toEpochMilli() - t.toEpochMilli()) / 60000.0)
+        return when {
+            m < 1 -> "just now"
+            m < 60 -> "$m min ago"
+            m < 1440 -> "${Math.round(m / 60.0)} h ago"
+            else -> "${Math.round(m / 1440.0)} days ago"
+        }
+    }
+
+    fun container(c: FeatureHealth.Container, now: Instant = Instant.now()): String {
+        val words = mapOf("running" to "running", "starting" to "starting", "parked" to "parked", "unhealthy" to "unhealthy", "restarting" to "restarting",
+            "stopped" to "stopped", "failed" to "stopped with an error", "missing" to "not there")
+        val bits = mutableListOf(words[c.state] ?: c.state)
+        if (c.exitCode != 0 && c.state != "running") bits += "exit code ${c.exitCode}"
+        if (c.restarts > 0) bits += "${c.restarts} restart${if (c.restarts == 1) "" else "s"}"
+        if (c.startedAt.isNotEmpty()) bits += (if (c.state == "running" || c.state == "starting") "started " else "last started ") + since(c.startedAt, now)
+        return "${c.name.ifEmpty { c.service }} · " + bits.joinToString(" · ")
+    }
+
+    /** Another job that keeps features from being switched, in words. */
+    fun other(kind: String): String =
+        (when (kind) { "update" -> "An update is being installed"; "restore" -> "A backup is being restored"; else -> "A backup is running" }) + ". Features can be installed or removed when it's done."
+
+    fun settingsSummary(f: Feature): String = f.asked.joinToString(", ") { it.label.replace(Regex(" \\(.*\\)$"), "") }
+}
