@@ -160,3 +160,133 @@ object UpdateRules {
         }
     }
 }
+
+/** Backups (GET /phe/host/backup). [dest]: where they go, without its secrets; [sshKey]: the key a computer or NAS must allow. */
+class BackupInfo(val on: Boolean, val at: String, val last: Run?, val dest: Dest?, val sshKey: String) {
+    class Run(val at: String, val ok: Boolean, val error: String, val warning: String)
+    class Dest(val kind: String, val uuid: String, val path: String, val url: String, val keyId: String)
+    class Disk(val uuid: String, val label: String, val size: String, val model: String) {
+        val name get() = label.ifEmpty { model.ifEmpty { "USB drive" } }
+    }
+
+    companion object {
+        fun of(j: JSONObject): BackupInfo {
+            val l = j.optJSONObject("last")
+            val d = j.optJSONObject("dest")?.takeIf { it.optString("kind").isNotEmpty() }
+            return BackupInfo(j.optBoolean("on"), j.optString("at").ifEmpty { "03:30" }, l?.let { Run(it.optString("at"), it.optBoolean("ok"), it.optString("error"), it.optString("warning")) },
+                d?.let { Dest(it.optString("kind"), it.optString("uuid"), it.optString("path"), it.optString("url"), it.optString("keyId")) }, j.optString("sshKey"))
+        }
+
+        fun disks(j: JSONObject): List<Disk> = j.optJSONArray("disks")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Disk(it.optString("uuid"), it.optString("label"), it.optString("size"), it.optString("model")) } } ?: emptyList()
+    }
+}
+
+/** What is being typed to turn backups on or to change where they go. */
+data class BackupForm(var kind: String = "usb", var usb: String = "", var host: String = "", var user: String = "", var folder: String = "cloud-backups",
+                      var endpoint: String = "", var bucket: String = "", var keyId: String = "", var secret: String = "", var rest: String = "",
+                      var pass1: String = "", var pass2: String = "")
+
+/** What the Backups screen says and sends, word for word as the web app's page. */
+object BackupRules {
+    /** Where backups can go: its id, its name and what it is. The last is offered only when asked for. */
+    val KINDS = listOf(
+        Triple("usb", "USB drive", "Plugged into this server. The simplest option."),
+        Triple("sftp", "Computer or NAS", "Another computer on your home network."),
+        Triple("s3", "Cloud storage", "Backblaze B2, Wasabi or any S3-compatible service. Your data stays safe even if something happens at home."),
+        Triple("rest", "restic REST server", "If you already run one."),
+    )
+
+    fun stepTwo(kind: String): String = mapOf("usb" to "Choose a USB drive", "sftp" to "Computer details", "s3" to "Cloud storage details")[kind] ?: "Server details"
+
+    /** off, bad (the last one failed), ok, wait (on, none made yet). */
+    fun health(b: BackupInfo): String = when {
+        !b.on -> "off"
+        b.last != null && !b.last.ok -> "bad"
+        b.last != null -> "ok"
+        else -> "wait"
+    }
+
+    fun title(b: BackupInfo): String = mapOf("off" to "Backups are off", "bad" to "The last backup failed", "ok" to "Your data is backed up")[health(b)] ?: "Backups are on"
+
+    /** "today at 03:30", "yesterday at 03:30", "3 March at 03:30". */
+    fun on(iso: String, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+        val t = try { Instant.parse(iso).atZone(zone) } catch (e: Exception) { return "" }
+        val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH).format(t)
+        return when (java.time.temporal.ChronoUnit.DAYS.between(t.toLocalDate(), now.atZone(zone).toLocalDate())) {
+            0L -> "today at $hm"
+            1L -> "yesterday at $hm"
+            else -> DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH).format(t) + " at $hm"
+        }
+    }
+
+    fun text(b: BackupInfo, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+        if (!b.on) return "Your data is only stored on this server. If its memory card or disk fails, everything is lost. Turn on backups to save a copy somewhere else every night."
+        val l = b.last
+        if (l != null && !l.ok) return "Backup failed ${on(l.at, now, zone)}: ${l.error.ifEmpty { "no reason given" }}. Fix the problem, then select Back up now."
+        return "Backups run every night at ${b.at}." + (if (l != null) " Last backup ${on(l.at, now, zone)}." else " The first backup runs tonight, or you can back up now.") +
+            (if (l != null && l.warning.isNotEmpty()) " ${l.warning}." else "")
+    }
+
+    /** What a backup, restore or check job is doing; "" when it ended well. */
+    fun job(j: HostJob?): String {
+        if (j == null || j.state == "done") return ""
+        if (j.failed) return j.error.ifEmpty { "Something went wrong." }
+        val paused = j.log.any { it.contains("stopping Cloud Companion") } && j.log.none { it.contains("starting Cloud Companion again") }
+        return when (j.kind) {
+            "backup" -> if (paused) "Backing up… Cloud Companion is paused for a minute or two." else "Backing up…"
+            "restore" -> "Restoring… Cloud Companion is paused until it is done."
+            else -> "Checking the backup location…"
+        }
+    }
+
+    /** Where backups go, in a line. */
+    fun where(d: BackupInfo.Dest?, disks: List<BackupInfo.Disk>): String = when (d?.kind) {
+        null -> ""
+        "usb" -> disks.firstOrNull { it.uuid == d.uuid }?.let { "USB drive ${it.label.ifEmpty { it.model }} (${it.size})".replace("  ", " ") } ?: "USB drive"
+        "sftp" -> d.path.replace(Regex("^[^@]*@"), "").replace(Regex(":.*"), "")
+        "s3" -> d.url.replace(Regex("^https?://"), "")
+        else -> "restic REST server"
+    }
+
+    /** The form as it stands for the saved place, to change it: its secrets are never sent back, so they start empty. */
+    fun fill(d: BackupInfo.Dest): BackupForm = BackupForm(kind = d.kind).apply {
+        when (d.kind) {
+            "usb" -> usb = d.uuid
+            "sftp" -> Regex("^([^@]+)@([^:]+(?::[0-9]+)?):(.*)$").find(d.path)?.let { m -> user = m.groupValues[1]; host = m.groupValues[2]; folder = m.groupValues[3] } // the host keeps its port
+            "s3" -> Regex("^(https?://[^/]+)/(.+)$").find(d.url)?.let { m -> endpoint = m.groupValues[1].removePrefix("https://"); bucket = m.groupValues[2]; keyId = d.keyId } // http:// stays visible
+            "rest" -> rest = d.url
+        }
+    }
+
+    /** What is wrong with the form, or "". Changing ([editing]) may leave the password and the secret key as they are. */
+    fun problem(f: BackupForm, editing: Boolean): String = when {
+        f.kind == "usb" && f.usb.isEmpty() -> "Plug in a USB drive and select it."
+        f.kind == "sftp" && (f.host.isBlank() || f.user.isBlank()) -> "Enter the hostname and your username."
+        f.kind == "s3" && (f.endpoint.isBlank() || f.bucket.isBlank() || f.keyId.isBlank() || (f.secret.isEmpty() && !editing)) -> "Fill in all four fields."
+        f.kind == "rest" && f.rest.isBlank() -> "Enter the server URL."
+        !(editing && f.pass1.isEmpty()) && f.pass1.length < 10 -> "The password must be at least 10 characters."
+        f.pass1 != f.pass2 -> "The passwords don't match."
+        else -> ""
+    }
+
+    /** The place as PUT /phe/host/backup takes it. */
+    fun dest(f: BackupForm): JSONObject = JSONObject().put("kind", f.kind).put("password", f.pass1).apply {
+        when (f.kind) {
+            "usb" -> put("uuid", f.usb)
+            "sftp" -> put("path", "${f.user.trim()}@${f.host.trim()}:${f.folder.trim().ifEmpty { "cloud-backups" }}")
+            "s3" -> {
+                val e = f.endpoint.trim().trimEnd('/')
+                put("url", (if (Regex("^https?://").containsMatchIn(e)) e else "https://$e") + "/" + f.bucket.trim()).put("keyId", f.keyId.trim()).put("secret", f.secret)
+            }
+            "rest" -> put("url", f.rest.trim())
+        }
+    }
+
+    /** The saved place again, to change only the time. */
+    fun dest(d: BackupInfo.Dest): JSONObject = JSONObject().put("kind", d.kind).apply {
+        if (d.uuid.isNotEmpty()) put("uuid", d.uuid)
+        if (d.path.isNotEmpty()) put("path", d.path)
+        if (d.url.isNotEmpty()) put("url", d.url)
+        if (d.keyId.isNotEmpty()) put("keyId", d.keyId)
+    }
+}

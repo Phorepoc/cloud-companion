@@ -33,7 +33,7 @@ object Sections {
     )
 
     /** The sections whose own screen this app has; the others say "Not in the app yet". */
-    val built = setOf("browse", "chats", "contacts", "files", "photos", "calendar", "feeds", "devices", "mail", "music", "activity", "system", "updates")
+    val built = setOf("browse", "chats", "contacts", "files", "photos", "calendar", "feeds", "devices", "mail", "music", "activity", "system", "updates", "backups")
 
     /**
      * What Home lists for this device on this server: admin pages only for an admin device, and nothing the server says

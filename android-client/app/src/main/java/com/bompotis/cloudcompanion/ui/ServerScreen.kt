@@ -179,11 +179,37 @@ abstract class ServerScreen(sectionId: String) : Screen() {
         if (row.childCount > 0) addView(row)
     }
 
+    /** A field of a form on the page: what is typed is handed to [onChange] as it is typed, so a redraw loses nothing. */
+    protected fun LinearLayout.field(label: CharSequence, value: String, help: CharSequence = "", secret: Boolean = false, hint: CharSequence = "", onChange: (String) -> Unit): EditText {
+        addView(Ui.text(context, 13f, Ui.SECONDARY).apply { text = label; setPadding(0, d(8), 0, d(4)) })
+        val e = Ui.field(context, hint, if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply {
+            setText(value)
+            contentDescription = label
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) = onChange(s.toString())
+            })
+        }
+        addView(e)
+        if (help.isNotEmpty()) addView(Ui.text(context, 12f, Ui.SECONDARY).apply { text = help; setPadding(0, d(4), 0, 0) })
+        return e
+    }
+
+    /** One of a few choices, each with a line saying what it is: the platform's own radio button, the chosen one marked. */
+    protected fun LinearLayout.option(title: CharSequence, text: CharSequence, chosen: Boolean, onPick: () -> Unit) {
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(6), 0, d(6)); minimumHeight = d(52); isClickable = true }
+        row.addView(android.widget.RadioButton(context).apply { isChecked = chosen; isClickable = false; contentDescription = title })
+        row.addView(texts(title, text).apply { setPadding(d(6), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.setOnClickListener { if (!chosen) onPick() }
+        addView(row)
+    }
+
     // ---- questions ----
 
     /** Asks before something that cannot be taken back or stops the server for a while. */
-    protected fun confirm(title: CharSequence, text: CharSequence, ok: CharSequence, onOk: () -> Unit) {
-        AlertDialog.Builder(this).setTitle(title).setMessage(text).setNegativeButton(R.string.cancel, null).setPositiveButton(ok) { _, _ -> onOk() }.show()
+    protected fun confirm(title: CharSequence, text: CharSequence, ok: CharSequence, cancel: CharSequence = getString(R.string.cancel), onOk: () -> Unit) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(text).setNegativeButton(cancel, null).setPositiveButton(ok) { _, _ -> onOk() }.show()
     }
 
     /** One of [options], the one now marked. */

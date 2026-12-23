@@ -17,4 +17,5 @@
     <item name="field_subject" type="id" />
     <item name="field_body" type="id" />
     <item name="job_line" type="id" />
+    <item name="form_problem" type="id" />
 </resources>
