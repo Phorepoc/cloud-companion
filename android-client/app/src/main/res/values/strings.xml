@@ -86,6 +86,13 @@
     <string name="contact_added">Contact added</string>
     <string name="contact_saved">Contact saved</string>
     <string name="contact_deleted">Contact deleted</string>
+    <string name="contact_changed_elsewhere">This contact was changed on another device, so your changes were not saved. They are still here.</string>
+    <string name="save_mine">Save mine over it</string>
+    <string name="use_newer">Use the newer version</string>
+    <string name="newer_shown">The newer version is shown now</string>
+    <string name="contact_deleted_elsewhere">This contact was deleted on another device, so your changes were not saved. Adding it again saves what is in this form.</string>
+    <string name="add_again">Add it again</string>
+    <string name="leave_deleted">Leave it deleted</string>
     <string name="no_app_for_that">No app on this phone can open that.</string>
 
     <!-- chats -->

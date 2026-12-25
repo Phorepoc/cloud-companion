@@ -47,6 +47,27 @@ class FakeCloud {
     @Volatile var revoked = false
     @Volatile var hub = true
     @Volatile var hubRefuses = "" // what the hub answers a save or a delete with, when it refuses one
+    // The address book once a test sets it: a save or a delete is then checked against it as the hub checks one (the
+    // version it was read at, and whether it is still there), and answered with the kind of refusal.
+    @Volatile var contacts: List<Frame>? = null
+
+    @Suppress("UNCHECKED_CAST")
+    private fun addressBook(f: Frame): Frame {
+        val book = contacts.orEmpty()
+        if (f.str("op") == "contacts.list") return mapOf("ok" to true, "contacts" to book)
+        val sent = (f["contact"] as? Map<String, Any?>) ?: f
+        val href = sent.str("href")
+        val gone = f.str("op") == "contacts.delete"
+        val has = book.firstOrNull { it.str("href") == href }
+        return when {
+            href.isEmpty() -> (sent + mapOf("href" to "/dav/card/owner/default/new.vcf", "etag" to "\"1\"")).let { contacts = book + it; mapOf("ok" to true, "contact" to it) }
+            has == null -> mapOf("ok" to false, "code" to "gone", "err" to if (gone) "This was already deleted on another device" else "This was deleted on another device, so this edit wasn't saved")
+            has.str("etag") != sent.str("etag") -> mapOf("ok" to false, "code" to "conflict", "err" to "This contact was changed on another device, so this edit wasn't saved. The newer version is shown now")
+            gone -> { contacts = book - has; mapOf("ok" to true) }
+            // the hub keeps what a card has besides the fields a save sends
+            else -> (has + sent + mapOf("etag" to "\"" + (has.str("etag").trim('"').toInt() + 1) + "\"")).let { now -> contacts = book.map { if (it === has) now else it }; mapOf("ok" to true, "contact" to now) }
+        }
+    }
     @Volatile var password = false
     @Volatile var totp = false
     val casts = java.util.concurrent.CopyOnWriteArrayList<JSONObject>() // what was handed to other devices
@@ -307,6 +328,8 @@ class FakeCloud {
             if (f.str("t") == "devices") webSocket.send(Fixtures.bytes(if (admin) "devicelist" else "error-admin").toByteString())
             if (f.str("t") == "hub" && hubRefuses.isNotEmpty() && (f.str("op").endsWith(".save") || f.str("op").endsWith(".delete"))) {
                 webSocket.send(Cbor.encode(mapOf("t" to "hubres", "id" to f.int("id"), "err" to hubRefuses)).toByteString())
+            } else if (f.str("t") == "hub" && contacts != null && f.str("op").startsWith("contacts.")) {
+                webSocket.send(Cbor.encode(mapOf("t" to "hubres", "id" to f.int("id")) + addressBook(f)).toByteString())
             } else if (f.str("t") == "hub") {
                 val fixture = when {
                     !hub -> "hubres-nohub"

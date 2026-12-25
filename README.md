@@ -167,7 +167,9 @@ and open it on the phone. Android asks once whether your browser may install app
   arrive.
 - **Contacts** lists your address book, searches it, and opens a contact to call or email. It adds and changes a
   contact's names, company, numbers, addresses and note, and deletes one with a moment to undo. What a contact has
-  besides (a postal address, a birthday, a picture) is kept as it is.
+  besides (a postal address, a birthday, a picture) is kept as it is. A contact that another of your devices changed
+  while you were editing it is not written over: your changes stay in the form, and you choose between saving them
+  over the newer version and taking that one.
 - **Calendar** shows a month or an agenda, opens an event, and adds and changes events.
 - **Files** browses your folders, opens a file, saves it on the phone, and uploads from the phone. An admin device
   marks a folder to show in Photos.

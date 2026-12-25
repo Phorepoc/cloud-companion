@@ -3,6 +3,7 @@
 package com.bompotis.cloudcompanion
 
 import com.bompotis.cloudcompanion.api.Cbor
+import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Contact
 import com.bompotis.cloudcompanion.api.ContactRules
 import com.bompotis.cloudcompanion.api.Labeled
@@ -76,10 +77,23 @@ class ContactsTest {
         assertEquals("Anna Smith", ContactRules.frame(only, ContactRules.form(only).copy(family = "Smith"))["name"])
     }
 
-    @Test fun aRefusalForAChangeMadeElsewhereIsToldApart() {
-        assertTrue(ContactRules.changedElsewhere("This contact was changed on another device, so this edit wasn't saved. The newer version is shown now"))
-        assertTrue(ContactRules.changedElsewhere("This was changed on another device, so it wasn't deleted. The newer version is shown now"))
-        assertFalse(ContactRules.changedElsewhere("hub: HTTP 500"))
+    @Test fun aRefusalForAChangeMadeElsewhereIsToldApartByItsKind() {
+        assertEquals(ContactRules.CONFLICT, ContactRules.refusal(ApiException("Anything the server words it as", code = "conflict")))
+        assertEquals(ContactRules.GONE, ContactRules.refusal(ApiException("Anything the server words it as", code = "gone")))
+        // the hub is away, or refuses for a reason the form has no answer to: only said
+        assertEquals("", ContactRules.refusal(ApiException("Mail, contacts and calendar can't be reached right now. Try again in a moment", code = "away")))
+        assertEquals("", ContactRules.refusal(ApiException("a contact needs a name")))
+        assertEquals("", ContactRules.refusal(ApiException("Could not reach the server. Check the address and your connection.")))
+        // a server from before it named the kind: its words for a conflict are known
+        assertEquals(ContactRules.CONFLICT, ContactRules.refusal(ApiException("This contact was changed on another device, so this edit wasn't saved. The newer version is shown now")))
+        assertEquals(ContactRules.CONFLICT, ContactRules.refusal(ApiException("This was changed on another device, so it wasn't deleted. The newer version is shown now")))
         assertEquals("", Contact.of(emptyMap()).raw.str("href"))
+    }
+
+    @Test fun theNewestOfAContactIsTheOneAtItsAddress() {
+        val list = listOf(Contact.of(mapOf("href" to "/c/1.vcf", "etag" to "\"4\"", "name" to "Ada")), Contact.of(mapOf("href" to "/c/2.vcf", "name" to "Grace")))
+        assertEquals("\"4\"", ContactRules.newest(list, "/c/1.vcf")?.etag)
+        assertEquals(null, ContactRules.newest(list, "/c/3.vcf")) // deleted on another device
+        assertEquals(null, ContactRules.newest(list, "")) // a new contact has no address yet
     }
 }

@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bompotis.cloudcompanion.R
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Contact
+import com.bompotis.cloudcompanion.api.ContactRules
 import com.bompotis.cloudcompanion.api.Event
 import com.bompotis.cloudcompanion.api.Session
 import com.bompotis.cloudcompanion.api.maps
@@ -152,7 +153,8 @@ class ContactsActivity : Screen() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
-                load(e.message.orEmpty()) // it is still there: back in the list, with the reason
+                // deleted on another device meanwhile: it is gone, as asked. Else it is still there: back in the list, with the reason
+                load(if (ContactRules.refusal(e) == ContactRules.GONE) "" else e.message.orEmpty())
             }
         }
     }

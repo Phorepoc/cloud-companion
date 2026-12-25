@@ -17,8 +17,11 @@ import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
 
-/** The server refused something, or could not be reached; [message] is what the user is told. */
-class ApiException(message: String, val status: Int = 0) : IOException(message)
+/**
+ * The server refused something, or could not be reached; [message] is what the user is told. [code] is the kind of
+ * refusal where the server names one for the app to act on (a hub answer's: "conflict", "gone", "away").
+ */
+class ApiException(message: String, val status: Int = 0, val code: String = "") : IOException(message)
 
 /** The web API: JSON over HTTP, as the web app calls it (web/src/cloud.ts). Every call blocks: call it off the main thread. */
 class Rest(private val http: OkHttpClient, private val address: ServerAddress) {

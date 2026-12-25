@@ -102,7 +102,7 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
         val f = withTimeoutOrNull(25_000) { answer.await() }
         hubPending.remove(id)
         if (f == null) throw ApiException("The server did not answer. Try again.")
-        if (!f.bool("ok")) throw ApiException(f.str("err").ifEmpty { "The server did not accept that." })
+        if (!f.bool("ok")) throw ApiException(f.str("err").ifEmpty { "The server did not accept that." }, code = f.str("code"))
         return f
     }
 

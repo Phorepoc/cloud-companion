@@ -59,6 +59,21 @@ object ContactRules {
     /** The labels to choose from: the usual ones, and the one the entry has when it is none of them ("fax", "work,fax"). */
     fun types(usual: List<String>, current: String): List<String> = if (current.isEmpty() || current in usual) usual else usual + current
 
-    /** The save or delete was refused because the contact was changed on another device since it was read. */
-    fun changedElsewhere(message: String): Boolean = message.contains("another device")
+    /** A refusal's kind: the contact was changed on another device since it was read, so nothing was saved or deleted. */
+    const val CONFLICT = "conflict"
+    /** A refusal's kind: the contact was deleted on another device. */
+    const val GONE = "gone"
+
+    /**
+     * Why a save or a delete was refused, when it is for one of the reasons a screen has an answer to: [CONFLICT], [GONE],
+     * or "". The server names the kind; one from before it did says a conflict only in its words.
+     */
+    fun refusal(e: ApiException): String = when {
+        e.code == CONFLICT || e.code == GONE -> e.code
+        e.code.isEmpty() && e.message.orEmpty().contains("changed on another device") -> CONFLICT
+        else -> ""
+    }
+
+    /** The contact at [href] as the server has it now, in its [list]; null when it is not there any more. */
+    fun newest(list: List<Contact>, href: String): Contact? = if (href.isEmpty()) null else list.firstOrNull { it.href == href }
 }

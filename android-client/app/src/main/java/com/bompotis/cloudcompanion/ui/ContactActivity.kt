@@ -24,6 +24,7 @@ import com.bompotis.cloudcompanion.api.Cbor
 import com.bompotis.cloudcompanion.api.Contact
 import com.bompotis.cloudcompanion.api.ContactRules
 import com.bompotis.cloudcompanion.api.Labeled
+import com.bompotis.cloudcompanion.api.maps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -99,7 +100,10 @@ class ContactActivity : Screen() {
     }
 }
 
-/** The form of a new contact or of one being changed, with the web app's fields and checks. */
+/**
+ * The form of a new contact or of one being changed, with the web app's fields and checks. A contact that another device
+ * changed or deleted meanwhile is never written over unasked: the edit stays in the form, and the person chooses.
+ */
 class ContactEditActivity : Screen() {
     /** A number or an address being edited: its field, and the label picked for it. */
     private class Line(val was: Labeled, val field: EditText, var type: String)
@@ -113,6 +117,13 @@ class ContactEditActivity : Screen() {
     private lateinit var emailBox: LinearLayout
     private lateinit var problem: TextView
     private lateinit var save: TextView
+    private lateinit var choiceBox: LinearLayout
+    private lateinit var choiceText: TextView
+    private lateinit var mine: TextView
+    private lateinit var theirs: TextView
+    // what stands between the edit and its save: nothing (""), or the contact was changed (ContactRules.CONFLICT) or
+    // deleted (ContactRules.GONE) on another device
+    private var choice = ""
     private val phones = ArrayList<Line>()
     private val emails = ArrayList<Line>()
     private var saving = false
@@ -120,7 +131,8 @@ class ContactEditActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = { v: Int -> Ui.dp(this, v) }
-        old = intent.contact()
+        // the contact the edit started from; after "changed on another device", the newer one the person chose to go on from
+        old = savedInstanceState?.getByteArray("old")?.let { Contact.of(Cbor.decodeMap(it)) } ?: intent.contact()
         // the form as it was when the phone was turned, or the contact's own
         val form = savedInstanceState?.getByteArray("form")?.let { ContactRules.form(Contact.of(Cbor.decodeMap(it))) } ?: ContactRules.form(old)
         val header = Ui.Header(this, getString(if (old == null) R.string.new_contact_title else R.string.edit_contact), ContactsActivity.COLOR)
@@ -140,12 +152,11 @@ class ContactEditActivity : Screen() {
         label(R.string.phone)
         phoneBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(phoneBox)
-        form.phones.forEach { line(phoneBox, phones, it, false) }
         col.addView(Ui.link(this, getString(R.string.add_phone)).apply { setOnClickListener { line(phoneBox, phones, Labeled(ContactRules.NEW_PHONE, ""), true) } })
         label(R.string.email)
         emailBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(emailBox)
-        form.emails.forEach { line(emailBox, emails, it, false) }
+        lines(form)
         col.addView(Ui.link(this, getString(R.string.add_email)).apply { setOnClickListener { line(emailBox, emails, Labeled(ContactRules.NEW_EMAIL, ""), true) } })
 
         label(R.string.note)
@@ -161,8 +172,28 @@ class ContactEditActivity : Screen() {
         col.addView(problem, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(14) })
         save = Ui.button(this, getString(R.string.save)).apply { setOnClickListener { save() } }
         col.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(16) })
+        // in place of Save when the contact was changed or deleted on another device: what happened, and the two ways on
+        choiceBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        choiceText = Ui.banner(this).apply { id = R.id.form_choice; visibility = View.VISIBLE }
+        choiceBox.addView(choiceText)
+        mine = Ui.button(this, "").apply { setOnClickListener { keepMine() } }
+        choiceBox.addView(mine, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(12) })
+        theirs = Ui.button(this, "", R.drawable.btn_grey).apply { setOnClickListener { takeTheirs() } }
+        choiceBox.addView(theirs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(10) })
+        col.addView(choiceBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(16) })
         val scroll = ScrollView(this).apply { addView(col); clipToPadding = false }
         page(header, scroll)
+        savedInstanceState?.getString("choice").orEmpty().let { if (it.isNotEmpty()) offer(it) }
+    }
+
+    /** The form's numbers and addresses, one line each. */
+    private fun lines(form: ContactRules.Form) {
+        phoneBox.removeAllViews()
+        phones.clear()
+        form.phones.forEach { line(phoneBox, phones, it, false) }
+        emailBox.removeAllViews()
+        emails.clear()
+        form.emails.forEach { line(emailBox, emails, it, false) }
     }
 
     /** One number or address: its field, and beside it the label, picked from a menu. */
@@ -212,6 +243,8 @@ class ContactEditActivity : Screen() {
         val f = form()
         fun all(list: List<Labeled>) = list.map { it.raw + mapOf("type" to it.type, "value" to it.value) }
         outState.putByteArray("form", Cbor.encode(mapOf("given" to f.given, "family" to f.family, "org" to f.org, "note" to f.note, "phones" to all(f.phones), "emails" to all(f.emails))))
+        old?.let { outState.putByteArray("old", Cbor.encode(it.raw)) }
+        outState.putString("choice", choice)
     }
 
     private fun say(message: String) {
@@ -219,27 +252,87 @@ class ContactEditActivity : Screen() {
         problem.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    private fun save() {
+    private fun save() = work(true) { send(old) }
+
+    /** Runs a save or one of the two ways on, one at a time; a refusal for a change made on another device opens the choice. */
+    private fun work(saves: Boolean, block: suspend () -> Unit) {
         if (saving) return
-        val f = form()
-        if (ContactRules.name(f).isEmpty()) return say(getString(R.string.contact_needs_name))
+        if (saves && ContactRules.name(form()).isEmpty()) return say(getString(R.string.contact_needs_name))
         saving = true
-        save.alpha = 0.5f
+        listOf(save, mine, theirs).forEach { it.alpha = 0.5f }
         say("")
         scope.launch {
             try {
-                session.hub("contacts.save", mapOf("contact" to ContactRules.frame(old, f)))
-                ContactsActivity.changed = true
-                Toast.makeText(this@ContactEditActivity, if (old == null) R.string.contact_added else R.string.contact_saved, Toast.LENGTH_SHORT).show()
-                finish()
+                block()
             } catch (x: CancellationException) {
                 throw x
             } catch (x: ApiException) {
-                say(x.message.orEmpty())
-                if (ContactRules.changedElsewhere(x.message.orEmpty())) ContactsActivity.changed = true // the list shows the newer one
+                val kind = ContactRules.refusal(x)
+                if (kind.isEmpty()) say(x.message.orEmpty()) else {
+                    ContactsActivity.changed = true // the list shows what the other device did
+                    offer(kind)
+                }
             }
             saving = false
-            save.alpha = 1f
+            listOf(save, mine, theirs).forEach { it.alpha = 1f }
+        }
+    }
+
+    /** Saves the form over [base] (a new contact without one) and leaves. */
+    private suspend fun send(base: Contact?) {
+        session.hub("contacts.save", mapOf("contact" to ContactRules.frame(base, form())))
+        ContactsActivity.changed = true
+        Toast.makeText(this, if (base == null) R.string.contact_added else R.string.contact_saved, Toast.LENGTH_SHORT).show()
+        finish()
+    }
+
+    /** The contact as the server has it now; null when it was deleted. */
+    private suspend fun newest(): Contact? = ContactRules.newest(session.hub("contacts.list").maps("contacts").map(Contact::of), old?.href.orEmpty())
+
+    /** The edit was not saved because of what another device did ([kind]): says so, and offers the two ways on in place of Save. */
+    private fun offer(kind: String) {
+        choice = kind
+        val gone = kind == ContactRules.GONE
+        choiceText.setText(if (gone) R.string.contact_deleted_elsewhere else R.string.contact_changed_elsewhere)
+        mine.setText(if (gone) R.string.add_again else R.string.save_mine)
+        theirs.setText(if (gone) R.string.leave_deleted else R.string.use_newer)
+        choiceBox.visibility = View.VISIBLE
+        save.visibility = View.GONE
+    }
+
+    private fun settled() {
+        choice = ""
+        choiceBox.visibility = View.GONE
+        save.visibility = View.VISIBLE
+    }
+
+    // "Save mine over it": the form's fields on top of the contact as it is now, which keeps its version and what it has
+    // besides. "Add it again", of a deleted one: a new contact from the form.
+    private fun keepMine() = work(true) {
+        if (choice == ContactRules.GONE) return@work send(null)
+        val now = newest() ?: return@work offer(ContactRules.GONE)
+        old = now
+        send(now)
+    }
+
+    // "Use the newer version": the form shows the contact as it is now, and Save is back. "Leave it deleted": nothing to save.
+    private fun takeTheirs() {
+        if (choice == ContactRules.GONE) {
+            if (saving) return
+            ContactsActivity.changed = true
+            return finish()
+        }
+        work(false) {
+            val now = newest() ?: return@work offer(ContactRules.GONE)
+            old = now
+            val f = ContactRules.form(now)
+            given.setText(f.given)
+            family.setText(f.family)
+            org.setText(f.org)
+            note.setText(f.note)
+            lines(f)
+            settled()
+            Toast.makeText(this, R.string.newer_shown, Toast.LENGTH_SHORT).show()
         }
     }
 

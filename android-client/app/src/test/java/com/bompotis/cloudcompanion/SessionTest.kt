@@ -202,13 +202,51 @@ class SessionTest {
         assertEquals(listOf(mapOf("type" to "cell", "value" to "+44 20 7946 0001"), mapOf("type" to "work", "value" to "+44 20 7946 0002")), sent["phones"])
         s.hub("contacts.delete", mapOf("href" to ada.href, "etag" to ada.etag))
         asked("contacts.delete").let { assertEquals(listOf("/dav/card/owner/default/a.vcf", "\"1\""), listOf(it.str("href"), it.str("etag"))) }
-        // changed on another device since: the server's own words reach the form
-        cloud.hubRefuses = "This contact was changed on another device, so this edit wasn't saved. The newer version is shown now"
+        // a refusal: the server's own words reach the form
+        cloud.hubRefuses = "a contact needs a name"
         try { s.hub("contacts.save", mapOf("contact" to ContactRules.frame(ada, ContactRules.form(ada)))); fail("saved") } catch (e: ApiException) {
             assertEquals(cloud.hubRefuses, e.message)
-            assertTrue(ContactRules.changedElsewhere(e.message.orEmpty()))
+            assertEquals("", ContactRules.refusal(e))
         }
         try { s.hub("contacts.delete", mapOf("href" to ada.href, "etag" to ada.etag)); fail("deleted") } catch (e: ApiException) { assertEquals(cloud.hubRefuses, e.message) }
+    }
+
+    @Test fun anEditOfAContactChangedOnAnotherDeviceIsNotSavedOverItUntilThePersonSaysSo() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        suspend fun book() = s.hub("contacts.list").maps("contacts").map(Contact::of)
+        val ada = book()[0]
+        val mine = ContactRules.form(ada).copy(note = "Mine", phones = ContactRules.form(ada).phones.take(1))
+        // another device saves the contact meanwhile: a new company, and something this app has no field for
+        fun theirs(etag: String) = ada.raw + mapOf("org" to "Babbage & Co", "etag" to etag, "birthday" to "1815-12-10")
+        cloud.contacts = listOf(theirs("\"2\""))
+        try { s.hub("contacts.save", mapOf("contact" to ContactRules.frame(ada, mine))); fail("saved over the other device's change") } catch (e: ApiException) {
+            assertEquals(ContactRules.CONFLICT, ContactRules.refusal(e))
+        }
+        assertEquals(listOf("Babbage & Co", "Wrote the first programme."), cloud.contacts!![0].let { listOf(it.str("org"), it.str("note")) }) // untouched
+        // "Use the newer version": the form is theirs
+        val newer = ContactRules.newest(book(), ada.href)!!
+        assertEquals(listOf("\"2\"", "Babbage & Co", 2), listOf(newer.etag, ContactRules.form(newer).org, ContactRules.form(newer).phones.size))
+        // "Save mine over it": the form's fields on top of the newest, at its version; what it has besides stays
+        s.hub("contacts.save", mapOf("contact" to ContactRules.frame(newer, mine)))
+        cloud.contacts!![0].let {
+            assertEquals(listOf("\"3\"", "Analytical Engines", "Mine", "1815-12-10"), listOf(it.str("etag"), it.str("org"), it.str("note"), it.str("birthday")))
+            assertEquals(1, it.maps("phones").size)
+        }
+        // changed once more between the look and the save: refused again, never written over blindly
+        cloud.contacts = listOf(theirs("\"7\""))
+        try { s.hub("contacts.save", mapOf("contact" to ContactRules.frame(newer, mine))); fail("saved") } catch (e: ApiException) { assertEquals(ContactRules.CONFLICT, ContactRules.refusal(e)) }
+        // deleted on another device: said as that, for a save and for a delete, and there is no newest to go on from
+        cloud.contacts = emptyList()
+        try { s.hub("contacts.save", mapOf("contact" to ContactRules.frame(newer, mine))); fail("saved") } catch (e: ApiException) {
+            assertEquals(ContactRules.GONE, ContactRules.refusal(e))
+            assertTrue(e.message!!.contains("deleted on another device"))
+        }
+        try { s.hub("contacts.delete", mapOf("href" to ada.href, "etag" to ada.etag)); fail("deleted") } catch (e: ApiException) { assertEquals(ContactRules.GONE, ContactRules.refusal(e)) }
+        assertEquals(null, ContactRules.newest(book(), ada.href))
+        // "Add it again": a new contact from the form
+        s.hub("contacts.save", mapOf("contact" to ContactRules.frame(null, mine)))
+        assertEquals(listOf("Ada Lovelace", "Mine"), cloud.contacts!!.single().let { listOf(it.str("name"), it.str("note")) })
     }
 
     @Test fun aServerWithoutTheHubSaysSoAndHomeLeavesItsPartsOut() = onMain {
