@@ -166,6 +166,20 @@ var migrations = []migration{
 		Postgres: {`CREATE TABLE IF NOT EXISTS owner_login(id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, pw_hash TEXT NOT NULL, totp BYTEA, totp_last BIGINT DEFAULT 0, updated BIGINT)`},
 		MySQL:    {`CREATE TABLE IF NOT EXISTS owner_login(id INT PRIMARY KEY, username VARCHAR(64) NOT NULL, pw_hash VARCHAR(255) NOT NULL, totp BLOB, totp_last BIGINT DEFAULT 0, updated BIGINT)`},
 	}},
+	{version: 11, name: "push for other apps: a phone's registrations and the messages kept for it while it is away", stmts: map[Dialect][]string{
+		SQLite: {`CREATE TABLE IF NOT EXISTS push_regs(id TEXT PRIMARY KEY, dev TEXT NOT NULL, vapid TEXT, created INTEGER)`,
+			`CREATE INDEX IF NOT EXISTS push_regs_dev ON push_regs(dev)`,
+			`CREATE TABLE IF NOT EXISTS push_msgs(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT NOT NULL, body BLOB NOT NULL, topic TEXT, urgency INTEGER, expires INTEGER)`,
+			`CREATE INDEX IF NOT EXISTS push_msgs_reg ON push_msgs(reg, id)`},
+		Postgres: {`CREATE TABLE IF NOT EXISTS push_regs(id TEXT PRIMARY KEY, dev TEXT NOT NULL, vapid TEXT, created BIGINT)`,
+			`CREATE INDEX IF NOT EXISTS push_regs_dev ON push_regs(dev)`,
+			`CREATE TABLE IF NOT EXISTS push_msgs(id BIGSERIAL PRIMARY KEY, reg TEXT NOT NULL, body BYTEA NOT NULL, topic TEXT, urgency INTEGER, expires BIGINT)`,
+			`CREATE INDEX IF NOT EXISTS push_msgs_reg ON push_msgs(reg, id)`},
+		MySQL: {`CREATE TABLE IF NOT EXISTS push_regs(id VARCHAR(64) PRIMARY KEY, dev VARCHAR(64) NOT NULL, vapid VARCHAR(100), created BIGINT)`,
+			`CREATE INDEX push_regs_dev ON push_regs(dev)`,
+			`CREATE TABLE IF NOT EXISTS push_msgs(id BIGINT AUTO_INCREMENT PRIMARY KEY, reg VARCHAR(64) NOT NULL, body BLOB NOT NULL, topic VARCHAR(32), urgency INT, expires BIGINT)`,
+			`CREATE INDEX push_msgs_reg ON push_msgs(reg, id)`},
+	}},
 }
 
 // SchemaVersion is the newest migration this build knows.

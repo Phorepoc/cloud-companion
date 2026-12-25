@@ -124,6 +124,8 @@ func Handler(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) ht
 		(&conns{a: a, st: s.Store, hub: s.Hub, m: m}).routes(mux)
 		(&oauthAPI{a: a, m: m, st: map[string]*oauthState{}}).routes(mux)
 	}
+	// the addresses other apps' servers send their messages to (push for other apps): no sign-in, the address is the right
+	mux.Handle("/push/", s.PushHandler(func(r *http.Request) string { return infoOf(r).Host }, func(r *http.Request) string { return infoOf(r).ClientIP }))
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		in := infoOf(r)
 		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{in.Host}})

@@ -92,3 +92,45 @@ not stored as chats. A device that syncs `chat` uses one frame, `chat{id, op, �
 | `read` | `conn`, `peer` | Marks the conversation as read on every device. |
 
 The events `chat/new` and `chat/read` carry `{conn, peer, address}`.
+
+## Push for other apps
+
+A phone can take the push messages of the other apps on it over this connection (the Android app is a
+[UnifiedPush](https://unifiedpush.org) distributor, see [Notifications on your phone](notifications.md)).
+A server that supports this lists `push` in the `features` of its `welcome` frame. The device uses one frame,
+`apppush{id, op, …}`, which returns `apppushres{id, reg | regs, err}`:
+
+| `op` | Fields | Result |
+|---|---|---|
+| `add` | `vapid` (optional: the key the app's server signs with) | `reg`: a new registration. Its address is `/push/<reg>` at the server. |
+| `remove` | `reg` | The registration and what is kept for it are gone. Its address answers 404 from then on. |
+| `list` | None | `regs`: the device's registrations. From then on, this connection receives the messages. |
+| `min` | `min`: `very-low`, `low`, `normal` or `high` | Messages less urgent than this are held back until the device lowers it. |
+
+A message arrives as `apppushmsg{mid, reg, body}` with the bytes its sender posted. The device answers
+`apppushack{mids}` once it has handed them to their apps. A message that was not acknowledged is sent again on the
+device's next connection, so a device may see one twice and tells them apart by `mid`.
+
+The address takes Web Push ([RFC 8030](https://www.rfc-editor.org/rfc/rfc8030)) from anyone who has it, without a
+sign-in: the address is the secret.
+
+| Request | Answer |
+|---|---|
+| `POST /push/<reg>` with a `TTL` header and a body of 1 to 4096 bytes | `201`, with the `TTL` the server keeps it for |
+| The same with `Urgency` | Held back while the phone wants only more urgent messages |
+| The same with `Topic` | Takes the place of the message with that topic that is still kept |
+| `GET /push/<reg>` | `200` and `{"unifiedpush":{"version":1}}` |
+| An address that does not exist, or was removed | `404` |
+| No `TTL`, an empty body, an `Urgency` or `Topic` that is not valid | `400` |
+| A body over 4096 bytes | `413` |
+| More than 60 messages a minute for one address, or more than 30 requests a minute from one client to addresses that do not exist | `429` with `Retry-After` |
+| A registration made with `vapid`, and no `Authorization: vapid …` header | `401` |
+| The same, with a header signed by another key, for another server, or out of date ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)) | `403` |
+
+The server keeps a message until the device acknowledges it, for the `TTL` its sender asked for and at most 7 days.
+With `TTL: 0` a message goes to a phone that is connected and is dropped otherwise. At most 50 messages are kept for a
+registration and 500 for a phone; the oldest go first. A device has at most 5000 registrations. Removing a device
+removes its registrations.
+
+The body is encrypted by its sender for the app ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)). The server
+cannot read it, stores it as it came, and writes nothing about a message to its log.

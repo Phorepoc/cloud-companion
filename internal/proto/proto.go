@@ -811,3 +811,42 @@ type ChatRes struct {
 	Messages []ChatMsg  `cbor:"messages,omitempty"`
 	Err      string     `cbor:"err,omitempty"`
 }
+
+// Push for other apps (UnifiedPush): the phone's app hands the messages of other apps' servers to those apps. A registration
+// is an address of its own at this server (POST /push/<reg>, Web Push, RFC 8030); what is sent there reaches the phone over
+// this connection, as it came. The server does not read it: the sender encrypted it for the app (RFC 8291).
+const (
+	TAppPush    = "apppush"    // C->S  {id, op: add | remove | list | min, reg, vapid, min}
+	TAppPushRes = "apppushres" // S->C  {id, reg | regs, err}
+	TAppPushMsg = "apppushmsg" // S->C  {mid, reg, body}: a message for a registration, sent again until it is acknowledged
+	TAppPushAck = "apppushack" // C->S  {mids}: handed to their apps; the server forgets them
+)
+
+type AppPush struct {
+	T     string `cbor:"t"`
+	ID    int    `cbor:"id"`
+	Op    string `cbor:"op"`
+	Reg   string `cbor:"reg,omitempty"`
+	Vapid string `cbor:"vapid,omitempty"` // add: the key the app's server signs with (RFC 8292); others are refused then
+	Min   string `cbor:"min,omitempty"`   // min: very-low | low | normal | high, the least urgent message wanted now
+}
+
+type AppPushRes struct {
+	T    string   `cbor:"t"`
+	ID   int      `cbor:"id"`
+	Reg  string   `cbor:"reg,omitempty"`
+	Regs []string `cbor:"regs"`
+	Err  string   `cbor:"err,omitempty"`
+}
+
+type AppPushMsg struct {
+	T    string `cbor:"t"`
+	MID  int64  `cbor:"mid"`
+	Reg  string `cbor:"reg"`
+	Body []byte `cbor:"body"`
+}
+
+type AppPushAck struct {
+	T    string  `cbor:"t"`
+	MIDs []int64 `cbor:"mids"`
+}

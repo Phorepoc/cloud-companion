@@ -28,7 +28,8 @@ import (
 // "mailfiles": a message's files are listed, read (GET /phe/mail/file) and sent (POST /phe/mail/upload, mail.send's files);
 // "mailpics": mail.read puts a message's pictures in its formatted view when asked (Hub.Pics).
 // "beat": the server keeps an idle connection alive at the pace its device asks for (beat.go).
-var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat"}
+// "push": the server takes other apps' messages for a phone at addresses of their own (unifiedpush.go).
+var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push"}
 
 type Server struct {
 	Store   *store.Store
@@ -39,9 +40,11 @@ type Server struct {
 	Chat    *chat.Hub      // the chat connections and their routing (docs/messaging.md)
 	reg     registry
 	mailMu  sync.Mutex
-	mailNow chan struct{} // a nudge for WatchMail: look now (mail.go)
-	cmds    cmdTable
-	fails   authFails
+	// push for other apps: messages per address, and requests to addresses that do not exist, in the last minute
+	pushRate, pushMiss window
+	mailNow            chan struct{} // a nudge for WatchMail: look now (mail.go)
+	cmds               cmdTable
+	fails              authFails
 }
 
 // MailSender relays mail through a connected account's own SMTP server and files the copy in that account's Sent folder

@@ -138,6 +138,9 @@ func (s *Store) Key(id string) ([]byte, bool, error) {
 
 func (s *Store) Revoke(id string) error {
 	_, err := s.db.Exec(`UPDATE devices SET revoked=1 WHERE id=?`, id)
+	if err == nil {
+		s.PushForget(id) // its addresses for other apps' messages stop working with it
+	}
 	return err
 }
 

@@ -70,6 +70,7 @@ type session struct {
 	opts    tiles.Options   // the per-device byte budget
 	nd      nodeState       // what the device announced (node.go)
 	heard   atomic.Int64    // when the device's last frame was read (Unix nanoseconds)
+	pushSt  pushState       // what this connection said about push for other apps (unifiedpush.go)
 	pace    chan int        // the seconds between beats the device last asked for (beat.go)
 	loaded  bool
 
@@ -234,6 +235,10 @@ func (s *session) dispatch(ctx context.Context, t string, raw []byte) error {
 		return s.smsHistory(raw)
 	case proto.TChat:
 		return s.chat(raw)
+	case proto.TAppPush:
+		return s.push(raw)
+	case proto.TAppPushAck:
+		return s.pushAck(raw)
 	case proto.TNode:
 		return s.node(raw)
 	case proto.TNodes:
