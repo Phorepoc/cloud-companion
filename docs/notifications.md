@@ -49,6 +49,39 @@ frequent again on a network that drops quiet connections sooner. It remembers wh
   10 to 18 minutes; Android chooses the moment. Opening the app, or a change of network, tries at once.
 - After the phone restarts, the app connects again by itself.
 
+## Other apps
+
+Other apps on the phone can get their notifications through your server as well, instead of through Google's push
+service, if they support [UnifiedPush](https://unifiedpush.org). Many chat and social apps do. The app is a UnifiedPush
+distributor for them. This too is off until you switch it on.
+
+1. With **Stay connected** on, switch **Notifications for other apps** on, on the same page.
+2. In the other app, choose **Cloud Companion** where it asks how to get its notifications. An app that finds only one
+   distributor on the phone may take it without asking.
+3. The phone tells you, once for each app, that the app now gets its notifications through your server. The app is
+   listed under **Other apps** from then on. **Remove** there takes it away again: the app is told, and gets nothing
+   more this way.
+
+Each app gets an address at your server that only that app knows, and gives it to its own service. The service sends
+the app's messages there. Your server passes them to the phone over the connection the app keeps anyway, and the app
+hands each to the app it is for. The messages are encrypted for that app: your server and Cloud Companion cannot read
+them, and your server keeps none once the phone has it.
+
+**The app's service has to reach your server.** It is somewhere on the internet, so the address the app is connected
+to has to be a public one, with HTTPS for most services. With an address of your home network, or of
+[Tailscale](tailscale.md), the services of other apps cannot get through, and those apps get no notifications this
+way. The page and the notification about a new app say so when that is the case. Other apps' services only ever use
+addresses that begin with `/push/`; nothing else of your server is opened to them.
+
+- While the phone is away, your server keeps up to 50 messages for each address and 500 for the phone, for as long as
+  their sender asked and at most 7 days.
+- A sender marks how urgent a message is. On battery and mobile data the least urgent wait at your server until the
+  phone is charging or on Wi-Fi; with a low battery only the urgent ones arrive.
+- Switching **Notifications for other apps** or **Stay connected** off tells every app that its registration has
+  ended, and its addresses stop working. So does **Disconnect**.
+
+For what a sender may send to an address, see [Push for other apps](nodes.md#push-for-other-apps).
+
 ## Switch it off
 
 Switch **Stay connected** off. The permanent notification goes, the connection is closed, and nothing of the app keeps

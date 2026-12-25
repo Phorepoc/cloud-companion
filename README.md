@@ -209,9 +209,10 @@ and open it on the phone. Android asks once whether your browser may install app
   device.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
-- **Notifications** has one switch, **Stay connected**. On, the app tells you about new text messages, chats and mail
-  while it is closed, through its connection to your own server. It is off until you switch it on. See
-  [Notifications on your phone](docs/notifications.md).
+- **Notifications** has the switch **Stay connected**. On, the app tells you about new text messages, chats and mail
+  while it is closed, through its connection to your own server. With a second switch, other apps that support
+  [UnifiedPush](https://unifiedpush.org) get their notifications through your server too. Both are off until you
+  switch them on. See [Notifications on your phone](docs/notifications.md).
 
 For every other part of your server, the app tells you where it is in the web app.
 
