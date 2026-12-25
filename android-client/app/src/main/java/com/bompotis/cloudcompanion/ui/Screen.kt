@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -123,7 +124,10 @@ abstract class Screen : Activity(), Session.Listener {
 
     protected open fun onBack() {}
 
-    // Android 12: Back comes here
+    // Android 12: Back comes here. From Android 13 it goes to the callback above and never here, which is what lint's
+    // GestureBackNavigation says; the remedy it names, AndroidX's dispatcher, is for AndroidX's activities, and these
+    // are the platform's own. So both ways are kept, and the check does not apply.
+    @SuppressLint("GestureBackNavigation")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (ownBack) onBack() else super.onBackPressed()

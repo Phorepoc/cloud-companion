@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -311,6 +312,11 @@ class MusicService : Service() {
             .build()
     }
 
+    // The player's notification is its media session's (MediaStyle with the session's token). Android shows such a one as
+    // its media controls whether or not the app may post notifications, so the app does not ask for that permission, and
+    // lint's NotificationPermission does not apply. Seen on API 37 with the permission never granted: the controls are
+    // in the shade, playing and paused.
+    @SuppressLint("NotificationPermission")
     private fun show() {
         if (foreground) getSystemService(NotificationManager::class.java).notify(NOTE, notification())
         else { startForeground(NOTE, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); foreground = true }
