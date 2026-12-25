@@ -19,6 +19,7 @@ import com.bompotis.cloudcompanion.api.Section
 import com.bompotis.cloudcompanion.api.Sections
 import com.bompotis.cloudcompanion.api.Session
 import com.bompotis.etesian.toolbar.EtesianToolbar
+import kotlinx.coroutines.launch
 
 /** Home: the parts of Cloud Companion this server has, in the web app's order. */
 class HomeActivity : Screen() {
@@ -100,7 +101,15 @@ class HomeActivity : Screen() {
 
     private fun disconnect() {
         AlertDialog.Builder(this).setTitle(R.string.disconnect_title).setMessage(R.string.disconnect_text)
-            .setPositiveButton(R.string.disconnect) { _, _ -> session.signOut() }.setNegativeButton(android.R.string.cancel, null).show()
+            .setPositiveButton(R.string.disconnect) { _, _ -> leave() }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    // the addresses of other apps are taken away at the server first, while the app can still tell it
+    private fun leave() {
+        scope.launch {
+            CloudApp.get(this@HomeActivity).push.distributor.leave()
+            session.signOut()
+        }
     }
 
     private class Holder(view: View, val icon: ImageView?, val title: TextView, val sub: TextView?) : RecyclerView.ViewHolder(view)

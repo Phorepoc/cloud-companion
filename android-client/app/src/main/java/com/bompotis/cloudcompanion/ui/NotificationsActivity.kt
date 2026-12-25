@@ -11,10 +11,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.format.DateUtils
 import com.bompotis.cloudcompanion.CloudApp
 import com.bompotis.cloudcompanion.Notifier
 import com.bompotis.cloudcompanion.R
 import com.bompotis.cloudcompanion.api.News
+import com.bompotis.cloudcompanion.api.Reach
 import com.bompotis.cloudcompanion.api.Section
 import com.bompotis.cloudcompanion.api.Session
 
@@ -40,6 +42,7 @@ class NotificationsActivity : ServerScreen(SECTION) {
         super.onResume()
         push.seen() // back from the phone's settings: a kind may have been switched off there
         show()
+        if (push.apps) look()
     }
 
     override fun onSession() {
@@ -77,7 +80,49 @@ class NotificationsActivity : ServerScreen(SECTION) {
             val kept = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
             item(getString(R.string.standby), getString(if (kept) R.string.standby_kept else R.string.standby_cut)) { if (kept) batterySettings() else askStandby() }
         }
+        others()
     }
+
+    /** Other apps on the phone that get their notifications through this one (UnifiedPush). */
+    private fun others() {
+        val can = session.features.contains("push")
+        val apps = push.apps
+        card {
+            heading(getString(R.string.other_apps))
+            if (!can && !apps && session.status == Session.Status.ONLINE) {
+                note(getString(R.string.other_apps_old_server))
+                return@card
+            }
+            toggle(getString(R.string.other_apps_switch), getString(R.string.other_apps_about), apps) { want -> push.setApps(want); if (want) look(); show() }
+            if (!apps) {
+                note(getString(R.string.other_apps_off))
+                return@card
+            }
+            if (push.reach == Reach.HOME) note(getString(R.string.other_apps_unreachable, session.address?.text.orEmpty()), Ui.NEGATIVE)
+            val regs = push.distributor.all().groupBy { it.app }
+            if (regs.isEmpty()) note(getString(R.string.other_apps_none, getString(R.string.app_name)))
+            for ((pkg, rs) in regs) {
+                val name = push.unified.label(pkg)
+                val last = rs.maxOf { it.last }
+                // what the app says each registration is for (an account, mostly): the first few of them
+                val about = rs.map { it.about }.filter { it.isNotEmpty() }.distinct()
+                val parts = listOfNotNull(
+                    if (about.size > 3) getString(R.string.other_app_more, about.take(2).joinToString(", "), about.size - 2) else about.joinToString(", ").ifEmpty { null },
+                    if (rs.any { it.reg.isEmpty() }) getString(R.string.other_app_waiting) else null,
+                    if (last > 0) getString(R.string.other_app_last, DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)) else getString(R.string.other_app_nothing_yet),
+                )
+                row(name, name, parts.joinToString("\n"), getString(R.string.remove) to {
+                    confirm(getString(R.string.other_app_remove, name), getString(R.string.other_app_remove_text, name), getString(R.string.remove)) {
+                        change { push.distributor.remove(pkg) }
+                    }
+                })
+            }
+            note(getString(R.string.other_apps_note))
+        }
+    }
+
+    // whether the server's address is one that the servers of other apps can reach: its name is looked up
+    private fun look() = push.look { if (drawn && !isDestroyed) show() }
 
     private fun android.widget.LinearLayout.kind(id: String, label: Int) {
         item(getString(label), getString(if (push.notifier.shows(id)) R.string.on else R.string.off)) { channel(id) }

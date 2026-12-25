@@ -19,6 +19,12 @@
     <!-- a server at home is on the local network: Android 17 and later ask the user before an app may reach it -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- Push for other apps: the apps that take UnifiedPush messages, so that their names can be shown and they can be told -->
+    <queries>
+        <intent><action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" /></intent>
+        <intent><action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" /></intent>
+    </queries>
+
     <application
         android:name=".CloudApp"
         android:allowBackup="false"
@@ -70,6 +76,21 @@
         <service android:name=".KeepService" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <receiver android:name=".Alarms$Receiver" android:exported="false" />
         <receiver android:name=".Notifier$Receiver" android:exported="false" />
+        <!-- Push for other apps (UnifiedPush): both are switched on only when the person asks for it (UnifiedPush.enable) -->
+        <receiver android:name=".UnifiedPush$Receiver" android:exported="true" android:enabled="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+                <action android:name="org.unifiedpush.android.distributor.UNREGISTER" />
+                <action android:name="org.unifiedpush.android.distributor.MESSAGE_ACK" />
+            </intent-filter>
+        </receiver>
+        <activity android:name=".UnifiedPush$LinkActivity" android:exported="true" android:enabled="false" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="unifiedpush" android:host="link" />
+            </intent-filter>
+        </activity>
         <receiver android:name=".Push$Boot" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

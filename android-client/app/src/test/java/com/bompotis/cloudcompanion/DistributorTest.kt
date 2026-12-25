@@ -58,7 +58,7 @@ class DistributorTest {
         override fun put(r: Reg) { regs[r.token] = r }
         override fun remove(token: String) { regs.remove(token) }
         override fun known(app: String) = app in told
-        override fun know(app: String) { told += app }
+        override fun know(app: String, told: Boolean) { if (told) this.told += app else this.told -= app }
         override fun fresh(mid: Long) = mids.addIfAbsent(mid)
         @Volatile override var purge = false
         override fun forget() { regs.clear(); told.clear(); mids.clear(); purge = false }
@@ -221,6 +221,9 @@ class DistributorTest {
         onMain { d.remove("org.chat") }
         assertEquals(listOf("org.chat t1 unregistered", "org.chat t2 unregistered"), phone.got)
         assertEquals(listOf("reg3"), cloud.pushRegs.toList())
+        onMain { d.register("org.chat", "t6", "", "") }
+        assertEquals("an app that comes back after it was removed is not let in silently", listOf("org.chat joined", "org.chat t6 endpoint reg4"), phone.got.drop(2))
+        onMain { d.unregister("org.chat", "t6") }
 
         // switched off while the server is away: the apps are told now, the server when it is back
         away()

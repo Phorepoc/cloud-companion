@@ -14,6 +14,11 @@ class PushStore(ctx: Context) : News.Memory {
         get() = prefs.getBoolean("on", false)
         set(v) { prefs.edit().putBoolean("on", v).apply() }
 
+    /** Push for other apps: off until the person switches it on, and only with [enabled]. */
+    var apps: Boolean
+        get() = prefs.getBoolean("apps", false)
+        set(v) { prefs.edit().putBoolean("apps", v).apply() }
+
     fun pace(net: String): String? = prefs.getString("pace.$net", null)
     fun setPace(net: String, value: String) { prefs.edit().putString("pace.$net", value).apply() }
 

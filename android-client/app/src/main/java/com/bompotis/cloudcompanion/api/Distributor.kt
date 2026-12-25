@@ -28,9 +28,9 @@ class Distributor(private val session: Session, private val regs: Regs, private 
         fun all(): List<Reg>
         fun put(r: Reg)
         fun remove(token: String)
-        /** Whether the person was told that [app] uses this; [know] notes that they were. */
+        /** Whether the person was told that [app] uses this; [know] notes that they were, or that they are to be told again. */
         fun known(app: String): Boolean
-        fun know(app: String)
+        fun know(app: String, told: Boolean = true)
         /** Notes a message's number; false when it was noted before (the server sends one again until it hears it arrived). */
         fun fresh(mid: Long): Boolean
         /** The server still has registrations to take away, from when this was switched off without a connection. */
@@ -143,8 +143,12 @@ class Distributor(private val session: Session, private val regs: Regs, private 
         apps.unregistered(old.app, token)
     }
 
-    /** The person removes an app from the list, or the app was removed from the phone. */
+    /**
+     * The person removes an app from the list, or the app was removed from the phone. An app that registers again after
+     * that is new: the person is told.
+     */
     suspend fun remove(app: String) = one.withLock {
+        regs.know(app, false)
         for (r in regs.all().filter { it.app == app }) {
             regs.remove(r.token)
             if (r.reg.isNotEmpty()) gone(r.reg)
