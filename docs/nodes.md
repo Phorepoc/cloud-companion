@@ -96,7 +96,7 @@ The events `chat/new` and `chat/read` carry `{conn, peer, address}`.
 ## Push for other apps
 
 A phone can take the push messages of the other apps on it over this connection (the Android app is a
-[UnifiedPush](https://unifiedpush.org) distributor, see [Notifications on your phone](notifications.md)).
+[UnifiedPush](https://unifiedpush.org) distributor, see [Other apps](notifications.md#other-apps)).
 A server that supports this lists `push` in the `features` of its `welcome` frame. The device uses one frame,
 `apppush{id, op, …}`, which returns `apppushres{id, reg | regs, err}`:
 
@@ -117,11 +117,12 @@ sign-in: the address is the secret.
 | Request | Answer |
 |---|---|
 | `POST /push/<reg>` with a `TTL` header and a body of 1 to 4096 bytes | `201`, with the `TTL` the server keeps it for |
+| The same without `TTL` | `201`, kept for a day |
 | The same with `Urgency` | Held back while the phone wants only more urgent messages |
 | The same with `Topic` | Takes the place of the message with that topic that is still kept |
 | `GET /push/<reg>` | `200` and `{"unifiedpush":{"version":1}}` |
 | An address that does not exist, or was removed | `404` |
-| No `TTL`, an empty body, an `Urgency` or `Topic` that is not valid | `400` |
+| An empty body, or a `TTL`, `Urgency` or `Topic` that is not valid | `400` |
 | A body over 4096 bytes | `413` |
 | More than 60 messages a minute for one address, or more than 30 requests a minute from one client to addresses that do not exist | `429` with `Retry-After` |
 | A registration made with `vapid`, and no `Authorization: vapid …` header | `401` |

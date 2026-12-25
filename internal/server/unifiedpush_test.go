@@ -373,7 +373,6 @@ func TestWhatAnAddressRefuses(t *testing.T) {
 		{"the largest message", 201, make([]byte, PushMaxBody), nil},
 		{"a message that is too large", 413, make([]byte, PushMaxBody+1), nil},
 		{"an empty message", 400, nil, nil},
-		{"no TTL", 400, []byte("x"), []string{"TTL", ""}},
 		{"a TTL that is no number", 400, []byte("x"), []string{"TTL", "soon"}},
 		{"a negative TTL", 400, []byte("x"), []string{"TTL", "-1"}},
 		{"a topic that is too long", 400, []byte("x"), []string{"Topic", strings.Repeat("a", 33)}},
@@ -382,6 +381,10 @@ func TestWhatAnAddressRefuses(t *testing.T) {
 		if code, _ := r.post(reg, c.body, c.headers...); code != c.want {
 			t.Errorf("%s: %d, want %d", c.what, code, c.want)
 		}
+	}
+	// a sender from before Web Push says nothing about how long: its message is kept for a day
+	if code, hd := r.post(reg, []byte("title=Test&message=plain"), "TTL", "", "Content-Encoding", ""); code != 201 || hd.Get("TTL") != "86400" {
+		t.Errorf("no TTL: %d with TTL %q, want 201 and a day", code, hd.Get("TTL"))
 	}
 	for _, m := range []string{"PUT", "DELETE", "PATCH"} {
 		req, _ := http.NewRequest(m, r.web.URL+"/push/"+reg, strings.NewReader("x"))
@@ -403,7 +406,7 @@ func TestWhatAnAddressRefuses(t *testing.T) {
 	}
 
 	// removed: the address is as if it never was, at once, and what was kept for it is gone
-	if n := len(r.st.PushKept(phone.dev, time.Now().Unix())); n != 1 {
+	if n := len(r.st.PushKept(phone.dev, time.Now().Unix())); n != 2 {
 		t.Fatalf("%d kept before the removal", n)
 	}
 	send(t, phone, proto.TAppPush, proto.AppPush{T: proto.TAppPush, ID: 2, Op: "remove", Reg: reg})

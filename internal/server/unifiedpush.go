@@ -41,6 +41,7 @@ const (
 	PushKeepReg = 50                 // messages kept for one registration while the phone is away; the oldest go
 	PushKeepDev = 500                // and for one phone altogether
 	PushKeepFor = 7 * 24 * time.Hour // the longest a message is kept, whatever TTL its sender asked for
+	PushNoTTL   = 24 * time.Hour     // how long one is kept whose sender did not say
 	PushMaxRegs = 5000               // registrations of one phone (an app may have many: one for each account)
 )
 
@@ -274,12 +275,17 @@ func (s *Server) PushHandler(host, client func(*http.Request) string) http.Handl
 				return
 			}
 		}
-		ttl, err := strconv.ParseUint(r.Header.Get("TTL"), 10, 63)
-		if h := r.Header.Get("TTL"); h == "" || (err != nil && strings.Trim(h, "0123456789") != "") {
-			say(http.StatusBadRequest, "The TTL header is missing or not a number of seconds.")
+		// RFC 8030 obliges a sender to say how long (TTL). The gateways and the plain senders that UnifiedPush apps
+		// have had from before it took up Web Push do not: they are served, with a day.
+		h := r.Header.Get("TTL")
+		ttl, err := strconv.ParseUint(h, 10, 63)
+		switch {
+		case h == "":
+			ttl = uint64(PushNoTTL / time.Second)
+		case err != nil && strings.Trim(h, "0123456789") != "":
+			say(http.StatusBadRequest, "The TTL header is not a number of seconds.")
 			return
-		}
-		if err != nil || ttl > uint64(PushKeepFor/time.Second) { // also a number too large to hold
+		case err != nil || ttl > uint64(PushKeepFor/time.Second): // also a number too large to hold
 			ttl = uint64(PushKeepFor / time.Second)
 		}
 		urgency := pushUrgency["normal"]
