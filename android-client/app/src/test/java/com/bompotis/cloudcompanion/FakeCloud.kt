@@ -133,6 +133,28 @@ class FakeCloud {
         }
     }
 
+    // ---- push for other apps (docs/nodes.md) ----
+    /** The registrations the server has for this device. */
+    val pushRegs = CopyOnWriteArrayList<String>()
+    /** The least urgent message the phone last said it wants. */
+    @Volatile var pushMin = ""
+    /** How often the phone asked for its registrations, and with that for its messages. */
+    @Volatile var pushListed = 0
+    private val pushSeq = java.util.concurrent.atomic.AtomicInteger()
+
+    /** A message for a registration, as an app's own server sent it. */
+    fun appPush(mid: Long, reg: String, body: String) {
+        socket!!.send(Cbor.encode(mapOf("t" to "apppushmsg", "mid" to mid, "reg" to reg, "body" to body.toByteArray())).toByteString())
+    }
+
+    private fun pushAnswer(f: Frame): Frame = when (f.str("op")) {
+        "add" -> ("reg" + pushSeq.incrementAndGet()).let { pushRegs += it; mapOf("reg" to it, "regs" to emptyList<String>()) }
+        "remove" -> { pushRegs -= f.str("reg"); mapOf("regs" to emptyList<String>()) }
+        "list" -> { pushListed++; mapOf("regs" to pushRegs.toList()) }
+        "min" -> { pushMin = f.str("min"); mapOf("regs" to emptyList<String>()) }
+        else -> mapOf("err" to "unknown op")
+    }
+
     /** Tells the app that something changed, as the server does. */
     fun event(topic: String, kind: String, data: Map<String, Any?> = emptyMap()) {
         socket!!.send(Cbor.encode(mapOf("t" to "event", "topic" to topic, "kind" to kind, "data" to data)).toByteString())
@@ -387,6 +409,7 @@ class FakeCloud {
             when (f.str("t")) {
                 "ping" -> webSocket.send(Cbor.encode(mapOf("t" to "pong")).toByteString())
                 "chat" -> answer("chatres", chatAnswer(f))
+                "apppush" -> answer("apppushres", pushAnswer(f))
                 "smshistory" -> answer("smshistoryres", mapOf(
                     "messages" to (if (f.long("after") < 0) emptyList() else smsLog.filter { it.long("seq") > f.long("after") }), "next" to 0L, "last" to (smsLog.maxOfOrNull { it.long("seq") } ?: 0L)))
             }
