@@ -21,7 +21,7 @@ package webui
 // The folders of other services (Nextcloud, WebDAV and Seafile accounts, package remote) are top folders named after their
 // account, at paths "~<account id>/...": listed, looked at and streamed like the owner's own, and read-only for now.
 //	POST /phe/music/cast         {device, paths, index}: play these on that device
-//	GET  /phe/music/remote       {cast} for this device (once), or {}
+//	GET  /phe/music/remote       {cast} for this device (once), or {}; cast: {from, name, paths, index, at}
 
 import (
 	"context"
@@ -171,6 +171,7 @@ type ncLogin struct {
 
 type cast struct {
 	From  string    `json:"from"`
+	Name  string    `json:"name"` // the sending device's name, for the receiving one to say who sent it
 	Paths []string  `json:"paths"`
 	Index int       `json:"index"`
 	At    time.Time `json:"at"`
@@ -547,13 +548,14 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 			}
 		}
 		// a device connected now that allows it plays at once (event media.play/play); else it picks the music up when it asks
+		name := f.st.DeviceName(from)
 		if f.live != nil && f.live.Online(in.Device, "media.play") {
-			f.live.Publish(in.Device, "media.play", "play", map[string]any{"from": from, "paths": in.Paths, "index": in.Index})
+			f.live.Publish(in.Device, "media.play", "play", map[string]any{"from": from, "name": name, "paths": in.Paths, "index": in.Index})
 			reply(w, 200, map[string]any{"ok": true, "live": true})
 			return
 		}
 		f.mu.Lock()
-		f.casts[in.Device] = cast{From: from, Paths: in.Paths, Index: in.Index, At: time.Now()}
+		f.casts[in.Device] = cast{From: from, Name: name, Paths: in.Paths, Index: in.Index, At: time.Now()}
 		f.mu.Unlock()
 		reply(w, 200, map[string]any{"ok": true})
 	})

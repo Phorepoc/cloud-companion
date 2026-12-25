@@ -168,7 +168,7 @@ func TestMusicLiveCastAndControl(t *testing.T) {
 	}
 	live.online[phone.id] = true
 	code, j := web.call(t, "POST", "/phe/music/cast", map[string]any{"device": phone.id, "paths": []string{"Music/a.mp3"}, "index": 0})
-	if code != 200 || j["live"] != true || len(live.sent) != 1 || live.sent[0] != phone.id+` media.play/play {"from":"`+web.id+`","index":0,"paths":["Music/a.mp3"]}` {
+	if code != 200 || j["live"] != true || len(live.sent) != 1 || live.sent[0] != phone.id+` media.play/play {"from":"`+web.id+`","index":0,"name":"d","paths":["Music/a.mp3"]}` {
 		t.Fatalf("live cast: %d %v %v", code, j, live.sent)
 	}
 	if _, j := phone.call(t, "GET", "/phe/music/remote", nil); j["cast"] != nil {
@@ -187,8 +187,9 @@ func TestMusicLiveCastAndControl(t *testing.T) {
 	if code, j := web.call(t, "POST", "/phe/music/cast", map[string]any{"device": away.id, "paths": []string{"Music/a.mp3"}, "index": 0}); code != 200 || j["live"] == true {
 		t.Fatalf("queued cast: %d %v", code, j)
 	}
-	if _, j := away.call(t, "GET", "/phe/music/remote", nil); j["cast"] == nil {
-		t.Fatal("the device not connected picks it up later")
+	// with the name of the device that sent it, for the one that plays it to say
+	if _, j := away.call(t, "GET", "/phe/music/remote", nil); j["cast"] == nil || j["cast"].(map[string]any)["from"] != web.id || j["cast"].(map[string]any)["name"] != "d" {
+		t.Fatalf("the device not connected picks it up later: %v", j)
 	}
 	if len(live.sent) != 2 {
 		t.Fatalf("nothing more pushed: %v", live.sent)

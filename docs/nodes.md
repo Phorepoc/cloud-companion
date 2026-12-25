@@ -43,7 +43,7 @@ Send `node` after `hello`, and again whenever the user changes what the device a
 | `nodes` | `changed` | `dev` | A device announced what it allows. |
 | `contacts` | `changed` | None | A device saved or deleted a contact (`hub` frames). Devices that keep a copy of the address book fetch it again. |
 | `calendar` | `changed` | None | A device saved or deleted an event. |
-| `media.play` | `play` | `from`, `paths`, `index` | Music was sent to this device with `POST /phe/music/cast` while it was connected and allowed it. The device plays it immediately. |
+| `media.play` | `play` | `from`, `name`, `paths`, `index` | Music was sent to this device with `POST /phe/music/cast` while it was connected and allowed it. The device plays it immediately. `from` is the sending device and `name` is its name. |
 | `media.play` | `control` | `from`, `op` | `POST /phe/music/control` was called. The device applies `pause`, `resume`, `next`, `prev` or `stop` to what it is playing. |
 | `feeds` | `changed` | None | The feeds, or the read and starred marks, changed on another device (through `/phe/feeds/...`, or `feeds.read` in a browser). The device fetches them again. |
 
