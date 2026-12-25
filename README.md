@@ -209,6 +209,9 @@ and open it on the phone. Android asks once whether your browser may install app
   device.
 - **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
   new one.
+- **Notifications** has one switch, **Stay connected**. On, the app tells you about new text messages, chats and mail
+  while it is closed, through its connection to your own server. It is off until you switch it on. See
+  [Notifications on your phone](docs/notifications.md).
 
 For every other part of your server, the app tells you where it is in the web app.
 
@@ -224,9 +227,9 @@ To connect the app:
 The app cannot sign in with a passkey. If passkeys are all you set up, use your recovery code: the app shows the new
 code that replaces it, once.
 
-The app keeps its device key encrypted on the phone and stays connected only while it is open. **Disconnect** on Home
-makes the app forget the server; to remove the device from the server as well, use **Settings → Devices** in the web
-app.
+The app keeps its device key encrypted on the phone and stays connected only while it is open, unless you switch
+**Stay connected** on. **Disconnect** on Home makes the app forget the server; to remove the device from the server
+as well, use **Settings → Devices** in the web app.
 
 To build the app yourself, see [Develop Cloud Companion](#develop-cloud-companion).
 
