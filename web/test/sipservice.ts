@@ -6,6 +6,7 @@
 //   BASE=http://localhost:8080 CODE=<admin code> SECRET=<asterisk secret> OUT=/out node --experimental-strip-types sipservice.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { addAccount } from './chrome.ts'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
@@ -34,9 +35,7 @@ await page.waitForFunction(() => window.__phe && window.__phe.state.status === '
 await page.goto(BASE + '/#/connections')
 await page.waitForSelector('[data-test=no-accounts]')
 
-await page.click('[data-test=add-account]')
-await page.click('[data-test=f-kind]')
-await page.getByRole('option', { name: /SIP service/ }).click()
+await addAccount(page, /SIP service/)
 await page.fill('[data-test=f-name]', 'Home PBX')
 await page.fill('[data-test=f-sip-server]', 'asterisk')
 await page.fill('[data-test=f-user]', 'cloud-companion')

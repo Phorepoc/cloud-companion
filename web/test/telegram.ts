@@ -8,6 +8,7 @@
 //   BASE=http://localhost:8080 CODE=<admin code> OUT=/out node --experimental-strip-types telegram.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { addAccount } from './chrome.ts'
 import { deflateSync } from 'node:zlib'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
@@ -46,9 +47,7 @@ for (let i = 0; !(await page.evaluate(() => window.__phe?.state.status === 'onli
 await page.goto(BASE + '/#/connections')
 await page.waitForSelector('[data-test=no-accounts]')
 
-await page.click('[data-test=add-account]')
-await page.click('[data-test=f-kind]')
-await page.getByRole('option', { name: 'Telegram', exact: true }).click()
+await addAccount(page, 'Telegram')
 await page.fill('[data-test=f-name]', 'My Telegram')
 assert(await page.locator('[data-test=f-tg-signin]').isDisabled(), 'sign-in possible without an API ID and hash')
 await page.fill('[data-test=f-tg-api-id]', '12345')

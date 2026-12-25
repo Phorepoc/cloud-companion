@@ -7,6 +7,7 @@
 //   BASE=http://localhost:8080 CODE=<admin code> SERVER=<signal-cli-rest-api URL> OUT=/out node --experimental-strip-types signal.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { addAccount } from './chrome.ts'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
@@ -41,9 +42,7 @@ await until(() => window.__phe && window.__phe.state.status === 'online')
 await page.goto(BASE + '/#/connections')
 await page.waitForSelector('[data-test=no-accounts]')
 
-await page.click('[data-test=add-account]')
-await page.click('[data-test=f-kind]')
-await page.getByRole('option', { name: 'Signal', exact: true }).click()
+await addAccount(page, 'Signal')
 await page.fill('[data-test=f-name]', 'My Signal')
 await page.fill('[data-test=f-url]', SERVER)
 await page.click('[data-test=f-signal-link]')

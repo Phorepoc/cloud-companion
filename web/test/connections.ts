@@ -6,6 +6,7 @@
 //   BASE=http://localhost:8080 CODE=<admin code> DAV_URL=http://host:5232/user/collection/ DAV_USER=.. DAV_PASS=.. IMAP_HOST=.. IMAP_PORT=1143 OUT=/out node --experimental-strip-types connections.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { addAccount } from './chrome.ts'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
@@ -39,9 +40,7 @@ await shots('1-empty')
 step('Connections page: empty, hub note shown')
 
 // contacts account: wrong password first
-await page.click('[data-test=add-account]')
-await page.click('[data-test=f-kind]')
-await page.getByRole('option', { name: /CardDAV/ }).click()
+await addAccount(page, /CardDAV/)
 await page.fill('[data-test=f-name]', 'Radicale contacts')
 await page.fill('[data-test=f-url]', DAV_URL)
 await page.fill('[data-test=f-user]', DAV_USER ?? '')

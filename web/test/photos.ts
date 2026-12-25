@@ -8,7 +8,7 @@
 // and "Camera"; an album shows its photo; removing the photo folder takes its photo off the timeline.
 //   BASE=http://localhost:8080 CODE=<admin code> SERVER=http://immich:2283 KEY=<API key> OUT=/out node --experimental-strip-types photos.ts
 import { chromium, type Page } from 'playwright'
-import { shownTitle, tool, view } from './chrome.ts'
+import { addAccount, shownTitle, tool, view } from './chrome.ts'
 import assert from 'node:assert/strict'
 import { deflateSync } from 'node:zlib'
 
@@ -63,9 +63,7 @@ await page.click('[data-test=pair]')
 await poll('online', () => page.evaluate(() => window.__phe?.state.status === 'online'))
 
 await page.goto(BASE + '/#/connections')
-await page.click('[data-test=add-account]')
-await page.click('[data-test=f-kind]')
-await page.getByRole('option', { name: 'Photos: Immich' }).click()
+await addAccount(page, 'Photos: Immich')
 await page.fill('[data-test=f-name]', 'Home photos')
 await page.fill('[data-test=f-url]', SERVER)
 await page.fill('[data-test=f-secret]', KEY)

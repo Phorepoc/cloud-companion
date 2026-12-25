@@ -8,6 +8,7 @@
 //   BASE=http://localhost:8080 CODE=<admin code> SERVER=http://nextcloud OUT=/out node --experimental-strip-types remotefiles.ts
 import { chromium, type Page } from 'playwright'
 import assert from 'node:assert/strict'
+import { addAccount } from './chrome.ts'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
@@ -36,9 +37,7 @@ await page.click('[data-test=pair]')
 for (let i = 0; !(await page.evaluate(() => window.__phe?.state.status === 'online')); i++) { assert(i < 80, 'not online'); await page.waitForTimeout(250) }
 await page.goto(BASE + '/#/connections')
 await page.waitForSelector('[data-test=no-accounts]')
-await page.click('[data-test=add-account]')
-await page.click('[data-test=f-kind]')
-await page.getByRole('option', { name: 'Files: Nextcloud' }).click()
+await addAccount(page, 'Files: Nextcloud')
 await page.fill('[data-test=f-name]', 'My Nextcloud')
 assert(await page.locator('[data-test=f-nc-signin]').isDisabled(), 'sign-in without an address')
 await page.fill('[data-test=f-url]', SERVER)

@@ -27,3 +27,15 @@ export async function view(page: Page, name: string) {
 
 /** the title the header shows (the current view, when the title is a menu) */
 export const shownTitle = (page: Page) => page.locator('.x-cl__title:visible, .x-win__title:visible').first().innerText()
+
+/**
+ * opens "Add an account" and chooses its type. The dialog takes the focus once it has finished opening, and that is waited for: a menu
+ * opened before then, and used at once, makes Quasar put the focus back on the type 0.3 s later, wherever one is typing by then. No
+ * person is that quick; a test is, and lost what it typed.
+ */
+export async function addAccount(page: Page, type: string | RegExp) {
+  await page.click('[data-test=add-account]')
+  await page.locator('.q-dialog:focus-within', { has: page.locator('[data-test=add-dialog]') }).waitFor({ state: 'attached' }) // no code in the page: its policy forbids that
+  await page.click('[data-test=f-kind]')
+  await page.getByRole('option', { name: type, exact: typeof type === 'string' }).click()
+}

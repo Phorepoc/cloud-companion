@@ -7,6 +7,7 @@
 //   BASE=http://localhost:8080 CODE=<admin code> HS=<homeserver URL> OUT=/out node --experimental-strip-types matrix.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { addAccount } from './chrome.ts'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
@@ -35,9 +36,7 @@ await page.waitForFunction(() => window.__phe && window.__phe.state.status === '
 await page.goto(BASE + '/#/connections')
 await page.waitForSelector('[data-test=no-accounts]')
 
-await page.click('[data-test=add-account]')
-await page.click('[data-test=f-kind]')
-await page.getByRole('option', { name: /^Matrix$/ }).click()
+await addAccount(page, /^Matrix$/)
 await page.fill('[data-test=f-name]', 'My Matrix')
 await page.fill('[data-test=f-url]', HS)
 await page.fill('[data-test=f-user]', 'cc')
