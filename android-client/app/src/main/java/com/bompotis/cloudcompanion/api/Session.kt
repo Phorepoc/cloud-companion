@@ -45,7 +45,7 @@ class Session(
      */
     class Times(
         val ping: Long = 30_000L, val answer: Long = 10_000L, val settle: Long = 1500L,
-        val waits: List<Long> = listOf(5_000L, 15_000L, 30_000L, 60_000L, 120_000L, 300_000L, 600_000L, 900_000L), val second: Long = 1000L,
+        val waits: List<Long> = listOf(5_000L, 15_000L, 30_000L, 60_000L, 120_000L, 300_000L, 600_000L), val second: Long = 1000L,
     )
 
     enum class Status { SIGNED_OUT, OFFLINE, CONNECTING, ONLINE }
@@ -374,8 +374,9 @@ class Session(
 
     // The server went away (restarted for a backup or an update, or the network dropped): connect again until it answers.
     // In use: after 1 s, then less often up to every 30 s. While the app only waits, a server that stays away must not
-    // cost the battery: after 5 s, then ever less often up to every 15 minutes, each a little early or late so that
-    // phones do not all come back in the same second. Without a network nothing is tried ([network]).
+    // cost the battery: after 5 s, then ever less often up to every 10 minutes, each a little early or late so that
+    // phones do not all come back in the same second. Android rings such an alarm up to three quarters of the wait
+    // late, so the rarest tries are 10 to 18 minutes apart. Without a network nothing is tried ([network]).
     private fun reconnectSoon(first: Long = -1, anyway: Boolean = false) {
         stop("retry")
         if (creds == null || !active || !(networkUp || anyway)) return

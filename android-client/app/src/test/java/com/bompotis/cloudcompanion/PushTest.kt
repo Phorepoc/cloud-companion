@@ -187,7 +187,7 @@ class PushTest {
             alarms.ring("retry")
             until("it was tried") { onMain { s.status } == Status.OFFLINE && (alarms.set.containsKey("retry")) }
         }
-        assertEquals("5 s, then ever less often, to every 15 minutes", listOf(5_000L, 15_000L, 30_000L, 60_000L, 120_000L, 300_000L, 600_000L, 900_000L, 900_000L, 900_000L), waits)
+        assertEquals("5 s, then ever less often, to every 10 minutes", listOf(5_000L, 15_000L, 30_000L, 60_000L, 120_000L, 300_000L, 600_000L, 600_000L, 600_000L, 600_000L), waits)
         assertEquals("one try at a time: ${alarms.all}", 10 + 1, alarms.all.count { it.first == "retry" })
 
         onMain { s.network(false) }
