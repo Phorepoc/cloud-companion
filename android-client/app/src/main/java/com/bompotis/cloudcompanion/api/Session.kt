@@ -67,8 +67,8 @@ class Session(private val store: CredentialStore, private val http: OkHttpClient
     }
 
     /**
-     * Whether a screen of the app is in view. The connection is kept, and tried again when it drops, only while one is:
-     * nothing runs in the background.
+     * Whether the app is in use: a screen of it is in view, or its music plays. The connection is kept, and tried again
+     * when it drops, only while it is: nothing else runs in the background.
      */
     fun setActive(on: Boolean) {
         if (active == on) return
@@ -197,8 +197,9 @@ class Session(private val store: CredentialStore, private val http: OkHttpClient
         s.onFrame = { f -> scope.launch { if (socket === s) frame(f) } }
         s.onClosed = { scope.launch { if (socket === s) { socket = null; status = Status.OFFLINE; error = LOST; changed(); reconnectSoon() } } }
         status = Status.ONLINE; error = ""
-        // this device follows what changes on the server and offers nothing to the others (docs/nodes.md)
-        s.send("node", mapOf("caps" to emptyList<String>(), "sync" to listOf("sms", "contacts"), "info" to mapOf("os" to "Android", "app" to "Cloud Companion")), false)
+        // this device follows what changes on the server, and lets the owner's other devices play music on it while
+        // it is connected (docs/nodes.md): the server then sends that music at once, so nothing is polled for
+        s.send("node", mapOf("caps" to listOf("media.play"), "sync" to listOf("sms", "contacts"), "info" to mapOf("os" to "Android", "app" to "Cloud Companion")), false)
         changed()
         scope.launch { ask(s) }
     }

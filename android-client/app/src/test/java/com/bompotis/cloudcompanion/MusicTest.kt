@@ -6,10 +6,13 @@ import com.bompotis.cloudcompanion.api.Album
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Creds
 import com.bompotis.cloudcompanion.api.Device
+import com.bompotis.cloudcompanion.api.Handover
 import com.bompotis.cloudcompanion.api.MusicLibrary
 import com.bompotis.cloudcompanion.api.Rest
 import com.bompotis.cloudcompanion.api.Track
 import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,6 +94,51 @@ class MusicTest {
         try { rest.musicCast(c, "dev-web-1", listOf("Gone/song.mp3"), 0); fail("played") } catch (e: ApiException) { assertEquals("a song is missing: Gone/song.mp3", e.message) }
         cloud.stop()
         try { rest.musicCast(c, "dev-web-1", paths, index); fail("played") } catch (e: ApiException) { assertEquals(Rest.UNREACHABLE, e.message) }
+    }
+
+    @Test fun musicSentWhileAwayIsCollectedOnceWithWhoSentItAndHowLongAgo() {
+        val c = Creds(cloud.dev, cloud.key)
+        val rest = Rest(http, cloud.address)
+        assertEquals(null, rest.musicRemote(c)) // nothing was sent
+        fun cast(at: String) = JSONObject().put("from", "dev-web-1").put("name", "Firefox on laptop").put("index", 1).put("at", at)
+            .put("paths", JSONArray().put("Music/The Tides/Night Boat/01 Harbour.mp3").put("Music/Unlisted/Demo take 2.mp3"))
+        // the server's clock tells how old it is, whatever this phone's says; the server writes its time with its zone
+        cloud.clock = "Fri, 25 Dec 2026 10:05:30 GMT"
+        cloud.remote = cast("2026-12-25T12:05:00.123456789+02:00")
+        val h = rest.musicRemote(c)!!
+        assertEquals(listOf("dev-web-1", "Firefox on laptop", 1, 29L), listOf(h.from, h.name, h.index, h.ageSeconds)) // whole seconds
+        assertTrue(MusicLibrary.playsAtOnce(h))
+        assertEquals(null, rest.musicRemote(c)) // handed out once
+        // the songs are the library's; a file it does not list plays under its own name
+        val songs = MusicLibrary.received(h.paths, rest.music(c))
+        assertEquals(listOf("Harbour" to "Night Boat", "Demo take 2" to ""), songs.map { it.title to it.album })
+        assertEquals(h.paths, songs.map { it.path })
+        // sent minutes ago: it waits for a yes
+        cloud.remote = cast("2026-12-25T09:58:00Z")
+        rest.musicRemote(c)!!.let { assertEquals(450L, it.ageSeconds); assertFalse(MusicLibrary.playsAtOnce(it)) }
+        // an age that cannot be told (no clock in the answer) does not start by itself either
+        cloud.clock = ""
+        cloud.remote = cast("not a time")
+        rest.musicRemote(c)!!.let { assertEquals(-1L, it.ageSeconds); assertFalse(MusicLibrary.playsAtOnce(it)) }
+        // what makes no sense is left: no songs, a song to start from that is not among them, more than the server takes
+        cloud.remote = cast("2026-12-25T09:58:00Z").put("paths", JSONArray())
+        assertEquals(null, rest.musicRemote(c))
+        cloud.remote = cast("2026-12-25T09:58:00Z").put("index", 2)
+        assertEquals(null, rest.musicRemote(c))
+        assertEquals(null, Handover.of(mapOf("from" to "d", "paths" to (1..501).map { "Music/$it.mp3" }, "index" to 0)))
+        assertEquals(null, Handover.of(mapOf("from" to "d", "paths" to listOf("Music/1.mp3"))))
+        // a server that is away: nothing to play, said as that to the caller
+        cloud.stop()
+        try { rest.musicRemote(c); fail("answered") } catch (e: ApiException) { assertEquals(Rest.UNREACHABLE, e.message) }
+    }
+
+    @Test fun anotherDeviceWorksTheMusicThatPlaysHere() {
+        assertEquals(MusicLibrary.Do.TOGGLE, MusicLibrary.control("pause", playing = true))
+        assertEquals(null, MusicLibrary.control("pause", playing = false)) // it is paused already
+        assertEquals(MusicLibrary.Do.TOGGLE, MusicLibrary.control("resume", playing = false))
+        assertEquals(null, MusicLibrary.control("resume", playing = true))
+        assertEquals(listOf(MusicLibrary.Do.NEXT, MusicLibrary.Do.PREVIOUS, MusicLibrary.Do.STOP), listOf("next", "prev", "stop").map { MusicLibrary.control(it, true) })
+        assertEquals(null, MusicLibrary.control("format", true))
     }
 
     @Test fun aListLongerThanTheServerTakesIsHandedOverFromTheSongThatPlays() {

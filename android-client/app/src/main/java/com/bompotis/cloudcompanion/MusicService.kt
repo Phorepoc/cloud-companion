@@ -49,6 +49,10 @@ object Player {
     var playing = false; internal set
     var loading = false; internal set
     var error = ""; internal set
+    /** The device that sent what plays, by its name ("Play on" there); "" for music started here. */
+    var from = ""; private set
+    /** Whether what plays was sent by another device. */
+    var sent = false; private set
     internal var position: () -> Int = { 0 }
     internal var duration: () -> Int = { 0 }
 
@@ -66,7 +70,17 @@ object Player {
     fun play(ctx: Context, songs: List<Track>, i: Int) {
         queue = songs.toList()
         index = i
+        sent = false
+        from = ""
         send(ctx, MusicService.PLAY)
+    }
+
+    /** Plays [songs] from song [i] for the device named [sender], which sent them. */
+    fun playSent(ctx: Context, songs: List<Track>, i: Int, sender: String) {
+        play(ctx, songs, i)
+        sent = true
+        from = sender
+        changed()
     }
     fun toggle(ctx: Context) = send(ctx, MusicService.TOGGLE)
     fun next(ctx: Context) = send(ctx, MusicService.NEXT)
@@ -74,7 +88,7 @@ object Player {
     fun seek(ctx: Context, seconds: Int) = send(ctx, MusicService.SEEK, seconds)
     fun stop(ctx: Context) = send(ctx, MusicService.STOP)
 
-    internal fun ended() { queue = emptyList(); index = -1; playing = false; loading = false; position = { 0 }; duration = { 0 }; changed() }
+    internal fun ended() { queue = emptyList(); index = -1; playing = false; loading = false; sent = false; from = ""; position = { 0 }; duration = { 0 }; changed() }
 
     private fun send(ctx: Context, action: String, value: Int = 0) {
         if (current == null) return

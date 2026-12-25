@@ -183,7 +183,9 @@ and open it on the phone. Android asks once whether your browser may install app
 - **Music** opens on your library, with the covers of your albums, and shows the songs in your files by album, by
   artist and one by one, and plays them. The music goes on when you leave the app, with the phone's own media
   controls: the notification, the lock screen and a headset's buttons. **Play on** hands what is playing to another
-  of your devices, on an admin device.
+  of your devices, on an admin device. Music that another of your devices sends to this phone plays here, and the
+  app says which device sent it: at once while the app is open or already playing, else when you next open it.
+  Music that was sent more than a minute before is asked about first.
 - **Activity**, on a Cloud Companion board, shows what the processor and memory are doing and lists the processes,
   for an admin device.
 - **System**, on a board, shows the board, sets its name, time zone and Wi-Fi country, and switches SSH access on and

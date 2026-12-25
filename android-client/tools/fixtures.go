@@ -97,6 +97,10 @@ func main() {
 	out("hubres-nohub", proto.HubRes{T: proto.THubRes, ID: 1, Err: "the hub is not set up on this server"})
 	out("event-sms", proto.Push{T: proto.TEvent, Topic: "sms", Kind: "new", Data: map[string]any{"count": 1}})
 	out("event-contacts", proto.Push{T: proto.TEvent, Topic: "contacts", Kind: "changed"})
+	// music another device sends to this one, and its pause (internal/webui/files.go: POST /phe/music/cast and /control)
+	out("event-play", proto.Push{T: proto.TEvent, Topic: "media.play", Kind: "play", Data: map[string]any{"from": "dev-web-1", "name": "Firefox on laptop",
+		"paths": []string{"Music/The Tides/Night Boat/01 Harbour.mp3", "Music/Unlisted/Demo take 2.mp3"}, "index": 1}})
+	out("event-control", proto.Push{T: proto.TEvent, Topic: "media.play", Kind: "control", Data: map[string]any{"from": "dev-web-1", "op": "pause"}})
 	out("page", proto.Page{T: proto.TPage, V: 1, PID: 3, Seq: 1, URL: "https://example.org/", Title: "Example", W: 360, H: 1400, TileW: 256, TileH: 256, Back: true})
 	out("page-zoom", proto.Page{T: proto.TPage, V: 1, PID: 3, Seq: 1, URL: "https://example.org/", Title: "Example", W: 900, H: 3500, TileW: 256, TileH: 256, Zoom: 250, Reset: true})
 	out("layers", proto.Layers{T: proto.TLayers, V: 1, PID: 3, Seq: 1, List: []proto.Layer{

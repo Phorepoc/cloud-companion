@@ -39,7 +39,7 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     }
 
     /** [signedBody]: the bytes the signature covers, or null for a body sent as it is read (a form of files). */
-    private fun send(creds: Creds?, method: String, path: String, body: RequestBody?, signedBody: ByteArray?): JSONObject {
+    private fun send(creds: Creds?, method: String, path: String, body: RequestBody?, signedBody: ByteArray?, answered: ((okhttp3.Response) -> Unit)? = null): JSONObject {
         val url = address.url(path)
         val req = Request.Builder().url(url).method(method, body)
         if (creds != null) {
@@ -51,6 +51,7 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
             val text = try { it.body?.string().orEmpty() } catch (e: IOException) { throw ApiException(UNREACHABLE) }
             val j = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
             if (!it.isSuccessful) throw ApiException(j.optString("error").ifEmpty { "The server did not accept that." }, it.code)
+            answered?.invoke(it)
             return j
         }
     }
@@ -285,6 +286,16 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     /** Hands the songs at [paths] to [device], to play from song [index]. True when that device is connected and plays at once. */
     fun musicCast(creds: Creds, device: String, paths: List<String>, index: Int): Boolean =
         call(creds, "POST", "/phe/music/cast", JSONObject().put("device", device).put("paths", JSONArray(paths)).put("index", index)).optBoolean("live")
+
+    /**
+     * Music another device sent to this one while it was not connected, or null. The server hands it out once and keeps it
+     * ten minutes; how long ago it was sent is told by the server's own clock (the answer's Date), not this phone's.
+     */
+    fun musicRemote(creds: Creds): Handover? {
+        var now = 0L
+        val j = send(creds, "GET", "/phe/music/remote", null, ByteArray(0)) { now = it.headers.getDate("Date")?.time ?: 0L }
+        return j.optJSONObject("cast")?.let { Handover.of(it, now) }
+    }
 
     fun pairCode(creds: Creds, admin: Boolean): PairCode =
         call(creds, "POST", "/phe/pair/code", JSONObject().put("admin", admin)).let { PairCode(it.text("code"), it.optInt("ttl"), it.optBoolean("admin"), it.text("fingerprint")) }

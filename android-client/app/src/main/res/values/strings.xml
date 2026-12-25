@@ -324,6 +324,18 @@
     <string name="play_on_later">Picks it up when it next opens</string>
     <string name="playing_on">Playing on %1$s</string>
     <string name="play_on_failed">Could not play on %1$s: %2$s</string>
+    <string name="sent_from">Sent from %1$s</string>
+    <string name="sent_from_unknown">Sent from another device</string>
+    <string name="playing_sent">Playing music sent from %1$s</string>
+    <string name="playing_sent_unknown">Playing music sent from another device</string>
+    <string name="music_from">Music from %1$s</string>
+    <string name="music_from_unknown">Music from another device</string>
+    <plurals name="music_sent_minutes">
+        <item quantity="one">It was sent %d minute ago. Play it now?</item>
+        <item quantity="other">It was sent %d minutes ago. Play it now?</item>
+    </plurals>
+    <string name="music_sent_earlier">It was sent a while ago. Play it now?</string>
+    <string name="not_now">Not now</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="previous">Previous</string>

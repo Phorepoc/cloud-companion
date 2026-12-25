@@ -68,6 +68,7 @@ class MusicActivity : Screen() {
     private lateinit var nowCover: ImageView
     private lateinit var nowTitle: TextView
     private lateinit var nowSub: TextView
+    private lateinit var nowFrom: TextView
     private lateinit var nowError: TextView
     private lateinit var toggle: ImageView
     private lateinit var seek: SeekBar
@@ -418,8 +419,9 @@ class MusicActivity : Screen() {
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(10), 0, d(6), 0) }
         nowTitle = Ui.oneLine(Ui.text(this, 15f, Color.WHITE, Ui.bold))
         nowSub = Ui.oneLine(Ui.text(this, 13f, 0xFFB8B8B8.toInt()))
+        nowFrom = Ui.oneLine(Ui.text(this, 13f, 0xFFB8B8B8.toInt())).apply { visibility = View.GONE } // which device sent this music here
         nowError = Ui.text(this, 13f, 0xFFFF8A80.toInt()).apply { visibility = View.GONE }
-        texts.addView(nowTitle); texts.addView(nowSub); texts.addView(nowError)
+        texts.addView(nowTitle); texts.addView(nowSub); texts.addView(nowFrom); texts.addView(nowError)
         line.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun control(label: Int, onClick: () -> Unit) = ImageView(this).apply {
             contentDescription = getString(label)
@@ -502,6 +504,9 @@ class MusicActivity : Screen() {
         if (t == null) { if (shownPath.isNotEmpty()) { shownPath = ""; adapter.notifyDataSetChanged() }; return }
         nowTitle.text = getString(R.string.now_title, t.title, Player.index + 1, Player.queue.size)
         nowSub.text = listOf(t.artist, t.album).filter { it.isNotEmpty() }.joinToString(" · ")
+        nowSub.visibility = if (nowSub.text.isEmpty()) View.GONE else View.VISIBLE
+        nowFrom.text = if (Player.from.isEmpty()) getString(R.string.sent_from_unknown) else getString(R.string.sent_from, Player.from)
+        nowFrom.visibility = if (Player.sent) View.VISIBLE else View.GONE
         if (shownPath != t.path) castError = "" // it was about the song before
         val error = Player.error.ifEmpty { castError }
         nowError.text = error

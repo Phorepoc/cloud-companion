@@ -14,6 +14,8 @@ import com.bompotis.cloudcompanion.api.MailFolder
 import com.bompotis.cloudcompanion.api.Creds
 import com.bompotis.cloudcompanion.api.Event
 import com.bompotis.cloudcompanion.api.Frame
+import com.bompotis.cloudcompanion.api.Handover
+import com.bompotis.cloudcompanion.api.MusicLibrary
 import com.bompotis.cloudcompanion.api.Rest
 import com.bompotis.cloudcompanion.api.Sections
 import com.bompotis.cloudcompanion.api.Session
@@ -93,10 +95,10 @@ class SessionTest {
         assertEquals("dev-fake-1", store.saved!!.creds.dev)
         assertArrayEquals(cloud.key, store.saved!!.creds.key)
         assertEquals(cloud.address.text, store.saved!!.address)
-        // it says what it follows, and offers nothing to other devices
+        // it says what it follows, and that the owner's other devices may play music on it; nothing else is offered
         val node = cloud.next("node")
         assertEquals(listOf("sms", "contacts"), node.strings("sync"))
-        assertTrue(node.strings("caps").isEmpty())
+        assertEquals(listOf("media.play"), node.strings("caps"))
     }
 
     @Test fun aWrongCodeIsRefusedInTheServersWords() = onMain {
@@ -265,6 +267,16 @@ class SessionTest {
         s.pair(cloud.address, cloud.pairCode)
         cloud.push("event-sms")
         assertEquals("sms", events.receive().topic)
+        // music another device sends here comes the same way, with who sent it; so does its pause
+        cloud.push("event-play")
+        events.receive().let { e ->
+            assertEquals("media.play" to "play", e.topic to e.kind)
+            val h = Handover.of(e.data)!!
+            assertEquals(listOf("dev-web-1", "Firefox on laptop", 2, 1, 0L), listOf(h.from, h.name, h.paths.size, h.index, h.ageSeconds))
+            assertTrue(MusicLibrary.playsAtOnce(h))
+        }
+        cloud.push("event-control")
+        events.receive().let { e -> assertEquals(MusicLibrary.Do.TOGGLE, MusicLibrary.control(e.data.str("op"), playing = true)) }
         assertTrue(s.send("open", mapOf("url" to "https://example.org/", "width" to 411, "height" to 700, "dpr" to 1.0)))
         val open = cloud.next("open")
         assertEquals(listOf(1, 411), listOf(open.int("v"), open.int("width")))
