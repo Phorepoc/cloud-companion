@@ -67,6 +67,7 @@ const barBg = await page.evaluate(() => {
   return n.map((v) => (c.startsWith('color(') ? v * 255 : v)).reduce((a, b) => a + b) / 3
 })
 assert(barBg < 40, 'its bar is dark too')
+await page.waitForSelector('[data-test=music-empty] .q-btn') // only shown once the library has answered
 const btn = await page.evaluate(() => getComputedStyle(document.querySelector('[data-test=music-empty] .q-btn')!).color.match(/\d+/g)!.slice(0, 3).map(Number).reduce((a, b) => a + b) / 3)
 assert(btn > 120, 'the Open Files button is readable on black')
 await page.screenshot({ path: `${OUT}/theme-hybrid-music.png` })
