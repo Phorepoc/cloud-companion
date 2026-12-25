@@ -211,7 +211,8 @@ class ChatsActivity : Screen() {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val t = shown[position]
             val sms = t.sms
-            holder.avatar.setImageDrawable(if (sms != null) Ui.Tile.person(sms.name, sms.number) else Ui.Tile.person(t.title, ""))
+            // a line of a group chat is named "Bob (Team)": the initials are the person's
+            holder.avatar.setImageDrawable(if (sms != null) Ui.Tile.person(sms.name, sms.number) else Ui.Tile.person(t.title.substringBefore(" (").ifEmpty { t.title }, ""))
             holder.title.text = t.title
             holder.time.text = shortWhen(t.ts)
             holder.sub.text = (if (t.lastOut) getString(R.string.you_prefix) else "") + t.last
