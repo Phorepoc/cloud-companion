@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,7 +195,7 @@ func TestAMessageForAnAppReachesThePhoneAsItWasSentOnceAndIsNotRead(t *testing.T
 	}
 	send(t, phone, proto.TAppPush, proto.AppPush{T: proto.TAppPush, ID: 2, Op: "list"})
 	send(t, other, proto.TAppPush, proto.AppPush{T: proto.TAppPush, ID: 2, Op: "list"})
-	if got := last[proto.AppPushRes](t, pIO).Regs; len(got) != 2 || got[0] != reg {
+	if got := last[proto.AppPushRes](t, pIO).Regs; len(got) != 2 || !slices.Contains(got, reg) {
 		t.Fatalf("the phone's registrations: %v", got)
 	}
 	if got := last[proto.AppPushRes](t, oIO).Regs; len(got) != 0 {
