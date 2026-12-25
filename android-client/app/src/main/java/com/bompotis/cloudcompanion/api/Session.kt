@@ -120,6 +120,9 @@ class Session(
         socket?.let { announce(it) }
     }
 
+    /** Whether the phone has a network at all, as far as the app was told ([network]). */
+    val hasNetwork: Boolean get() = networkUp
+
     /**
      * Whether the phone has a network. Without one nothing is tried; when one is there again, or another one took its
      * place (the connection through the old one is dead), the server is connected to at once.
@@ -432,6 +435,13 @@ class Session(
         connect()
         val s = socket ?: throw ApiException("Not connected to the server.")
         return s.ask("smshistory", mapOf("after" to after, "limit" to limit))
+    }
+
+    /** One request about push for other apps (docs/nodes.md): add, remove, list or min. */
+    suspend fun appPush(op: String, fields: Map<String, Any?> = emptyMap()): Frame {
+        connect()
+        val s = socket ?: throw ApiException("Not connected to the server.")
+        return s.ask("apppush", fields + mapOf("op" to op))
     }
 
     /** A frame of the cloud browser, for the current view. Returns false when the app is not connected. */

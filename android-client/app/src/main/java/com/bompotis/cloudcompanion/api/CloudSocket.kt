@@ -100,7 +100,7 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
         return ws?.send(Cbor.encode(frame).toByteString()) ?: false
     }
 
-    /** A request of [type] (hub, chat, smshistory) and its answer, matched by id. */
+    /** A request of [type] (hub, chat, smshistory, apppush) and its answer, matched by id. */
     suspend fun ask(type: String, fields: Map<String, Any?> = emptyMap()): Frame {
         val id = seq.incrementAndGet()
         val answer = CompletableDeferred<Frame>()
@@ -136,6 +136,6 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
     }
 
     private companion object {
-        val ANSWERS = setOf("hubres", "chatres", "smshistoryres")
+        val ANSWERS = setOf("hubres", "chatres", "smshistoryres", "apppushres")
     }
 }
