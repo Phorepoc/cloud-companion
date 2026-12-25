@@ -27,9 +27,13 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
     /** The view (tab) of the cloud browser later requests are about. */
     @Volatile var view = 1
 
+    /** How many frames have arrived: what tells a connection that answers from one that went quiet. */
+    @Volatile var heard = 0L
+        private set
+
     private var ws: WebSocket? = null
-    private val hubSeq = AtomicInteger()
-    private val hubPending = ConcurrentHashMap<Int, CompletableDeferred<Frame>>()
+    private val seq = AtomicInteger()
+    private val pending = ConcurrentHashMap<Int, CompletableDeferred<Frame>>()
     private val closed = AtomicBoolean()
 
     /**
@@ -42,6 +46,7 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
         ws = http.newWebSocket(Request.Builder().url(address.url("/ws")).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 val f = try { Cbor.decodeMap(bytes.toByteArray()) } catch (e: Cbor.Malformed) { return }
+                heard++
                 when (stage) {
                     "challenge" -> {
                         if (f.str("t") != "challenge") { fail("The server's answer was not understood."); return }
@@ -55,7 +60,12 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
                         "welcome" -> { stage = "open"; result.complete(Welcome.of(f)) }
                         else -> fail("The server's answer was not understood.")
                     }
-                    else -> if (f.str("t") == "hubres") hubPending.remove(f.int("id"))?.complete(f) else onFrame(f)
+                    else -> when (f.str("t")) {
+                        in ANSWERS -> pending.remove(f.int("id"))?.complete(f)
+                        // the server's beat is answered here, at once and off the main thread: a phone woken by it is done sooner
+                        "beat" -> { send("beat", mapOf("ack" to true), false); onFrame(f) }
+                        else -> onFrame(f)
+                    }
                 }
             }
 
@@ -67,8 +77,8 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
             private fun webSocket(): WebSocket = ws!!
 
             private fun ended(cause: Throwable? = null) {
-                hubPending.values.forEach { it.completeExceptionally(ApiException("The connection to the server was lost.")) }
-                hubPending.clear()
+                pending.values.forEach { it.completeExceptionally(ApiException("The connection to the server was lost.")) }
+                pending.clear()
                 val wasOpen = stage == "open"
                 if (!result.isCompleted) result.completeExceptionally(ApiException(if (cause != null) Rest.unreachable(cause) else Rest.UNREACHABLE))
                 if (wasOpen && closed.compareAndSet(false, true)) onClosed()
@@ -90,19 +100,26 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
         return ws?.send(Cbor.encode(frame).toByteString()) ?: false
     }
 
-    /** One request to the personal hub (contacts, calendar, mail) and its answer, matched by id. */
-    suspend fun hub(op: String, fields: Map<String, Any?> = emptyMap()): Frame {
-        val id = hubSeq.incrementAndGet()
+    /** A request of [type] (hub, chat, smshistory) and its answer, matched by id. */
+    suspend fun ask(type: String, fields: Map<String, Any?> = emptyMap()): Frame {
+        val id = seq.incrementAndGet()
         val answer = CompletableDeferred<Frame>()
-        hubPending[id] = answer
-        if (!send("hub", fields + mapOf("op" to op, "id" to id), false)) {
-            hubPending.remove(id)
+        pending[id] = answer
+        if (!send(type, fields + mapOf("id" to id), false)) {
+            pending.remove(id)
             throw ApiException("Not connected to the server.")
         }
         val f = withTimeoutOrNull(25_000) { answer.await() }
-        hubPending.remove(id)
+        pending.remove(id)
         if (f == null) throw ApiException("The server did not answer. Try again.")
-        if (!f.bool("ok")) throw ApiException(f.str("err").ifEmpty { "The server did not accept that." }, code = f.str("code"))
+        if (f.str("err").isNotEmpty()) throw ApiException(f.str("err"), code = f.str("code"))
+        return f
+    }
+
+    /** One request to the personal hub (contacts, calendar, mail). */
+    suspend fun hub(op: String, fields: Map<String, Any?> = emptyMap()): Frame {
+        val f = ask("hub", fields + mapOf("op" to op))
+        if (!f.bool("ok")) throw ApiException("The server did not accept that.")
         return f
     }
 
@@ -110,5 +127,15 @@ class CloudSocket(private val http: OkHttpClient, private val address: ServerAdd
     fun close() {
         closed.set(true)
         ws?.close(1000, null)
+    }
+
+    /** Lets go of a socket that stopped answering: nothing is said to the other side, which is not listening. */
+    fun abandon() {
+        closed.set(true)
+        ws?.cancel()
+    }
+
+    private companion object {
+        val ANSWERS = setOf("hubres", "chatres", "smshistoryres")
     }
 }

@@ -70,6 +70,9 @@ data class MailDraft(val to: String = "", val subject: String = "", val body: St
 
 /** What the Mail screens decide, as the web app's Mail page does. */
 object MailRules {
+    /** A message's date (RFC 3339) as seconds; 0 when it is not one. */
+    fun seconds(date: String): Long = try { java.time.OffsetDateTime.parse(date).toEpochSecond() } catch (e: java.time.format.DateTimeParseException) { 0 }
+
     private val ORDER = listOf("inbox", "drafts", "sent", "archive", "junk", "trash")
 
     /** The folders in the order they are offered: the ones with a role first, then the owner's own by name. */

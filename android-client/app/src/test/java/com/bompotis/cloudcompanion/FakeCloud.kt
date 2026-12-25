@@ -6,7 +6,9 @@ import com.bompotis.cloudcompanion.api.Cbor
 import com.bompotis.cloudcompanion.api.Frame
 import com.bompotis.cloudcompanion.api.ServerAddress
 import com.bompotis.cloudcompanion.api.Signer
+import com.bompotis.cloudcompanion.api.bool
 import com.bompotis.cloudcompanion.api.bytes
+import com.bompotis.cloudcompanion.api.long
 import com.bompotis.cloudcompanion.api.int
 import com.bompotis.cloudcompanion.api.str
 import okhttp3.Response
@@ -100,6 +102,57 @@ class FakeCloud {
     @Volatile var socket: WebSocket? = null
     @Volatile var connections = 0
 
+    // ---- what a phone that stays connected asks about (docs/nodes.md) ----
+    /** The server's text messages, each with seq, key, number, dir, body, ts and unread. */
+    val smsLog = java.util.concurrent.CopyOnWriteArrayList<Frame>()
+    /** The chats of the server's connections, each message with seq, conn, peer, name, label, dir, body, ts and unread. */
+    val chatLog = java.util.concurrent.CopyOnWriteArrayList<Frame>()
+    /** The unread mail of the inboxes, newest first. */
+    @Volatile var unreadMail: List<Frame> = emptyList()
+    /** Whether the server answers at all once a device is signed in: false is a connection that went quiet. */
+    @Volatile var answers = true
+    @Volatile var features = listOf("zoom", "tabs", "beat")
+
+    fun sms(seq: Long, number: String, body: String, dir: String = "in", unread: Boolean = dir == "in") {
+        smsLog += mapOf("seq" to seq, "dev" to "phone-1", "number" to number, "key" to number.filter { it.isDigit() }.takeLast(9), "dir" to dir, "body" to body, "ts" to 1700000000L + seq, "unread" to unread)
+    }
+
+    fun chat(seq: Long, peer: String, body: String, dir: String = "in", unread: Boolean = dir == "in", conn: String = "matrix:me") {
+        chatLog += mapOf("seq" to seq, "conn" to conn, "peer" to peer, "name" to "Ada", "label" to "Matrix", "dir" to dir, "body" to body, "ts" to 1700000000L + seq, "unread" to unread)
+    }
+
+    /** A conversation was read on another device. */
+    fun readChat(peer: String) { chatLog.replaceAll { if (it.str("peer") == peer) it + mapOf("unread" to false) else it } }
+
+    fun readSms(key: String) { smsLog.replaceAll { if (it.str("key") == key) it + mapOf("unread" to false) else it } }
+
+    private fun smsConversations() = JSONArray().apply {
+        smsLog.groupBy { it.str("key") }.forEach { (key, ms) ->
+            put(JSONObject().put("key", key).put("number", ms.last().str("number")).put("name", if (key == "711234567") "Grace Hopper" else JSONObject.NULL).put("last", ms.last().str("body"))
+                .put("last_ts", ms.last().long("ts")).put("last_dir", ms.last().str("dir")).put("count", ms.size).put("devices", JSONArray().put("phone-1")).put("unread", ms.count { it.bool("unread") }))
+        }
+    }
+
+    /** Tells the app that something changed, as the server does. */
+    fun event(topic: String, kind: String, data: Map<String, Any?> = emptyMap()) {
+        socket!!.send(Cbor.encode(mapOf("t" to "event", "topic" to topic, "kind" to kind, "data" to data)).toByteString())
+    }
+
+    /** The server's beat. */
+    fun beat() { socket!!.send(Cbor.encode(mapOf("t" to "beat")).toByteString()) }
+
+    private fun chatAnswer(f: Frame): Frame = when (f.str("op")) {
+        "list" -> mapOf("convs" to chatLog.groupBy { it.str("conn") to it.str("peer") }.values.map { ms ->
+            val l = ms.last()
+            mapOf("conn" to l.str("conn"), "peer" to l.str("peer"), "name" to l.str("name"), "label" to l.str("label"), "address" to "m." + l.str("peer"),
+                "last" to l.str("body"), "ts" to l.long("ts"), "seq" to l.long("seq"), "unread" to ms.count { it.bool("unread") })
+        })
+        "thread" -> mapOf("messages" to chatLog.filter { it.str("conn") == f.str("conn") && it.str("peer") == f.str("peer") && it.long("seq") > f.long("after") }.map { it - "conn" - "peer" - "label" })
+        "send" -> { chat((chatLog.maxOfOrNull { it.long("seq") } ?: 0L) + 1, f.str("peer"), f.str("body"), "out", conn = f.str("conn")); emptyMap() }
+        "read" -> { readChat(f.str("peer")); emptyMap() }
+        else -> mapOf("err" to "unknown op")
+    }
+
     private val usedSignatures = HashSet<String>()
     private val server = MockWebServer()
     val address: ServerAddress get() = ServerAddress.parse("http://127.0.0.1:${server.port}")
@@ -189,13 +242,14 @@ class FakeCloud {
         calls += "${r.method} ${r.path}"
         return when (path) {
             "/sms/conversations" -> if (!admin) bad(403, "sign in as the owner") else
-                seen(r, JSONObject().put("conversations", conversations).put("devices", JSONArray().put(JSONObject().put("device", "phone-1").put("name", "Pixel").put("last_sync", 1700000000))))
+                seen(r, JSONObject().put("conversations", if (smsLog.isEmpty()) conversations else smsConversations()).put("devices", JSONArray().put(JSONObject().put("device", "phone-1").put("name", "Pixel").put("last_sync", 1700000000))))
             "/sms/thread" -> {
                 val k = r.requestUrl!!.queryParameter("key")
                 val list = JSONArray()
                 for (i in 0 until messages.length()) messages.getJSONObject(i).let { if (it.optString("key") == k) list.put(it) }
                 seen(r, JSONObject().put("messages", list))
             }
+            "/sms/read" -> { readSms(JSONObject(String(body)).optString("key")); json(200, JSONObject().put("ok", true)) }
             "/sms/send" -> {
                 val j = JSONObject(String(body))
                 if (j.optString("device") != "phone-1") return bad(404, "that device does not sync SMS")
@@ -323,11 +377,20 @@ class FakeCloud {
                     f.str("t") == "hello" && !revoked && f.str("dev") == dev && f.bytes("mac").contentEquals(Signer.helloMac(key, nonce)) -> if (admin) "welcome" else "welcome-plain"
                     else -> "error-revoked"
                 }
-                webSocket.send(Fixtures.bytes(answer).toByteString())
+                webSocket.send(if (answer.startsWith("welcome")) Cbor.encode(Fixtures.frame(answer) + mapOf("features" to features)).toByteString() else Fixtures.bytes(answer).toByteString())
                 if (answer.startsWith("welcome")) { open = true; socket = webSocket } else webSocket.close(1000, null)
                 return
             }
             received += f
+            if (!answers) return
+            fun answer(type: String, fields: Frame) = webSocket.send(Cbor.encode(mapOf("t" to type, "id" to f.int("id")) + fields).toByteString())
+            when (f.str("t")) {
+                "ping" -> webSocket.send(Cbor.encode(mapOf("t" to "pong")).toByteString())
+                "chat" -> answer("chatres", chatAnswer(f))
+                "smshistory" -> answer("smshistoryres", mapOf(
+                    "messages" to (if (f.long("after") < 0) emptyList() else smsLog.filter { it.long("seq") > f.long("after") }), "next" to 0L, "last" to (smsLog.maxOfOrNull { it.long("seq") } ?: 0L)))
+            }
+            if (f.str("t") == "hub" && f.str("op") == "mail.unread") { answer("hubres", mapOf("ok" to true, "mails" to unreadMail)); return }
             if (f.str("t") == "devices") webSocket.send(Fixtures.bytes(if (admin) "devicelist" else "error-admin").toByteString())
             if (f.str("t") == "hub" && hubRefuses.isNotEmpty() && (f.str("op").endsWith(".save") || f.str("op").endsWith(".delete"))) {
                 webSocket.send(Cbor.encode(mapOf("t" to "hubres", "id" to f.int("id"), "err" to hubRefuses)).toByteString())

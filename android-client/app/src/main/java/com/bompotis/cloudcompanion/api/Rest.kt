@@ -117,7 +117,7 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
                 val devs = c.optJSONArray("devices")
                 SmsConversation(c.optString("key"), c.optString("number"), if (c.isNull("name")) "" else c.optString("name"), c.optString("last"), c.optLong("last_ts"),
                     c.optString("last_dir") == "out", c.optInt("count"), (0 until (devs?.length() ?: 0)).map { devs!!.optString(it) },
-                    c.optBoolean("last_failed"))
+                    c.optBoolean("last_failed"), c.optInt("unread"))
             },
             (0 until (ds?.length() ?: 0)).map { i -> ds!!.getJSONObject(i).let { SmsDevice(it.optString("device"), it.optString("name")) } })
     }
@@ -137,6 +137,9 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     /** Queues a text for a phone to send; returns the conversation it went to, however the number was typed. */
     fun sendSms(creds: Creds, device: String, number: String, body: String): String =
         call(creds, "POST", "/sms/send", JSONObject().put("device", device).put("number", number).put("body", body)).optString("key")
+
+    /** Marks a conversation read, on every device. */
+    fun smsRead(creds: Creds, key: String) { call(creds, "POST", "/sms/read", JSONObject().put("key", key)) }
 
     /** A path with its query, the values escaped as they are sent. */
     private fun target(path: String, vararg query: Pair<String, String>): String {

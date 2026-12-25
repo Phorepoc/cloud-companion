@@ -120,7 +120,7 @@ class PageDialog(val id: Int, val kind: String, val message: String, val default
 
 data class SmsConversation(
     val key: String, val number: String, val name: String, val last: String, val lastTs: Long, val lastOut: Boolean,
-    val count: Int, val devices: List<String>, val lastFailed: Boolean,
+    val count: Int, val devices: List<String>, val lastFailed: Boolean, val unread: Int = 0,
 )
 
 data class SmsDevice(val device: String, val name: String)
