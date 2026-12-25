@@ -63,6 +63,7 @@ class KeepService : Service(), Session.Listener {
     fun end() { if (shown) leave() }
 
     private fun leave() {
+        shown = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -74,6 +75,7 @@ class KeepService : Service(), Session.Listener {
     }
 
     override fun onSession() {
+        if (!shown) return // ended, and Android has not taken it away yet: its notification is not put back
         val now = text()
         if (now == said) return
         said = now
