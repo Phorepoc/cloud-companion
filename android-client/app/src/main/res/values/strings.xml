@@ -49,7 +49,7 @@
     </plurals>
     <string name="search_contacts">Search contacts</string>
     <string name="loading_contacts">Loading contacts…</string>
-    <string name="no_contacts">No contacts yet. The contacts of your server\'s address book show here.</string>
+    <string name="no_contacts">No contacts yet. Select New to add your first one. It will be on every device that syncs with your server.</string>
     <string name="no_contact_matches">No contact matches “%1$s”.</string>
     <string name="no_hub">Mail, contacts and calendar isn\'t set up on this server. An admin can turn it on in Settings → Features.</string>
     <string name="call">Call</string>
@@ -60,6 +60,23 @@
     <string name="type_home">Home</string>
     <string name="type_work">Work</string>
     <string name="type_other">Other</string>
+    <string name="type_none">Label</string>
+    <string name="new_contact">New</string>
+    <string name="new_contact_title">New contact</string>
+    <string name="edit_contact">Edit contact</string>
+    <string name="first_name">First name</string>
+    <string name="last_name">Last name</string>
+    <string name="company">Company</string>
+    <string name="phone_n">Phone %1$d</string>
+    <string name="email_n">Email %1$d</string>
+    <string name="phone_type_n">Label of phone %1$d: %2$s</string>
+    <string name="email_type_n">Label of email %1$d: %2$s</string>
+    <string name="add_phone">Add a phone number</string>
+    <string name="add_email">Add an email address</string>
+    <string name="contact_needs_name">Enter a name for this contact.</string>
+    <string name="contact_added">Contact added</string>
+    <string name="contact_saved">Contact saved</string>
+    <string name="contact_deleted">Contact deleted</string>
     <string name="no_app_for_that">No app on this phone can open that.</string>
 
     <!-- chats -->

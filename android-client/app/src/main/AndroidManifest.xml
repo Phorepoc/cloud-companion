@@ -33,6 +33,7 @@
         <activity android:name=".ui.ConnectActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ContactsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ContactActivity" android:exported="false" />
+        <activity android:name=".ui.ContactEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ChatsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ThreadActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.BrowserActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />

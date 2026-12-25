@@ -28,17 +28,22 @@ class Welcome(val dev: String, val key: ByteArray?, val server: String, val admi
     }
 }
 
-data class Labeled(val type: String, val value: String)
+/** A number or an address with its label. [raw] is the entry as the server sent it, so a field this app does not read is sent back. */
+data class Labeled(val type: String, val value: String, val raw: Frame = emptyMap()) {
+    companion object {
+        fun of(f: Frame) = Labeled(f.str("type"), f.str("value"), f)
+    }
+}
 
-/** A contact of the personal hub (proto.Contact). */
+/** A contact of the personal hub (proto.Contact). [raw] is the contact as the server sent it: what a save starts from. */
 data class Contact(
     val href: String, val etag: String, val name: String, val given: String, val family: String, val org: String, val note: String,
-    val phones: List<Labeled>, val emails: List<Labeled>,
+    val phones: List<Labeled>, val emails: List<Labeled>, val raw: Frame = emptyMap(),
 ) {
     companion object {
         fun of(f: Frame) = Contact(
             f.str("href"), f.str("etag"), f.str("name"), f.str("given"), f.str("family"), f.str("org"), f.str("note"),
-            f.maps("phones").map { Labeled(it.str("type"), it.str("value")) }, f.maps("emails").map { Labeled(it.str("type"), it.str("value")) },
+            f.maps("phones").map(Labeled::of), f.maps("emails").map(Labeled::of), f,
         )
     }
 }

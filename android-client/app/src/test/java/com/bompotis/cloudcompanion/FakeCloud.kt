@@ -46,6 +46,7 @@ class FakeCloud {
     @Volatile var admin = true
     @Volatile var revoked = false
     @Volatile var hub = true
+    @Volatile var hubRefuses = "" // what the hub answers a save or a delete with, when it refuses one
     @Volatile var password = false
     @Volatile var totp = false
     @Volatile var board = false
@@ -275,7 +276,9 @@ class FakeCloud {
             }
             received += f
             if (f.str("t") == "devices") webSocket.send(Fixtures.bytes(if (admin) "devicelist" else "error-admin").toByteString())
-            if (f.str("t") == "hub") {
+            if (f.str("t") == "hub" && hubRefuses.isNotEmpty() && (f.str("op").endsWith(".save") || f.str("op").endsWith(".delete"))) {
+                webSocket.send(Cbor.encode(mapOf("t" to "hubres", "id" to f.int("id"), "err" to hubRefuses)).toByteString())
+            } else if (f.str("t") == "hub") {
                 val fixture = when {
                     !hub -> "hubres-nohub"
                     f.str("op") == "contacts.list" -> "hubres-contacts"

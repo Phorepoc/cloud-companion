@@ -4,6 +4,7 @@ package com.bompotis.cloudcompanion
 
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Contact
+import com.bompotis.cloudcompanion.api.ContactRules
 import com.bompotis.cloudcompanion.api.CredentialStore
 import com.bompotis.cloudcompanion.api.CalEvent
 import com.bompotis.cloudcompanion.api.Device
@@ -159,6 +160,26 @@ class SessionTest {
         val list = s.hub("contacts.list").maps("contacts").map(Contact::of)
         assertEquals(listOf("Ada Lovelace", "Åsa Öberg", "Charles Babbage"), list.map { it.name })
         assertEquals("contacts.list", cloud.next("hub").let { if (it.str("op") == "events.list") cloud.next("hub").str("op") else it.str("op") })
+    }
+
+    @Test fun aContactIsSavedAndDeletedByItsAddressAndVersionAndARefusalIsSaid() = onMain {
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        fun asked(op: String): Frame { while (true) cloud.next("hub").let { if (it.str("op") == op) return it } }
+        val ada = s.hub("contacts.list").maps("contacts").map(Contact::of)[0]
+        s.hub("contacts.save", mapOf("contact" to ContactRules.frame(ada, ContactRules.form(ada).copy(org = "Engines Ltd"))))
+        val sent = asked("contacts.save")["contact"] as Map<*, *>
+        assertEquals(listOf("/dav/card/owner/default/a.vcf", "\"1\"", "Ada Lovelace", "Engines Ltd", "Wrote the first programme."), listOf(sent["href"], sent["etag"], sent["name"], sent["org"], sent["note"]))
+        assertEquals(listOf(mapOf("type" to "cell", "value" to "+44 20 7946 0001"), mapOf("type" to "work", "value" to "+44 20 7946 0002")), sent["phones"])
+        s.hub("contacts.delete", mapOf("href" to ada.href, "etag" to ada.etag))
+        asked("contacts.delete").let { assertEquals(listOf("/dav/card/owner/default/a.vcf", "\"1\""), listOf(it.str("href"), it.str("etag"))) }
+        // changed on another device since: the server's own words reach the form
+        cloud.hubRefuses = "This contact was changed on another device, so this edit wasn't saved. The newer version is shown now"
+        try { s.hub("contacts.save", mapOf("contact" to ContactRules.frame(ada, ContactRules.form(ada)))); fail("saved") } catch (e: ApiException) {
+            assertEquals(cloud.hubRefuses, e.message)
+            assertTrue(ContactRules.changedElsewhere(e.message.orEmpty()))
+        }
+        try { s.hub("contacts.delete", mapOf("href" to ada.href, "etag" to ada.etag)); fail("deleted") } catch (e: ApiException) { assertEquals(cloud.hubRefuses, e.message) }
     }
 
     @Test fun aServerWithoutTheHubSaysSoAndHomeLeavesItsPartsOut() = onMain {

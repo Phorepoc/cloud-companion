@@ -165,7 +165,9 @@ and open it on the phone. Android asks once whether your browser may install app
 - **Browser** opens pages in Firefox on your server and shows them on the phone, with taps, scrolling and typing.
 - **Chats** shows the text messages of your phones, sends through the phone you pick, and shows new messages as they
   arrive.
-- **Contacts** lists your address book, searches it, and opens a contact to call or email.
+- **Contacts** lists your address book, searches it, and opens a contact to call or email. It adds and changes a
+  contact's names, company, numbers, addresses and note, and deletes one with a moment to undo. What a contact has
+  besides (a postal address, a birthday, a picture) is kept as it is.
 - **Calendar** shows a month or an agenda, opens an event, and adds and changes events.
 - **Files** browses your folders, opens a file, saves it on the phone, and uploads from the phone. An admin device
   marks a folder to show in Photos.

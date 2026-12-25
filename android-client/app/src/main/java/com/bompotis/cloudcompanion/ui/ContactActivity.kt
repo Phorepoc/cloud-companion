@@ -7,26 +7,39 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import com.bompotis.cloudcompanion.R
+import com.bompotis.cloudcompanion.api.ApiException
+import com.bompotis.cloudcompanion.api.Cbor
 import com.bompotis.cloudcompanion.api.Contact
+import com.bompotis.cloudcompanion.api.ContactRules
 import com.bompotis.cloudcompanion.api.Labeled
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+private fun Intent.put(c: Contact): Intent = putExtra("contact", Cbor.encode(c.raw))
+private fun Intent.contact(): Contact? = getByteArrayExtra("contact")?.let { Contact.of(Cbor.decodeMap(it)) }
 
 /** One contact, as the web app shows it: the big squircle, the name in light type, Call and Email, then the details. */
 class ContactActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val name = intent.getStringExtra("name") ?: return finish()
-        val org = intent.getStringExtra("org").orEmpty()
-        val note = intent.getStringExtra("note").orEmpty()
-        fun labeled(k: String) = intent.getStringArrayExtra(k).orEmpty().toList().chunked(2).map { Labeled(it[0], it[1]) }
-        val phones = labeled("phones")
-        val emails = labeled("emails")
+        val c = intent.contact() ?: return finish()
+        val name = c.name
+        val org = c.org
+        val note = c.note
+        val phones = c.phones
+        val emails = c.emails
         val d = { v: Int -> Ui.dp(this, v) }
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, d(24)) }
@@ -60,25 +73,178 @@ class ContactActivity : Screen() {
         if (note.isNotEmpty()) { section(R.string.note); fact(note, "", null, "") }
 
         val scroll = ScrollView(this).apply { addView(body); clipToPadding = false }
-        page(Ui.Header(this, getString(R.string.contact), ContactsActivity.COLOR), scroll)
+        val header = Ui.Header(this, getString(R.string.contact), ContactsActivity.COLOR)
+        header.action(getString(R.string.edit)) { startActivity(ContactEditActivity.intent(this, c)); finish() }
+        // it leaves the list at once; the list offers Undo before the server is told
+        header.action(getString(R.string.delete)) { ContactsActivity.leaving = c; finish() }
+        page(header, scroll)
     }
 
-    private fun typeName(t: String) = when (t) {
-        "cell" -> getString(R.string.type_mobile)
-        "home" -> getString(R.string.type_home)
-        "work" -> getString(R.string.type_work)
-        "other" -> getString(R.string.type_other)
-        else -> t
-    }
+    private fun typeName(t: String) = typeName(this, t)
 
     private fun open(action: String, uri: String) {
         try { startActivity(Intent(action, Uri.parse(uri))) } catch (e: ActivityNotFoundException) { Toast.makeText(this, R.string.no_app_for_that, Toast.LENGTH_SHORT).show() }
     }
 
     companion object {
-        fun intent(ctx: Context, c: Contact): Intent = Intent(ctx, ContactActivity::class.java)
-            .putExtra("name", c.name).putExtra("org", c.org).putExtra("note", c.note)
-            .putExtra("phones", c.phones.flatMap { listOf(it.type, it.value) }.toTypedArray())
-            .putExtra("emails", c.emails.flatMap { listOf(it.type, it.value) }.toTypedArray())
+        fun intent(ctx: Context, c: Contact): Intent = Intent(ctx, ContactActivity::class.java).put(c)
+
+        fun typeName(ctx: Context, t: String): String = when (t) {
+            "cell" -> ctx.getString(R.string.type_mobile)
+            "home" -> ctx.getString(R.string.type_home)
+            "work" -> ctx.getString(R.string.type_work)
+            "other" -> ctx.getString(R.string.type_other)
+            else -> t
+        }
+    }
+}
+
+/** The form of a new contact or of one being changed, with the web app's fields and checks. */
+class ContactEditActivity : Screen() {
+    /** A number or an address being edited: its field, and the label picked for it. */
+    private class Line(val was: Labeled, val field: EditText, var type: String)
+
+    private var old: Contact? = null
+    private lateinit var given: EditText
+    private lateinit var family: EditText
+    private lateinit var org: EditText
+    private lateinit var note: EditText
+    private lateinit var phoneBox: LinearLayout
+    private lateinit var emailBox: LinearLayout
+    private lateinit var problem: TextView
+    private lateinit var save: TextView
+    private val phones = ArrayList<Line>()
+    private val emails = ArrayList<Line>()
+    private var saving = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val d = { v: Int -> Ui.dp(this, v) }
+        old = intent.contact()
+        // the form as it was when the phone was turned, or the contact's own
+        val form = savedInstanceState?.getByteArray("form")?.let { ContactRules.form(Contact.of(Cbor.decodeMap(it))) } ?: ContactRules.form(old)
+        val header = Ui.Header(this, getString(if (old == null) R.string.new_contact_title else R.string.edit_contact), ContactsActivity.COLOR)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(16), d(12), d(16), d(24)) }
+        fun label(text: Int) = col.addView(Ui.text(this, 13f, Ui.SECONDARY).apply { setText(text); setPadding(0, d(12), 0, d(4)) })
+        val names = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        label(R.string.first_name)
+        given = Ui.field(this, getString(R.string.first_name), names).apply { id = R.id.field_given; setText(form.given) }
+        col.addView(given)
+        label(R.string.last_name)
+        family = Ui.field(this, getString(R.string.last_name), names).apply { id = R.id.field_family; setText(form.family) }
+        col.addView(family)
+        label(R.string.company)
+        org = Ui.field(this, getString(R.string.company), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS).apply { id = R.id.field_org; setText(form.org) }
+        col.addView(org)
+
+        label(R.string.phone)
+        phoneBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(phoneBox)
+        form.phones.forEach { line(phoneBox, phones, it, false) }
+        col.addView(Ui.link(this, getString(R.string.add_phone)).apply { setOnClickListener { line(phoneBox, phones, Labeled(ContactRules.NEW_PHONE, ""), true) } })
+        label(R.string.email)
+        emailBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(emailBox)
+        form.emails.forEach { line(emailBox, emails, it, false) }
+        col.addView(Ui.link(this, getString(R.string.add_email)).apply { setOnClickListener { line(emailBox, emails, Labeled(ContactRules.NEW_EMAIL, ""), true) } })
+
+        label(R.string.note)
+        note = Ui.field(this, getString(R.string.note), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).apply {
+            id = R.id.field_notes
+            isSingleLine = false
+            minLines = 3
+            gravity = Gravity.TOP
+            setText(form.note)
+        }
+        col.addView(note)
+        problem = Ui.banner(this).apply { id = R.id.form_problem }
+        col.addView(problem, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(14) })
+        save = Ui.button(this, getString(R.string.save)).apply { setOnClickListener { save() } }
+        col.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(16) })
+        val scroll = ScrollView(this).apply { addView(col); clipToPadding = false }
+        page(header, scroll)
+    }
+
+    /** One number or address: its field, and beside it the label, picked from a menu. */
+    private fun line(box: LinearLayout, lines: ArrayList<Line>, entry: Labeled, focus: Boolean) {
+        val d = { v: Int -> Ui.dp(this, v) }
+        val phone = lines === phones
+        val n = lines.size + 1
+        val field = Ui.field(this, getString(if (phone) R.string.phone_n else R.string.email_n, n),
+            if (phone) InputType.TYPE_CLASS_PHONE else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS).apply {
+            isSaveEnabled = false // the lines are put back from the saved form, not by their place in the page
+            setText(entry.value)
+        }
+        val l = Line(entry, field, entry.type)
+        val type = Ui.text(this, 16f).apply {
+            setBackgroundResource(R.drawable.search_bg)
+            setPadding(d(12), d(10), d(12), d(10))
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+        }
+        fun show() {
+            type.text = if (l.type.isEmpty()) getString(R.string.type_none) else ContactActivity.typeName(this, l.type)
+            type.contentDescription = getString(if (phone) R.string.phone_type_n else R.string.email_type_n, n, type.text)
+        }
+        type.setOnClickListener {
+            val options = ContactRules.types(if (phone) ContactRules.PHONE_TYPES else ContactRules.EMAIL_TYPES, l.type)
+            val menu = PopupMenu(this, type)
+            options.forEachIndexed { i, t -> menu.menu.add(0, i, i, ContactActivity.typeName(this, t)) }
+            menu.setOnMenuItemClickListener { l.type = options[it.itemId]; show(); true }
+            menu.show()
+        }
+        show()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(type, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = d(8) })
+        box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = d(8) })
+        lines += l
+        if (focus) field.requestFocus()
+    }
+
+    private fun form() = ContactRules.Form(given.text.toString(), family.text.toString(), org.text.toString(), note.text.toString(),
+        phones.map { it.was.copy(type = it.type, value = it.field.text.toString()) }, emails.map { it.was.copy(type = it.type, value = it.field.text.toString()) })
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // every line, the empty ones too: they are on the screen
+        val f = form()
+        fun all(list: List<Labeled>) = list.map { it.raw + mapOf("type" to it.type, "value" to it.value) }
+        outState.putByteArray("form", Cbor.encode(mapOf("given" to f.given, "family" to f.family, "org" to f.org, "note" to f.note, "phones" to all(f.phones), "emails" to all(f.emails))))
+    }
+
+    private fun say(message: String) {
+        problem.text = message
+        problem.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun save() {
+        if (saving) return
+        val f = form()
+        if (ContactRules.name(f).isEmpty()) return say(getString(R.string.contact_needs_name))
+        saving = true
+        save.alpha = 0.5f
+        say("")
+        scope.launch {
+            try {
+                session.hub("contacts.save", mapOf("contact" to ContactRules.frame(old, f)))
+                ContactsActivity.changed = true
+                Toast.makeText(this@ContactEditActivity, if (old == null) R.string.contact_added else R.string.contact_saved, Toast.LENGTH_SHORT).show()
+                finish()
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: ApiException) {
+                say(x.message.orEmpty())
+                if (ContactRules.changedElsewhere(x.message.orEmpty())) ContactsActivity.changed = true // the list shows the newer one
+            }
+            saving = false
+            save.alpha = 1f
+        }
+    }
+
+    companion object {
+        fun fresh(ctx: Context): Intent = Intent(ctx, ContactEditActivity::class.java)
+        fun intent(ctx: Context, c: Contact): Intent = Intent(ctx, ContactEditActivity::class.java).put(c)
     }
 }

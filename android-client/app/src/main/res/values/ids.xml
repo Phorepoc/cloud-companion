@@ -12,6 +12,9 @@
     <item name="field_title" type="id" />
     <item name="field_location" type="id" />
     <item name="field_notes" type="id" />
+    <item name="field_given" type="id" />
+    <item name="field_family" type="id" />
+    <item name="field_org" type="id" />
     <item name="mail_body" type="id" />
     <item name="field_to" type="id" />
     <item name="field_subject" type="id" />

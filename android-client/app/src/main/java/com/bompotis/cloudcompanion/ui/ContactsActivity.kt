@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion.ui
 
-import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -21,16 +22,19 @@ import com.bompotis.cloudcompanion.R
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Contact
 import com.bompotis.cloudcompanion.api.Event
+import com.bompotis.cloudcompanion.api.Session
 import com.bompotis.cloudcompanion.api.maps
 import com.bompotis.etesian.fastscroll.EtesianFastScroller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.Collator
 
 /**
  * Contacts, as the web app's page: the hub's address book by name under its letters, a search over names, companies,
- * numbers and addresses, and a contact's own page on a tap.
+ * numbers and addresses, and a contact's own page on a tap. A contact deleted there leaves the list with Undo offered;
+ * the server is told when Undo was not taken.
  */
 class ContactsActivity : Screen() {
     private sealed class Row {
@@ -51,11 +55,15 @@ class ContactsActivity : Screen() {
     private var loaded = false
     private var error = ""
     private var loading: Job? = null
+    private lateinit var undoBar: LinearLayout
+    private var pending: Job? = null       // a deletion waiting out its Undo
+    private var going: Contact? = null     // the contact it is about
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = { v: Int -> Ui.dp(this, v) }
         header = Ui.Header(this, getString(R.string.contacts), COLOR)
+        header.action(getString(R.string.new_contact)) { startActivity(ContactEditActivity.fresh(this)) }
         header.action(getString(R.string.refresh)) { load() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         search = Ui.field(this, getString(R.string.search_contacts)).apply {
@@ -80,24 +88,88 @@ class ContactsActivity : Screen() {
             itemAnimator = null
             clipToPadding = false
         }
-        box.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // what just left the list, with the way back: over the end of the list, clear of the navigation bar as the list is
+        undoBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = GradientDrawable().apply { setColor(0xFF2B2B2B.toInt()); cornerRadius = d(8).toFloat() }
+            setPadding(d(16), d(6), d(8), d(6))
+        }
+        undoBar.addView(Ui.text(this, 15f, Color.WHITE).apply { setText(R.string.contact_deleted) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        undoBar.addView(Ui.link(this, getString(R.string.undo)).apply {
+            setTextColor(0xFF8FC3FF.toInt())
+            minHeight = d(40)
+            gravity = Gravity.CENTER
+            setPadding(d(12), 0, d(12), 0)
+            setOnClickListener { pending?.cancel(); pending = null; going = null; undoBar.visibility = View.GONE; load() } // from the server: the list may have changed since
+        })
+        val over = FrameLayout(this)
+        over.addView(list)
+        over.addView(undoBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        box.addView(over, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         page(header, box, list)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        leaving?.let { leaving = null; leave(it) }
+        if (changed) { changed = false; if (session.status == Session.Status.ONLINE) load() }
+    }
+
+    // leaving the screen: what waited for Undo is done now
+    override fun onStop() {
+        super.onStop()
+        settle(false)
     }
 
     override fun onOnline() = load()
 
+    /** [c] leaves the list at once; it is deleted on the server when Undo was not taken in time. */
+    private fun leave(c: Contact) {
+        settle(false)
+        going = c
+        contacts = contacts.filter { it.first.href != c.href }
+        val d = { v: Int -> Ui.dp(this, v) }
+        (undoBar.layoutParams as FrameLayout.LayoutParams).setMargins(d(12), 0, d(12), d(10) + list.paddingBottom)
+        undoBar.visibility = View.VISIBLE
+        render()
+        pending = scope.launch { delay(UNDO_MS); pending = null; settle(true) }
+    }
+
+    /** The deletion that waits for Undo is done now. With [here] this screen says so when the server refuses; without, it outlives the screen. */
+    private fun settle(here: Boolean) {
+        pending?.cancel()
+        pending = null
+        undoBar.visibility = View.GONE
+        val c = going ?: return
+        going = null
+        val fields = mapOf("href" to c.href, "etag" to c.etag)
+        if (!here) return session.later { session.hub("contacts.delete", fields) }
+        scope.launch {
+            try {
+                session.hub("contacts.delete", fields)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                load(e.message.orEmpty()) // it is still there: back in the list, with the reason
+            }
+        }
+    }
+
     /** A device saved or deleted a contact: the list is fetched again. */
     override fun onEvent(event: Event) { if (event.topic == "contacts") load() }
 
-    private fun load() {
+    private fun load(because: String = "") {
         loading?.cancel()
         loading = scope.launch {
-            error = ""
+            error = because
             render()
             try {
                 val list = session.hub("contacts.list").maps("contacts").map(Contact::of)
                 val byName = Collator.getInstance().apply { strength = Collator.PRIMARY } // Ä beside A
-                contacts = list.sortedWith { a, b -> byName.compare(a.name, b.name) }.map { c ->
+                // one that waits for its Undo stays out of the list
+                contacts = list.filter { it.href != going?.href }.sortedWith { a, b -> byName.compare(a.name, b.name) }.map { c ->
                     c to (listOf(c.name, c.org) + c.emails.map { it.value } + c.phones.map { it.value }).joinToString(" ").lowercase()
                 }
                 loaded = true
@@ -211,5 +283,12 @@ class ContactsActivity : Screen() {
 
     companion object {
         const val COLOR = 0xFF007DC9.toInt()
+        const val UNDO_MS = 5000L
+
+        /** A contact deleted on its own page: it leaves the list when this screen is back. */
+        var leaving: Contact? = null
+
+        /** A contact was saved: the list is loaded again. */
+        var changed = false
     }
 }
