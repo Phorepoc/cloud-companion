@@ -534,6 +534,23 @@ func (x *Conn) addr(j jid.JID) string {
 	return j.Localpart() + "=" + j.Domainpart()
 }
 
+// Peer is the name a conversation is filed under, however its address was written (bob@example.org, bob=example.org and
+// bob are one person); a group chat by the name it arrives from.
+func (x *Conn) Peer(peer string) string {
+	p := strings.TrimSpace(peer)
+	if strings.HasPrefix(p, "#") {
+		if r := x.room(p); r != nil {
+			return x.roomAddr(r.jid)
+		}
+		return p
+	}
+	j, err := x.target(p)
+	if err != nil {
+		return peer
+	}
+	return x.addr(j)
+}
+
 // target reads an address: "bob", "bob=example.org" or bob@example.org.
 func (x *Conn) target(peer string) (jid.JID, error) {
 	p := strings.TrimSpace(peer)

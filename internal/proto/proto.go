@@ -819,6 +819,7 @@ type ChatRes struct {
 	Convs    []ChatConv `cbor:"convs,omitempty"`
 	Messages []ChatMsg  `cbor:"messages,omitempty"`
 	Conns    []ChatConn `cbor:"conns,omitempty"`
+	Peer     string     `cbor:"peer,omitempty"` // send: the conversation the message was filed under
 	Err      string     `cbor:"err,omitempty"`
 }
 

@@ -330,6 +330,19 @@ func (m *Conn) userAddr(u id.UserID) string {
 
 func roomAddr(r id.RoomID) string { return strings.Replace(string(r), ":", "=", 1) }
 
+// Peer is the name a conversation is filed under, however its address was written (@bob:example.org, bob=example.org and
+// bob are one person). An alias stays as it was written: the room behind it is only known to the homeserver.
+func (m *Conn) Peer(peer string) string {
+	room, _, user := m.target(strings.TrimSpace(peer))
+	switch {
+	case user != "":
+		return m.userAddr(user)
+	case room != "":
+		return roomAddr(room)
+	}
+	return peer
+}
+
 // target reads an address: a room id, an alias, or a user.
 func (m *Conn) target(peer string) (room id.RoomID, alias id.RoomAlias, user id.UserID) {
 	p := strings.Replace(peer, "=", ":", 1)

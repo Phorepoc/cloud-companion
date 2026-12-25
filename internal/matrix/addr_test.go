@@ -36,4 +36,11 @@ func TestAddresses(t *testing.T) {
 	if _, a, _ := m.target("#team=example.org"); a != "#team:example.org" {
 		t.Fatalf("alias read as %q", a)
 	}
+	// what is written to someone is filed with what arrives from them
+	for in, want := range map[string]string{"@bob:example.org": "bob", " Bob ": "bob", "@bob:other.net": "bob=other.net", "bob=other.net": "bob=other.net",
+		"!abc:example.org": "!abc=example.org", "#team:example.org": "#team:example.org"} {
+		if p := m.Peer(in); p != want {
+			t.Fatalf("%q filed under %q, want %q", in, p, want)
+		}
+	}
 }

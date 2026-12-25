@@ -28,6 +28,12 @@ func TestAddresses(t *testing.T) {
 	if _, err := x.target("bad name="); !errors.Is(err, chat.ErrNoRoute) {
 		t.Fatalf("a bad address: %v", err)
 	}
+	// what is written to someone is filed with what arrives from them
+	for in, want := range map[string]string{"bob@example.org": "bob", " Bob ": "bob", "bob@other.net": "bob=other.net", "bob=other.net": "bob=other.net"} {
+		if p := x.Peer(in); p != want {
+			t.Fatalf("%q filed under %q, want %q", in, p, want)
+		}
+	}
 }
 
 // The settings: the address is needed, a server without a port gets 5222.

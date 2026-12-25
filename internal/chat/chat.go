@@ -50,6 +50,10 @@ type Option struct {
 // optioner is a Conn with choices for its rules.
 type optioner interface{ Options() []Option }
 
+// filer is a Conn that knows the one name the conversations with a peer are filed under, however its address was written
+// (bob@example.org and bob=example.org are one person).
+type filer interface{ Peer(peer string) string }
+
 // Hub holds the connections and routes between them.
 type Hub struct {
 	St     *store.Store
@@ -187,6 +191,7 @@ func (h *Hub) send(ctx context.Context, c Conn, from, peer, body, opt string) er
 		return err
 	}
 	if c.ID() != "sip" && c.ID() != "sms" { // the history of conversations (SMS keeps its own, devices are not chats)
+		peer = h.Filed(c.ID(), peer)
 		h.St.ChatLog(store.ChatLine{Conn: c.ID(), Peer: peer, Dir: "out", Body: body, Via: from})
 		h.changed(c.ID(), peer, "new")
 	}
@@ -194,6 +199,15 @@ func (h *Hub) send(ctx context.Context, c Conn, from, peer, body, opt string) er
 		h.notifyAll()
 	}
 	return nil
+}
+
+// Filed is the peer a conversation is filed under in the history: what arrives from someone and what is written to them
+// belong to one conversation, however the address was written.
+func (h *Hub) Filed(conn, peer string) string {
+	if f, ok := h.conn(conn).(filer); ok {
+		return f.Peer(peer)
+	}
+	return peer
 }
 
 // Address is how your devices write a peer of a connection, so that answering it routes back to the same connection: a phone

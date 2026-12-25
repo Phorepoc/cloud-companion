@@ -89,7 +89,7 @@ not stored as chats. A device that syncs `chat` uses one frame, `chat{id, op, â€
 | `list` | None | Every conversation, newest first, with `conn`, `label`, `peer`, `name`, `address` (the address to write to through the rules), `last`, `ts`, `seq` and `unread`. |
 | `thread` | `conn`, `peer`, `after`, `limit` | The conversation's messages with a `seq` greater than `after`, oldest first. |
 | `thread` | `conn`, `peer`, `before`, `limit` | The newest `limit` messages with a `seq` less than `before`, oldest first. With `before: -1`, the newest of all: a conversation is opened at its end and read further back. |
-| `send` | `conn`, `peer`, `body` | Sends the message on that connection regardless of the current rules, and stores it in the history. A `peer` with no history starts a conversation. |
+| `send` | `conn`, `peer`, `body` | Sends the message on that connection regardless of the current rules, and stores it in the history. A `peer` with no history starts a conversation. The answer's `peer` is the conversation the message was stored under: an address written another way (`@bob:example.org` for `bob`) belongs to the same one. |
 | `conns` | None | `conns`: the chat connections, each with `conn` and `label`. Text messages and your own devices are not among them. |
 | `read` | `conn`, `peer` | Marks the conversation as read on every device. |
 

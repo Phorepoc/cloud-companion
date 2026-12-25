@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -299,6 +300,9 @@ type fakeConn struct{ sent []string }
 
 func (*fakeConn) ID() string    { return "signal:me" }
 func (*fakeConn) Label() string { return "Signal" }
+
+// one person, however the number is written
+func (*fakeConn) Peer(peer string) string { return strings.ReplaceAll(peer, " ", "") }
 func (f *fakeConn) Send(_ context.Context, from, peer, body, _ string) error {
 	f.sent = append(f.sent, from+">"+peer+":"+body)
 	return nil
@@ -387,6 +391,15 @@ func TestChatHistoryForNodes(t *testing.T) {
 	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 13, Op: "list"})
 	if l := last[proto.ChatRes](t, pIO).Convs; len(l) != 3 || l[0].Peer != "+15550199" || l[0].LastDir != "out" || l[0].Unread != 0 {
 		t.Fatalf("a conversation that was started: %+v", l)
+	}
+	// written another way, the address is the same person: one conversation, and the device is told which
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 14, Op: "send", Conn: "signal:me", Peer: "+1 555 0199", Body: "and a second"})
+	if res := last[proto.ChatRes](t, pIO); res.Err != "" || res.Peer != "+15550199" {
+		t.Fatalf("where it was filed: %+v", res)
+	}
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 15, Op: "list"})
+	if l := last[proto.ChatRes](t, pIO).Convs; len(l) != 3 || l[0].Last != "and a second" {
+		t.Fatalf("one conversation for one person: %+v", l)
 	}
 }
 

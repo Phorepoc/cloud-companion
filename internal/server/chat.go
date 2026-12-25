@@ -67,6 +67,8 @@ func (s *session) chat(raw []byte) error {
 		cancel()
 		if err != nil {
 			res.Err = err.Error()
+		} else {
+			res.Peer = h.Filed(in.Conn, in.Peer)
 		}
 	case in.Op == "conns":
 		// where a conversation can be started: text messages have their own way, and your own devices are not chats
