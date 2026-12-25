@@ -706,6 +706,7 @@
     <string name="keep_waiting">Waiting for %1$s</string>
     <string name="you">You</string>
     <string name="mark_read">Mark as read</string>
+    <string name="not_marked_read">Not marked as read: %1$s</string>
     <string name="reply_not_sent">Your answer was not sent: %1$s</string>
     <string name="server_no_answer">The server did not answer.</string>
 </resources>

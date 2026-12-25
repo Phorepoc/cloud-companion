@@ -440,6 +440,12 @@ class FakeCloud {
                     "messages" to (if (f.long("after") < 0) emptyList() else smsLog.filter { it.long("seq") > f.long("after") }), "next" to 0L, "last" to (smsLog.maxOfOrNull { it.long("seq") } ?: 0L)))
             }
             if (f.str("t") == "hub" && f.str("op") == "mail.unread") { answer("hubres", mapOf("ok" to true, "mails" to unreadMail)); return }
+            if (f.str("t") == "hub" && f.str("op") == "mail.mark" && hub) {
+                if (hubRefuses.isNotEmpty()) { answer("hubres", mapOf("err" to hubRefuses)); return }
+                if (f.str("flag") == "read") unreadMail = unreadMail.filter { it.str("id") != f.str("id2") }
+                answer("hubres", mapOf("ok" to true))
+                return
+            }
             if (f.str("t") == "devices") webSocket.send(Fixtures.bytes(if (admin) "devicelist" else "error-admin").toByteString())
             if (f.str("t") == "hub" && hubRefuses.isNotEmpty() && (f.str("op").endsWith(".save") || f.str("op").endsWith(".delete"))) {
                 webSocket.send(Cbor.encode(mapOf("t" to "hubres", "id" to f.int("id"), "err" to hubRefuses)).toByteString())

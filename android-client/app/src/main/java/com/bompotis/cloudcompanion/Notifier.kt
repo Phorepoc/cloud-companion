@@ -119,22 +119,39 @@ class Notifier(private val ctx: Context) : News.Notices {
         for (n in active) if (n.id == SUMMARY && n.tag !in left) manager.cancel(n.tag, SUMMARY)
     }
 
-    override fun mail(tag: String, from: String, subject: String, ts: Long) {
+    override fun mail(tag: String, from: String, subject: String, ts: Long) = mail(tag, from, subject, ts, "")
+
+    // [problem]: why the message could not be marked read from here; the notice then says so, without sounding again
+    private fun mail(tag: String, from: String, subject: String, ts: Long, problem: String) {
         val read = Intent(ctx, MailReadActivity::class.java).putExtra("id", tag.removePrefix(News.MAIL + ":"))
-        manager.notify(tag, NOTICE, NotificationCompat.Builder(ctx, News.MAIL)
+        val extras = Bundle().apply { putString("from", from); putString("subject", subject); putString("ts", ts.toString()) }
+        val mark = PendingIntent.getBroadcast(ctx, 0,
+            Intent(ctx, Receiver::class.java).setAction(READ).setData(Uri.fromParts("notice", tag, null)).putExtras(extras),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val text = subject.ifEmpty { ctx.getString(R.string.no_subject) }
+        val b = NotificationCompat.Builder(ctx, News.MAIL)
             .setSmallIcon(R.drawable.ic_stat_mail)
             .setColor(MAIL_COLOR)
             .setContentTitle(from.ifEmpty { ctx.getString(R.string.no_sender) })
-            .setContentText(subject.ifEmpty { ctx.getString(R.string.no_subject) })
+            .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_EMAIL)
             .setWhen(if (ts > 0) ts * 1000 else System.currentTimeMillis())
             .setShowWhen(true)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(problem.isNotEmpty())
             .setGroup(News.MAIL)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(screen(tag, read))
-            .build())
+            .addAction(NotificationCompat.Action.Builder(null, ctx.getString(R.string.mark_read), mark)
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
+        if (problem.isNotEmpty()) b.setStyle(NotificationCompat.BigTextStyle().bigText(text + "\n" + ctx.getString(R.string.not_marked_read, problem)))
+        manager.notify(tag, NOTICE, b.build())
         summary(News.MAIL)
+    }
+
+    /** A mail that could not be marked read from its notice stays, and says why. */
+    fun notRead(tag: String, open: Map<String, String>, why: String) {
+        mail(tag, open["from"].orEmpty(), open["subject"].orEmpty(), open["ts"]?.toLongOrNull() ?: 0, why)
     }
 
     /** A notice whose answer could not be sent says so, and can be answered again. */
@@ -156,7 +173,7 @@ class Notifier(private val ctx: Context) : News.Notices {
         arrayOf(Intent(ctx, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), intent.setData(Uri.fromParts("notice", tag, null))),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** What the person does on a notification without opening the app: an answer, or marking the conversation read. */
+    /** What the person does on a notification without opening the app: an answer, or marking the conversation or the mail read. */
     class Receiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val app = CloudApp.get(context)
@@ -173,7 +190,11 @@ class Notifier(private val ctx: Context) : News.Notices {
                 } catch (e: ApiException) {
                     e.message.orEmpty()
                 }
-                if (failed.isNotEmpty()) app.push.notifier.notSent(tag, open["name"].orEmpty().ifEmpty { open["number"] ?: open["peer"].orEmpty() }, open, failed)
+                when {
+                    failed.isEmpty() -> {}
+                    tag.startsWith(News.MAIL + ":") -> app.push.notifier.notRead(tag, open, failed)
+                    else -> app.push.notifier.notSent(tag, open["name"].orEmpty().ifEmpty { open["number"] ?: open["peer"].orEmpty() }, open, failed)
+                }
                 pending.finish()
             }
         }

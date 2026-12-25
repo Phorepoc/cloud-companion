@@ -23,7 +23,7 @@ off there. The app stays connected.
 |---|---|---|
 | **Text messages** | A text that one of your phones received. Only on an admin device. | **Reply**, **Mark as read** |
 | **Chats** | A message on one of the chat accounts under **Connections**. | **Reply**, **Mark as read** |
-| **Mail** | A new unread message in an inbox. | |
+| **Mail** | A new unread message in an inbox. | **Mark as read** |
 
 A tap opens the conversation or the message. Each kind is a notification channel of its own: tap one on the
 **Notifications** page to switch it off, or to make it silent, in the phone's settings.
@@ -33,6 +33,8 @@ A tap opens the conversation or the message. Each kind is a notification channel
 - What you wrote yourself, on any device, is not announced.
 - What you read on another device goes from the phone's notifications. Android keeps a notification that you answered
   from in view, with your answer under it, until you dismiss it.
+- **Mark as read** marks the conversation or the mail as read on every device. If your server or the mailbox can't be
+  reached, the notification stays and says why.
 - Mail arrives within about a minute. Your server looks for new mail itself, and only while a phone is waiting for it.
 - If the app runs on the phone whose texts your server collects, that phone's own messaging app announces a text as
   well. Switch **Text messages** off there.

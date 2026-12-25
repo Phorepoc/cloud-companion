@@ -195,10 +195,13 @@ class News(private val session: Session, private val memory: Memory, private val
         read(tag, open)
     }
 
-    /** Marks the conversation of a notice read, on every device, and takes the notice away. */
+    /** Marks the conversation or the mail of a notice read, on every device, and takes the notice away. */
     suspend fun read(tag: String, open: Map<String, String>) {
-        if (tag.startsWith("$SMS:")) session.api { rest, c -> rest.smsRead(c, open["key"].orEmpty()) }
-        else session.chat("read", mapOf("conn" to open["conn"], "peer" to open["peer"]))
+        when {
+            tag.startsWith("$SMS:") -> session.api { rest, c -> rest.smsRead(c, open["key"].orEmpty()) }
+            tag.startsWith("$MAIL:") -> session.hub("mail.mark", mapOf("id2" to tag.removePrefix("$MAIL:"), "flag" to "read"))
+            else -> session.chat("read", mapOf("conn" to open["conn"], "peer" to open["peer"]))
+        }
         out.clear(tag)
     }
 

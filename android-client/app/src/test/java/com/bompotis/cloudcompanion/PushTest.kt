@@ -333,4 +333,30 @@ class PushTest {
         onMain { news.set(false) }
         assertTrue(shade.inView.isEmpty() && memory.numbers.isEmpty())
     }
+
+    @Test fun aMailIsMarkedReadFromItsNoticeForEveryDevice() {
+        cloud.unreadMail = listOf(mapOf("id" to "m1", "from" to "Ada Lovelace", "subject" to "Lunch on Friday?", "date" to "2026-03-01T10:00:00Z"))
+        val s = session()
+        val news = News(s, memory, shade, scope)
+        onMain { s.stayConnected(true); news.set(true) }
+        until("where things stand is noted") { memory.sets["mail"] == setOf("m1") }
+        cloud.unreadMail = listOf(mapOf("id" to "m3", "from" to "Grace Hopper", "subject" to "The report", "date" to "2026-03-03T10:00:00Z"),
+            mapOf("id" to "m2", "from" to "City Library", "subject" to "Your books are due", "date" to "2026-03-02T10:00:00Z")) + cloud.unreadMail
+        cloud.event("mail", "changed")
+        until("both are told") { shade.inView.keys == setOf("mail:m2", "mail:m3") }
+
+        cloud.received.clear()
+        onMain { news.read("mail:m2", emptyMap()) }
+        val mark = generateSequence { cloud.received.poll() }.first { it.str("t") == "hub" }
+        assertEquals("the message of the notice, and nothing else, is marked", listOf("mail.mark", "m2", "read"), listOf(mark.str("op"), mark.str("id2"), mark.str("flag")))
+        assertEquals("read on the server: read everywhere", listOf("m3", "m1"), cloud.unreadMail.map { it.str("id") })
+        assertEquals("its notice is gone, the other stays", setOf("mail:m3"), shade.inView.keys)
+
+        // the mail server refuses: the notice stays, and the person is told why
+        cloud.hubRefuses = "the mailbox cannot be reached"
+        val why = onMain { try { news.read("mail:m3", emptyMap()); "" } catch (e: com.bompotis.cloudcompanion.api.ApiException) { e.message.orEmpty() } }
+        assertEquals("the mailbox cannot be reached", why)
+        assertEquals(setOf("mail:m3"), shade.inView.keys)
+        assertEquals(listOf("m3", "m1"), cloud.unreadMail.map { it.str("id") })
+    }
 }
