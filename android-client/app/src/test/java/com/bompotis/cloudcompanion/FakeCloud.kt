@@ -49,6 +49,10 @@ class FakeCloud {
     @Volatile var hubRefuses = "" // what the hub answers a save or a delete with, when it refuses one
     @Volatile var password = false
     @Volatile var totp = false
+    @Volatile var recovery = ""       // the owner's recovery code; none while there is no owner
+    @Volatile var passkeys = 0
+    @Volatile var ownerStatus = true  // false: a server from before /passkey/status
+    @Volatile var recoverTries = 0
     @Volatile var board = false
     @Volatile var browser = true
 
@@ -139,6 +143,16 @@ class FakeCloud {
             if (j.optString("ticket") != "ticket-1") return bad(400, "The sign-in expired. Start again.")
             if (j.optString("code") != "123456") return bad(401, "That code did not work. Enter the current code from your authenticator app.")
             return json(200, JSONObject().put("dev", dev).put("key", Signer.hex(key)))
+        }
+        if (path == "/passkey/status" && ownerStatus) return json(200, JSONObject().put("owner", recovery.isNotEmpty()).put("passkeys", passkeys))
+        if (path == "/passkey/recover") {
+            val j = JSONObject(String(body))
+            recoverTries++
+            if (recoverTries > 8) return bad(429, "too many attempts, wait a minute")
+            // the server reads the code without its dashes and in any case
+            if (recovery.isEmpty() || j.optString("code").replace("-", "").uppercase() != recovery.replace("-", "")) return bad(403, "that recovery code did not work")
+            recovery = "WXYZ-2345-6789-ABCD" // it works once: the next one
+            return json(200, JSONObject().put("dev", dev).put("key", Signer.hex(key)).put("recovery", recovery))
         }
         // a ticket's address needs no signature
         if (path == "/phe/files/raw") {

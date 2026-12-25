@@ -27,7 +27,16 @@
     <string name="two_step_code">Code</string>
     <string name="verify">Verify</string>
     <string name="start_again">Start again</string>
-    <string name="needs_passkey">This server asks for a passkey as the second step, which this app cannot use. Pair with a code instead.</string>
+    <string name="needs_passkey">This server asks for a passkey as the second step, which this app cannot use. Use the recovery code or pair with a code instead.</string>
+    <string name="no_passkeys_here">This app cannot use passkeys. Use the recovery code or a pairing code.</string>
+    <string name="use_recovery">Use the recovery code instead</string>
+    <string name="hide_recovery">Hide the recovery code</string>
+    <string name="recovery_code">Recovery code</string>
+    <string name="recovery_sign_in">Sign in with the recovery code</string>
+    <string name="enter_recovery">Enter the recovery code.</string>
+    <string name="new_recovery_title">Save your recovery code</string>
+    <string name="new_recovery_text">You are signed in, and the code you entered is used up. This is the new one. If you lose your passkeys, it signs you in. It works once; a new one is shown each time you use it. Keep it somewhere safe, it is not shown again.</string>
+    <string name="saved_it">I saved it</string>
 
     <!-- home -->
     <string name="connected_to">Connected to %1$s</string>

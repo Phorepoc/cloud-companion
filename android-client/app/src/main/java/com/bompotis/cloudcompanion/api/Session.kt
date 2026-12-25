@@ -123,6 +123,20 @@ class Session(private val store: CredentialStore, private val http: OkHttpClient
         connect()
     }
 
+    /** Whether the server has an owner with a recovery code, and passkeys. A server that does not say has none. */
+    suspend fun owner(server: ServerAddress): Rest.Owner = withContext(Dispatchers.IO) {
+        try { Rest(http, server).owner() } catch (e: ApiException) { if (e.status == 0) throw e else Rest.Owner(false, 0) }
+    }
+
+    /** Signs in with the owner's recovery code, which is used up by it; returns the new code, to be shown once. */
+    suspend fun signInRecovery(server: ServerAddress, code: String): String {
+        val (c, next) = withContext(Dispatchers.IO) { Rest(http, server).recoverLogin(code.trim(), deviceName) }
+        drop()
+        adopt(server, c)
+        connect()
+        return next
+    }
+
     private fun adopt(server: ServerAddress, c: Creds) {
         address = server
         creds = c

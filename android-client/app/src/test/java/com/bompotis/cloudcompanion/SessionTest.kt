@@ -162,6 +162,35 @@ class SessionTest {
         assertEquals("contacts.list", cloud.next("hub").let { if (it.str("op") == "events.list") cloud.next("hub").str("op") else it.str("op") })
     }
 
+    @Test fun theRecoveryCodeSignsInOnceAndAnswersWithTheNextOne() = onMain {
+        val s = session()
+        // no owner yet, and a server that does not know the question: no recovery code is offered
+        assertFalse(s.owner(cloud.address).exists)
+        cloud.ownerStatus = false
+        assertFalse(s.owner(cloud.address).exists)
+        cloud.ownerStatus = true
+        cloud.recovery = "ABCD-EFGH-JKLM-NPQR"
+        cloud.passkeys = 2
+        s.owner(cloud.address).let { assertTrue(it.exists); assertEquals(2, it.passkeys) }
+        try { s.signInRecovery(cloud.address, "AAAA-AAAA-AAAA-AAAA"); fail("signed in") } catch (e: ApiException) { assertEquals(Rest.BAD_RECOVERY, e.message) }
+        assertEquals(Status.SIGNED_OUT, s.status)
+        assertNull(store.saved)
+        // typed in small letters with a space after it, as a hand types it
+        assertEquals("WXYZ-2345-6789-ABCD", s.signInRecovery(cloud.address, "abcd-efgh-jklm-npqr "))
+        until(Status.ONLINE)
+        assertEquals(cloud.dev, store.saved!!.creds.dev)
+        assertTrue(s.admin)
+        // used up: the same code does not work again, and the server stops a row of tries
+        val other = session()
+        try { other.signInRecovery(cloud.address, "ABCD-EFGH-JKLM-NPQR"); fail("signed in") } catch (e: ApiException) { assertEquals(Rest.BAD_RECOVERY, e.message) }
+        cloud.recoverTries = 8
+        try { other.signInRecovery(cloud.address, "ABCD-EFGH-JKLM-NPQR"); fail("signed in") } catch (e: ApiException) { assertEquals(Rest.TOO_MANY, e.message) }
+        // a server that is away is said as that
+        cloud.stop()
+        try { other.owner(cloud.address); fail("answered") } catch (e: ApiException) { assertEquals(Rest.UNREACHABLE, e.message) }
+        try { other.signInRecovery(cloud.address, "WXYZ-2345-6789-ABCD"); fail("signed in") } catch (e: ApiException) { assertEquals(Rest.UNREACHABLE, e.message) }
+    }
+
     @Test fun aContactIsSavedAndDeletedByItsAddressAndVersionAndARefusalIsSaid() = onMain {
         val s = session()
         s.pair(cloud.address, cloud.pairCode)

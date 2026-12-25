@@ -72,6 +72,23 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     fun totpLogin(ticket: String, code: String, name: String): Creds =
         adopt(open("POST", "/auth/login/totp", JSONObject().put("ticket", ticket).put("code", code).put("name", name)))
 
+    /** Whether the server has an owner, who then has a recovery code, and how many passkeys (internal/webui/auth.go). */
+    class Owner(val exists: Boolean, val passkeys: Int)
+
+    fun owner(): Owner = open("GET", "/passkey/status").let { Owner(it.optBoolean("owner"), it.optInt("passkeys")) }
+
+    /** Signs in with the owner's recovery code. The code is used up: the answer carries the new one, to be shown once. */
+    fun recoverLogin(code: String, name: String): Pair<Creds, String> {
+        val j = try { open("POST", "/passkey/recover", JSONObject().put("code", code).put("name", name)) } catch (e: ApiException) {
+            throw when (e.status) {
+                403 -> ApiException(BAD_RECOVERY, 403)
+                429 -> ApiException(TOO_MANY, 429)
+                else -> e
+            }
+        }
+        return adopt(j) to j.optString("recovery")
+    }
+
     private fun adopt(j: JSONObject): Creds {
         val dev = j.optString("dev")
         val key = j.optString("key")
@@ -268,6 +285,8 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     companion object {
         const val EXPIRED = "That could not be opened any more. Go back and open it again."
         const val UNREACHABLE = "Could not reach the server. Check the address and your connection."
+        const val BAD_RECOVERY = "That recovery code did not work. Check it and try again."
+        const val TOO_MANY = "Too many attempts. Wait a minute and try again."
 
         /**
          * The server answered with a certificate this phone does not trust: it has a new one (a server that makes its own

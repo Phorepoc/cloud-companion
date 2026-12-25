@@ -2,10 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -15,6 +22,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import com.bompotis.cloudcompanion.CloudApp
 import com.bompotis.cloudcompanion.R
 import com.bompotis.cloudcompanion.api.ApiException
@@ -27,7 +36,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Connecting the app to a server, as the web app's pairing page does it: the server's address, then the owner's user name
- * and password (with the authenticator code where the server asks for it), or a one-time pairing code.
+ * and password (with the authenticator code where the server asks for it), the owner's recovery code, or a one-time
+ * pairing code. A recovery code is used up by signing in: the next one is shown once, before the app goes on.
  */
 class ConnectActivity : Activity() {
     private val session: Session get() = CloudApp.get(this).session
@@ -35,6 +45,9 @@ class ConnectActivity : Activity() {
     private var step = STEP_ADDRESS
     private var server: ServerAddress? = null
     private var hasPassword = false
+    private var hasOwner = false      // the server has an owner, who has a recovery code
+    private var passkeys = 0
+    private var recoveryOpen = false
     private var ticket = ""
     private var busy = false
 
@@ -43,6 +56,13 @@ class ConnectActivity : Activity() {
     private lateinit var username: EditText
     private lateinit var password: EditText
     private lateinit var code: EditText
+    private lateinit var recovery: EditText
+    private lateinit var recoveryPart: LinearLayout
+    private lateinit var recoveryBox: LinearLayout
+    private lateinit var recoveryToggle: TextView
+    private lateinit var passkeyNote: TextView
+    private lateinit var newCodeStep: LinearLayout
+    private lateinit var newCode: TextView
     private lateinit var otp: EditText
     private lateinit var addressStep: LinearLayout
     private lateinit var signInStep: LinearLayout
@@ -96,6 +116,19 @@ class ConnectActivity : Activity() {
         passwordPart.addView(gap(password))
         passwordPart.addView(gap(go(R.string.sign_in, ::signIn), 16))
         signInStep.addView(passwordPart)
+        // the owner's recovery code, as the web app offers it; a passkey itself cannot be used here
+        recoveryPart = column()
+        passkeyNote = para(R.string.no_passkeys_here)
+        recoveryPart.addView(gap(passkeyNote, 20))
+        recoveryToggle = Ui.link(this, getString(R.string.use_recovery)).apply { setOnClickListener { recoveryOpen = !recoveryOpen; show(step, keepError = true) } }
+        recoveryPart.addView(gap(recoveryToggle, 8))
+        recoveryBox = column()
+        recovery = Ui.field(this, getString(R.string.recovery_code), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply { imeOptions = EditorInfo.IME_ACTION_GO }
+        onDone(recovery, ::recover)
+        recoveryBox.addView(gap(recovery, 4))
+        recoveryBox.addView(gap(go(R.string.recovery_sign_in, ::recover), 16))
+        recoveryPart.addView(recoveryBox)
+        signInStep.addView(recoveryPart)
         pairTitle = title(R.string.or_pair)
         signInStep.addView(gap(pairTitle, 24))
         pairText = para(R.string.pair_text)
@@ -117,14 +150,34 @@ class ConnectActivity : Activity() {
         secondStep.addView(Ui.link(this, getString(R.string.start_again)).apply { setOnClickListener { otp.setText(""); show(STEP_SIGN_IN) } })
         body.addView(secondStep)
 
+        // 4: the recovery code that replaces the one just used
+        newCodeStep = column()
+        newCodeStep.addView(gap(title(R.string.new_recovery_title), 4))
+        newCodeStep.addView(gap(para(R.string.new_recovery_text), 8))
+        newCode = Ui.text(this, 20f, Ui.TEXT, Typeface.MONOSPACE).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.04f
+            setTextIsSelectable(true)
+            setBackgroundResource(R.drawable.search_bg)
+            setPadding(d(12), d(16), d(12), d(16))
+        }
+        newCodeStep.addView(gap(newCode, 16))
+        newCodeStep.addView(Ui.link(this, getString(R.string.copy)).apply { setOnClickListener { copyCode() } })
+        newCodeStep.addView(gap(Ui.button(this, getString(R.string.saved_it)).apply { setOnClickListener { shownCode = ""; done() } }, 8))
+        body.addView(newCodeStep)
+
         setContentView(root)
         Ui.setupWindow(this, root, header.view, scroll)
 
         if (savedInstanceState != null) {
             server = savedInstanceState.getString("server")?.let { try { ServerAddress.parse(it) } catch (e: ServerAddress.Invalid) { null } }
             hasPassword = savedInstanceState.getBoolean("hasPassword")
+            hasOwner = savedInstanceState.getBoolean("hasOwner")
+            passkeys = savedInstanceState.getInt("passkeys")
+            recoveryOpen = savedInstanceState.getBoolean("recoveryOpen")
             ticket = savedInstanceState.getString("ticket", "")
             step = if (server == null) STEP_ADDRESS else savedInstanceState.getInt("step")
+            if (step == STEP_NEW_CODE && shownCode.isEmpty()) step = STEP_SIGN_IN
         } else if (session.error.isNotEmpty()) {
             say(session.error) // signed out from another device: why the app is here again
         }
@@ -135,13 +188,17 @@ class ConnectActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putString("server", server?.text)
         outState.putBoolean("hasPassword", hasPassword)
+        outState.putBoolean("hasOwner", hasOwner)
+        outState.putInt("passkeys", passkeys)
+        outState.putBoolean("recoveryOpen", recoveryOpen)
         outState.putString("ticket", ticket)
         outState.putInt("step", step)
     }
 
     override fun onStart() {
         super.onStart()
-        if (session.status != Session.Status.SIGNED_OUT && session.creds != null) done()
+        // signed in already: on, unless the new recovery code is still to be read
+        if (session.status != Session.Status.SIGNED_OUT && session.creds != null) { if (shownCode.isEmpty()) done() else show(STEP_NEW_CODE) }
     }
 
     override fun onDestroy() {
@@ -155,9 +212,36 @@ class ConnectActivity : Activity() {
         addressStep.visibility = if (s == STEP_ADDRESS) View.VISIBLE else View.GONE
         signInStep.visibility = if (s == STEP_SIGN_IN) View.VISIBLE else View.GONE
         secondStep.visibility = if (s == STEP_SECOND) View.VISIBLE else View.GONE
+        newCodeStep.visibility = if (s == STEP_NEW_CODE) View.VISIBLE else View.GONE
+        holdBack(s == STEP_NEW_CODE)
+        newCode.text = shownCode
+        recoveryPart.visibility = if (hasOwner) View.VISIBLE else View.GONE
+        passkeyNote.visibility = if (passkeys > 0) View.VISIBLE else View.GONE
+        recoveryBox.visibility = if (recoveryOpen) View.VISIBLE else View.GONE
+        recoveryToggle.setText(if (recoveryOpen) R.string.hide_recovery else R.string.use_recovery)
         serverLine.text = getString(R.string.server_is, server?.text.orEmpty())
         passwordPart.visibility = if (hasPassword) View.VISIBLE else View.GONE
-        pairTitle.setText(if (hasPassword) R.string.or_pair else R.string.pair_title)
+        pairTitle.setText(if (hasPassword || hasOwner) R.string.or_pair else R.string.pair_title)
+    }
+
+    // The new recovery code is shown once: Back does not take it away, "I saved it" does (the web app's dialog stays too).
+    private var held = false
+    private val heldBack: Any? = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { } else null
+
+    private fun holdBack(on: Boolean) {
+        if (on == held) return
+        held = on
+        if (Build.VERSION.SDK_INT >= 33) {
+            val cb = heldBack as OnBackInvokedCallback
+            if (on) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb) else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
+        }
+    }
+
+    // Android 12: Back comes here (13 and later use the callback above)
+    @SuppressLint("GestureBackNavigation")
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (!held) super.onBackPressed()
     }
 
     private fun say(message: String) {
@@ -187,6 +271,10 @@ class ConnectActivity : Activity() {
         if (LocalNetwork.needed(this, a)) return@run requestPermissions(arrayOf(LocalNetwork.PERMISSION), 1) // asked once, before the first request
         // the server says whether it has a password to sign in with; this is also the check that it is there at all
         hasPassword = try { session.hasPassword(a) } catch (e: ApiException) { if (e.status == 0) throw e else false }
+        val owner = session.owner(a)
+        hasOwner = owner.exists
+        passkeys = owner.passkeys
+        recoveryOpen = false
         server = a
         show(STEP_SIGN_IN)
     }
@@ -207,6 +295,23 @@ class ConnectActivity : Activity() {
         done()
     }
 
+    private fun recover() = run {
+        val a = server ?: return@run
+        if (recovery.text.isBlank()) return@run say(getString(R.string.enter_recovery))
+        val next = session.signInRecovery(a, recovery.text.toString())
+        recovery.setText("")
+        if (next.isEmpty()) return@run done()
+        shownCode = next
+        show(STEP_NEW_CODE)
+    }
+
+    // marked as a secret, so that the phone does not show it in its clipboard preview (Android 13 and later have one)
+    private fun copyCode() {
+        val clip = ClipData.newPlainText(getString(R.string.recovery_code), shownCode)
+        if (Build.VERSION.SDK_INT >= 33) clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    }
+
     private fun pair() = run {
         val a = server ?: return@run
         if (code.text.isBlank()) return@run say(getString(R.string.enter_code))
@@ -223,5 +328,9 @@ class ConnectActivity : Activity() {
         const val STEP_ADDRESS = 0
         const val STEP_SIGN_IN = 1
         const val STEP_SECOND = 2
+        const val STEP_NEW_CODE = 3
+
+        /** The new recovery code while it is on the screen: kept here, not in the state Android saves for the screen. */
+        var shownCode = ""
     }
 }

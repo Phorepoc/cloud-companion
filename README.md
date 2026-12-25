@@ -215,6 +215,9 @@ To connect the app:
    code: **Settings → Pair a new device** in the web app, or `docker exec phe-cloud phecloud paircode --admin` on the
    server. Text messages and the server's own pages are shown only to an admin device.
 
+The app cannot sign in with a passkey. If passkeys are all you set up, use your recovery code: the app shows the new
+code that replaces it, once.
+
 The app keeps its device key encrypted on the phone and stays connected only while it is open. **Disconnect** on Home
 makes the app forget the server; to remove the device from the server as well, use **Settings → Devices** in the web
 app.
