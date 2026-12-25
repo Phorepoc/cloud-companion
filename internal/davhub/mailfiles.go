@@ -110,7 +110,7 @@ func (c *Client) blob(acc, blobID string) (io.ReadCloser, error) {
 	c.auth(req)
 	// no overall time limit here: a large file takes as long as its reader does; the caller closes it
 	hc := &http.Client{Transport: c.HTTP.Transport}
-	resp, err := hc.Do(req)
+	resp, err := c.reach(hc, req)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +302,7 @@ func (c *Client) MailUpload(name string, r io.Reader) (proto.MailFile, error) {
 	c.auth(req)
 	req.Header.Set("Content-Type", typeByName(name))
 	hc := &http.Client{Transport: c.HTTP.Transport, Timeout: 2 * time.Minute}
-	resp, err := hc.Do(req)
+	resp, err := c.reach(hc, req)
 	if err != nil {
 		return proto.MailFile{}, err
 	}

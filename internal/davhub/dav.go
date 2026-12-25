@@ -57,7 +57,7 @@ func (c *Client) do(method, p string, body string, hdr map[string]string) (int, 
 	for k, v := range hdr {
 		req.Header.Set(k, v)
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := c.reach(c.HTTP, req)
 	if err != nil {
 		return 0, nil, nil, err
 	}
@@ -128,6 +128,9 @@ func (c *Client) get(href string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
+	if st == 404 {
+		return "", "", errGone
+	}
 	if st != 200 {
 		return "", "", fmt.Errorf("hub: HTTP %d", st)
 	}
@@ -171,7 +174,7 @@ func (c *Client) SaveContact(ct proto.Contact) (proto.Contact, error) {
 		return ct, err
 	}
 	if st == 412 {
-		return ct, errors.New("This contact was changed on another device, so this edit wasn't saved. The newer version is shown now")
+		return ct, &Problem{Conflict, "This contact was changed on another device, so this edit wasn't saved. The newer version is shown now"}
 	}
 	if st != 201 && st != 204 && st != 200 {
 		return ct, fmt.Errorf("hub: HTTP %d", st)
@@ -196,7 +199,14 @@ func (c *Client) Delete(kind, href, etag string) error {
 		return err
 	}
 	if st == 412 {
-		return errors.New("This was changed on another device, so it wasn't deleted. The newer version is shown now")
+		// the hub answers the same for what was changed and for what is not there any more: which of the two it is, is asked
+		if st, _, _, err := c.do("GET", href, "", nil); err == nil && st == 404 {
+			return errGoneAlready
+		}
+		return &Problem{Conflict, "This was changed on another device, so it wasn't deleted. The newer version is shown now"}
+	}
+	if st == 404 {
+		return errGoneAlready
 	}
 	if st != 204 && st != 200 {
 		return fmt.Errorf("hub: HTTP %d", st)
@@ -273,7 +283,7 @@ func (c *Client) SaveEvent(e proto.Event) (proto.Event, error) {
 		return e, err
 	}
 	if st == 412 {
-		return e, errors.New("This event was changed on another device, so this edit wasn't saved. The newer version is shown now")
+		return e, &Problem{Conflict, "This event was changed on another device, so this edit wasn't saved. The newer version is shown now"}
 	}
 	if st != 201 && st != 204 && st != 200 {
 		return e, fmt.Errorf("hub: HTTP %d", st)

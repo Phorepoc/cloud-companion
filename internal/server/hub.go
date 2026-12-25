@@ -27,7 +27,7 @@ func (s *session) hubRequest(raw []byte) error {
 	res := proto.HubRes{T: proto.THubRes, ID: h.ID}
 	fail := func(err error) error {
 		s.log.Warn("hub request failed", "op", h.Op, "err", err)
-		res.Err = err.Error()
+		res.Err, res.Code = err.Error(), davhub.Code(err)
 		return s.c.send(res)
 	}
 	hub := s.srv.Hub

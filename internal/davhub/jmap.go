@@ -35,7 +35,7 @@ func (c *Client) call(using []string, calls ...[]any) ([]json.RawMessage, error)
 		req.SetBasicAuth(c.Owner, c.Pass)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.HTTP.Do(req)
+	resp, err := c.reach(c.HTTP, req)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func (c *Client) mailAccount() (string, error) {
 	} else {
 		req.SetBasicAuth(c.Owner, c.Pass)
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := c.reach(c.HTTP, req)
 	if err != nil {
 		return "", err
 	}

@@ -73,7 +73,7 @@ func (c *Client) MailImport(folderID string, raw []byte, seen bool, received tim
 	req, _ := http.NewRequest("POST", c.URL+"/jmap/upload/"+url.PathEscape(acc)+"/", bytes.NewReader(raw))
 	c.auth(req)
 	req.Header.Set("Content-Type", "message/rfc822")
-	resp, err := c.HTTP.Do(req)
+	resp, err := c.reach(c.HTTP, req)
 	if err != nil {
 		return "", err
 	}

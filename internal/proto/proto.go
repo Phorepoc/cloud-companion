@@ -504,6 +504,7 @@ type HubRes struct {
 	ID       int           `cbor:"id"`
 	OK       bool          `cbor:"ok"`
 	Err      string        `cbor:"err,omitempty"`
+	Code     string        `cbor:"code,omitempty"` // with Err, its kind for an app to act on: "conflict", "gone" or "away" (davhub.Problem)
 	Contacts []Contact     `cbor:"contacts,omitempty"`
 	Events   []Event       `cbor:"events,omitempty"`
 	Contact  *Contact      `cbor:"contact,omitempty"`

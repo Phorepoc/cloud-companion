@@ -184,6 +184,43 @@ func TestHubFrames(t *testing.T) {
 	}
 }
 
+// what an app acts on without reading the words: the kind of failure goes with the answer
+func TestHubAnswersSayTheKindOfFailure(t *testing.T) {
+	status := 412
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" && status == 412 {
+			io.WriteString(w, vcardA)
+			return
+		}
+		w.WriteHeader(status)
+	}))
+	hub := &davhub.Client{URL: srv.URL, Owner: "owner@hub.lan", Token: "tok", HTTP: srv.Client()}
+	href := "/dav/card/owner%40hub.lan/default/a1.vcf"
+	edit := proto.Hub{Op: "contacts.save", Contact: &proto.Contact{Href: href, ETag: `"e1"`, Name: "Ada King"}}
+	if r := ask(t, false, hub, edit); r.OK || r.Code != "conflict" || !strings.Contains(r.Err, "changed on another device") {
+		t.Errorf("an edit of a contact changed elsewhere: %+v", r)
+	}
+	if r := ask(t, false, hub, proto.Hub{Op: "contacts.delete", Href: href, ETag: `"e1"`}); r.OK || r.Code != "conflict" {
+		t.Errorf("a delete of a contact changed elsewhere: %+v", r)
+	}
+	status = 404
+	if r := ask(t, false, hub, edit); r.OK || r.Code != "gone" || !strings.Contains(r.Err, "deleted on another device") {
+		t.Errorf("an edit of a contact deleted elsewhere: %+v", r)
+	}
+	if r := ask(t, false, hub, proto.Hub{Op: "contacts.delete", Href: href, ETag: `"e1"`}); r.OK || r.Code != "gone" {
+		t.Errorf("a delete of a contact deleted elsewhere: %+v", r)
+	}
+	srv.Close()
+	for _, op := range []string{"contacts.list", "events.list", "mail.folders", "mail.list"} {
+		if r := ask(t, false, hub, proto.Hub{Op: op}); r.OK || r.Code != "away" || !strings.HasPrefix(r.Err, "Mail, contacts and calendar can't be reached") {
+			t.Errorf("%s with the hub away: %+v", op, r)
+		}
+	}
+	if r := ask(t, false, hub, proto.Hub{Op: "contacts.save", Contact: &proto.Contact{Name: " "}}); r.OK || r.Code != "" {
+		t.Errorf("a refusal of another kind has no code: %+v", r)
+	}
+}
+
 func TestHubMailActions(t *testing.T) {
 	var puts []string
 	srv := fakeHub(&puts)
