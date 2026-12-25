@@ -69,19 +69,22 @@ class Distributor(private val session: Session, private val regs: Regs, private 
     fun set(enabled: Boolean) {
         if (on == enabled) return
         on = enabled
-        if (!enabled) {
-            regs.all().forEach { regs.remove(it.token); apps.unregistered(it.app, it.token) }
-            regs.purge = true
-        }
+        if (!enabled) drop()
         scope.launch { settle() }
+    }
+
+    // Every app is told that its registrations are gone; the server is told in [settle]. An app that registers after
+    // this was switched on again is new: the person is told.
+    private fun drop() {
+        regs.all().forEach { regs.remove(it.token); regs.know(it.app, false); apps.unregistered(it.app, it.token) }
+        regs.purge = true
     }
 
     /** Off, and the server is told before the app leaves it for good ("Disconnect"), if it can be told within a few seconds. */
     suspend fun leave() {
         if (!on && !regs.purge) return
         on = false
-        regs.all().forEach { regs.remove(it.token); apps.unregistered(it.app, it.token) }
-        regs.purge = true
+        drop()
         withTimeoutOrNull(5000) { settle() }
     }
 

@@ -241,7 +241,9 @@ class DistributorTest {
         assertTrue(d.all().isEmpty())
 
         // disconnected from the server: the apps hear that their addresses are gone
+        phone.got.clear()
         onMain { d.set(true); d.register("org.mail", "t5", "", "") }
+        assertEquals("switched on again, an app that comes back is told of again", "org.mail joined", phone.got.first())
         phone.got.clear()
         onMain { d.leave() }
         assertEquals(listOf("org.mail t5 unregistered"), phone.got)
