@@ -80,9 +80,13 @@ func (s *session) smsHistory(raw []byte) error {
 	if in.Limit <= 0 || in.Limit > 500 {
 		in.Limit = 500
 	}
+	res.Last = s.srv.Store.SMSMaxID()
+	if in.After < 0 { // only where the history ends now: a device that wants what comes from here on, not what was
+		return s.c.send(res)
+	}
 	ms := s.srv.Store.SMSHistory(in.After, in.Limit)
 	for _, m := range ms {
-		res.Messages = append(res.Messages, proto.SMSStored{Seq: m.ID, Dev: m.Device, ID: m.DevMsgID, Number: m.Number, Dir: m.Dir, Body: m.Body, TS: m.TS, Status: m.Status, Unread: m.Unread})
+		res.Messages = append(res.Messages, proto.SMSStored{Seq: m.ID, Dev: m.Device, ID: m.DevMsgID, Number: m.Number, Key: m.Key, Dir: m.Dir, Body: m.Body, TS: m.TS, Status: m.Status, Unread: m.Unread})
 	}
 	if len(ms) == in.Limit {
 		res.Next = ms[len(ms)-1].ID

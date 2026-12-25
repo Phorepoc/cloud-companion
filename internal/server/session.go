@@ -12,6 +12,7 @@ import (
 	"math"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/phorepoc/cloud-companion/internal/browser"
@@ -68,6 +69,8 @@ type session struct {
 	pub     []proto.TabInfo // the tab list as last sent to this device
 	opts    tiles.Options   // the per-device byte budget
 	nd      nodeState       // what the device announced (node.go)
+	heard   atomic.Int64    // when the device's last frame was read (Unix nanoseconds)
+	pace    chan int        // the seconds between beats the device last asked for (beat.go)
 	loaded  bool
 
 	tabs   map[int]*tab

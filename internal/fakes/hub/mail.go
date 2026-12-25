@@ -220,8 +220,9 @@ func (s *Server) jmap(w http.ResponseWriter, r *http.Request) {
 			res = map[string]any{"list": list}
 		case "Email/query":
 			var f struct {
-				InMailbox string `json:"inMailbox"`
-				Text      string `json:"text"`
+				InMailbox  string `json:"inMailbox"`
+				Text       string `json:"text"`
+				NotKeyword string `json:"notKeyword"`
 			}
 			json.Unmarshal(a["filter"], &f)
 			var pos, limit int
@@ -230,7 +231,7 @@ func (s *Server) jmap(w http.ResponseWriter, r *http.Request) {
 			var found []*mail
 			text := strings.ToLower(f.Text)
 			for _, m := range s.mails {
-				if (f.InMailbox == "" || m.Boxes[f.InMailbox]) && (text == "" || strings.Contains(strings.ToLower(m.Subject+"\n"+m.Text+"\n"+m.From[0].Name+"\n"+m.From[0].Email), text)) {
+				if (f.InMailbox == "" || m.Boxes[f.InMailbox]) && (f.NotKeyword == "" || !m.Keywords[f.NotKeyword]) && (text == "" || strings.Contains(strings.ToLower(m.Subject+"\n"+m.Text+"\n"+m.From[0].Name+"\n"+m.From[0].Email), text)) {
 					found = append(found, m)
 				}
 			}

@@ -81,6 +81,8 @@ func (s *session) hubRequest(raw []byte) error {
 		res.Folders, err = hub.MailFolders()
 	case "mail.list":
 		res.Mails, res.Total, err = hub.MailList(h.Folder, h.Pos, h.Search)
+	case "mail.unread":
+		res.Mails, err = hub.MailUnread(MailNews)
 	case "mail.read":
 		if h.Pics { // asked for, for this message, this once
 			res.Mail, err = hub.MailReadPictures(context.Background(), h.ID2, pictures)
@@ -146,6 +148,8 @@ func (s *session) hubRequest(raw []byte) error {
 		s.srv.publishExcept(s, "contacts", "changed", nil)
 	case "events.save", "events.delete":
 		s.srv.publishExcept(s, "calendar", "changed", nil)
+	case "mail.mark", "mail.move", "mail.delete":
+		s.srv.mailLook() // read here: the other devices take their notification away now
 	}
 	return nil
 }

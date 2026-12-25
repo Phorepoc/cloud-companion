@@ -12,6 +12,8 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -269,6 +271,61 @@ func (c *Client) MailList(folder string, pos int, search string) ([]proto.MailIt
 		out = append(out, e.item())
 	}
 	return out, q.Total, nil
+}
+
+// inboxFolder is how the connectors name the folder an outside account's inbox is imported into ("<account> / INBOX",
+// internal/connectors/mail.go).
+var inboxFolder = regexp.MustCompile(`(?i)^.+ / INBOX$`)
+
+// MailUnread returns the unread messages of every inbox, the hub's own and each outside account's, newest first, at most
+// limit: what a device tells its user is new.
+func (c *Client) MailUnread(limit int) ([]proto.MailItem, error) {
+	folders, err := c.MailFolders()
+	if err != nil {
+		return nil, err
+	}
+	acc, err := c.mailAccount()
+	if err != nil {
+		return nil, err
+	}
+	var calls [][]any
+	for _, f := range folders {
+		if f.Role != "inbox" && !inboxFolder.MatchString(f.Name) {
+			continue
+		}
+		q := "q" + strconv.Itoa(len(calls))
+		calls = append(calls,
+			[]any{"Email/query", map[string]any{"accountId": acc, "filter": map[string]any{"inMailbox": f.ID, "notKeyword": "$seen"},
+				"sort": []map[string]any{{"property": "receivedAt", "isAscending": false}}, "limit": limit}, q},
+			[]any{"Email/get", map[string]any{"accountId": acc, "#ids": map[string]any{"resultOf": q, "name": "Email/query", "path": "/ids"},
+				"properties": []string{"id", "subject", "from", "receivedAt", "preview", "keywords", "hasAttachment"}}, "g" + q})
+	}
+	out := []proto.MailItem{}
+	if len(calls) == 0 {
+		return out, nil
+	}
+	rs, err := c.call([]string{capCore, capMail}, calls...)
+	if err != nil {
+		return nil, err
+	}
+	for i := 1; i < len(rs); i += 2 {
+		var g struct {
+			List []jmapEmail `json:"list"`
+		}
+		if err := result(rs[i], &g); err != nil {
+			return nil, err
+		}
+		for _, e := range g.List {
+			if !e.Keywords["$seen"] {
+				out = append(out, e.item())
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Date > out[j].Date })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 var (

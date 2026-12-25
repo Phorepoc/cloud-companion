@@ -37,6 +37,7 @@ const (
 	TDone        = "done"      // S->C  end of one update
 	TPing        = "ping"
 	TPong        = "pong"
+	TBeat        = "beat"        // both  a device that stays connected asks for a frame at intervals and answers each (Beat)
 	TFocus       = "focus"       // S->C  what has keyboard focus after an update
 	TDialog      = "dialog"      // S->C  a JavaScript alert/confirm/prompt/beforeunload is waiting
 	TDialogReply = "dialogreply" // C->S
@@ -61,6 +62,14 @@ const (
 
 type Header struct {
 	T string `cbor:"t"`
+}
+
+// Beat keeps an idle connection alive at a pace its device chooses (docs/nodes.md). The device sends Every, in seconds, and
+// from then on the server sends an empty beat that often; the device answers each with Ack. Every 0 stops them.
+type Beat struct {
+	T     string `cbor:"t"`
+	Every int    `cbor:"every,omitempty"`
+	Ack   bool   `cbor:"ack,omitempty"`
 }
 
 type Challenge struct {
@@ -738,6 +747,7 @@ type SMSStored struct {
 	Dev    string `cbor:"dev"` // the phone that has it
 	ID     string `cbor:"id"`  // that phone's own id for it
 	Number string `cbor:"number"`
+	Key    string `cbor:"key"` // the conversation, as /sms/read and /sms/thread name it
 	Dir    string `cbor:"dir"`
 	Body   string `cbor:"body"`
 	TS     int64  `cbor:"ts"`
@@ -750,6 +760,7 @@ type SMSHistoryRes struct {
 	ID       int         `cbor:"id"`
 	Messages []SMSStored `cbor:"messages"`
 	Next     int64       `cbor:"next"`
+	Last     int64       `cbor:"last"` // the newest stored message's seq, whatever was asked for
 	Err      string      `cbor:"err,omitempty"`
 }
 

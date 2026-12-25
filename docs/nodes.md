@@ -22,6 +22,8 @@ refuses anything it did not allow.
 | `cmd` | Device to server | `id` (chosen by the sender), `to`, `cap`, `args` |
 | `cmd` | Server to device | `id` (chosen by the server), `from`, `from_name`, `cap`, `args` |
 | `cmdres` | Both directions | `id`, `ok`, `err`, `data` |
+| `beat` | Device to server | `every` (seconds between beats; 0 stops them), or `ack` to answer a beat |
+| `beat` | Server to device | None |
 
 Send `node` after `hello`, and again whenever the user changes what the device allows. Names are lower case, in the form
 `topic` or `topic.action`, with letters, digits, `.` and `-`, and at most 40 characters.
@@ -34,6 +36,17 @@ Send `node` after `hello`, and again whenever the user changes what the device a
 - `event` is sent to the connected devices that announced the topic. When a device announces what it allows, every device
   receives the event `nodes`/`changed`.
 
+## Staying connected
+
+A device that stays connected while nobody uses it, such as a phone that waits for notifications, sends `beat` with `every`.
+The server then sends an empty `beat` at that interval, between 20 seconds and 30 minutes, and the device answers each with
+`beat{ack: true}`. Beats keep routers, mobile networks and proxies from dropping the connection as idle, and a sleeping phone
+needs no timer of its own for them. If a beat is still unanswered when the next one is due, the server closes the
+connection. A server that supports this lists `beat` in the `features` of its `welcome` frame.
+
+After a gap, a device asks for what it missed: `smshistory` and the chat operations `list` and `thread` page by `seq`, and
+the hub operation `mail.unread` lists the unread messages of every inbox, newest first, at most 50.
+
 ## Topics and commands
 
 | Topic | Kind | Data | Sent when |
@@ -45,6 +58,7 @@ Send `node` after `hello`, and again whenever the user changes what the device a
 | `calendar` | `changed` | None | A device saved or deleted an event. |
 | `media.play` | `play` | `from`, `name`, `paths`, `index` | Music was sent to this device with `POST /phe/music/cast` while it was connected and allowed it. The device plays it immediately. `from` is the sending device and `name` is its name. |
 | `media.play` | `control` | `from`, `op` | `POST /phe/music/control` was called. The device applies `pause`, `resume`, `next`, `prev` or `stop` to what it is playing. |
+| `mail` | `changed` | None | The unread mail of the inboxes changed: a message arrived, or one was read, moved or deleted on any device or in a mail app. The server checks once a minute while a device that syncs `mail` is connected. The device asks for the list with the hub operation `mail.unread`. |
 | `feeds` | `changed` | None | The feeds, or the read and starred marks, changed on another device (through `/phe/feeds/...`, or `feeds.read` in a browser). The device fetches them again. |
 
 | Command | Description | Result data |
@@ -57,9 +71,11 @@ Send `node` after `hello`, and again whenever the user changes what the device a
 - When a message is read on the phone, the next `sms` frame lists the phone's message IDs in `read`. When a message is read
   in the web app, the app calls `POST /sms/read {key}`. In both cases, every device that syncs `sms` receives
   `event{topic:"sms", kind:"read", data:{key}}`, once for each conversation that changed.
-- `smshistory{id, after, limit}` returns `smshistoryres{id, messages, next}` and pages through every stored message from any
-  phone, except queued outgoing messages, so that a new phone can restore its texts. It is available only to a device that
-  lists `sms` in its `sync` field, which the user turns on on that device.
+- `smshistory{id, after, limit}` returns `smshistoryres{id, messages, next, last}` and pages through every stored message from
+  any phone, except queued outgoing messages, so that a new phone can restore its texts. Each message carries its `seq` and
+  the `key` of its conversation. `last` is the `seq` of the newest stored message; with `after: -1` the answer holds `last`
+  and no messages, for a device that only wants what arrives from now on. It is available only to a device that lists `sms`
+  in its `sync` field, which the user turns on on that device.
 
 ## Chat history
 

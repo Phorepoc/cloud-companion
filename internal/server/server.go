@@ -27,7 +27,8 @@ import (
 // servers before it stopped at 1600. "openzoom": Open carries the scale, so that a page is not drawn at 100% first and again at the scale.
 // "mailfiles": a message's files are listed, read (GET /phe/mail/file) and sent (POST /phe/mail/upload, mail.send's files);
 // "mailpics": mail.read puts a message's pictures in its formatted view when asked (Hub.Pics).
-var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics"}
+// "beat": the server keeps an idle connection alive at the pace its device asks for (beat.go).
+var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat"}
 
 type Server struct {
 	Store   *store.Store
@@ -37,6 +38,8 @@ type Server struct {
 	Sender  MailSender     // connected mail accounts that can relay outgoing mail; nil when there are none
 	Chat    *chat.Hub      // the chat connections and their routing (docs/messaging.md)
 	reg     registry
+	mailMu  sync.Mutex
+	mailNow chan struct{} // a nudge for WatchMail: look now (mail.go)
 	cmds    cmdTable
 	fails   authFails
 }
@@ -121,7 +124,8 @@ func (s *Server) ServeConn(fio FrameIO, remote string) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ses := &session{srv: s, c: c, log: log, dev: dev, admin: admin, done: make(chan struct{}), dialogs: map[int]chan dialogAnswer{}, ops: make(chan func(ctx context.Context) error, 4)}
+	ses := &session{srv: s, c: c, log: log, dev: dev, admin: admin, done: make(chan struct{}), dialogs: map[int]chan dialogAnswer{}, ops: make(chan func(ctx context.Context) error, 4),
+		pace: make(chan int, 1)}
 	ses.devName = s.Store.DeviceName(dev)
 	s.register(ses)
 	defer s.unregister(ses)
@@ -129,6 +133,7 @@ func (s *Server) ServeConn(fio FrameIO, remote string) {
 
 	reqs := make(chan frameMsg, reqQueue)
 	ses.queued = func() int { return len(reqs) }
+	go ses.beats(ctx, func() { fio.Close() })
 	go func() {
 		defer close(reqs)
 		if err := readFrames(ctx, fio, c, ses, reqs); err != nil {
@@ -172,6 +177,7 @@ const reqQueue = 1024
 // fails (the error) or ctx ends (nil). That loop can be held for a long time by one request: a page that loads slowly, a
 // page dialog nobody has answered yet. Two kinds of frame must not wait behind it and are answered here:
 //   - a dialog's reply, which is what such a request waits for;
+//   - a beat (beat.go): it says the device is there, whatever else waits;
 //   - a ping: its answer tells the other side that the connection is alive, and the web app closes a connection that does
 //     not answer within seconds (web/src/cloud.ts). The pong is written by a goroutine of its own, so a writer that is
 //     stuck (the other side reads nothing) holds back neither the reading nor a dialog's reply; pings that arrive while a
@@ -193,7 +199,11 @@ func readFrames(ctx context.Context, fio FrameIO, c *conn, ses *session, reqs ch
 		if err != nil {
 			return err
 		}
+		ses.heard.Store(time.Now().UnixNano())
 		switch t {
+		case proto.TBeat:
+			ses.beat(raw)
+			continue
 		case proto.TDialogReply:
 			ses.dialogReply(raw)
 			continue
