@@ -49,7 +49,12 @@ func (s *session) chat(raw []byte) error {
 			in.Limit = 500
 		}
 		res.Messages = []proto.ChatMsg{}
-		for _, m := range s.srv.Store.ChatThread(in.Conn, in.Peer, in.After, in.Limit) {
+		lines := s.srv.Store.ChatThread
+		if in.Before != 0 { // from the end, or further back from what the device has
+			lines = s.srv.Store.ChatBefore
+			in.After = in.Before
+		}
+		for _, m := range lines(in.Conn, in.Peer, in.After, in.Limit) {
 			res.Messages = append(res.Messages, proto.ChatMsg{Seq: m.ID, Dir: m.Dir, Body: m.Body, TS: m.TS, Name: m.PeerName, Unread: m.Unread})
 		}
 	case in.Op == "send":
@@ -62,6 +67,14 @@ func (s *session) chat(raw []byte) error {
 		cancel()
 		if err != nil {
 			res.Err = err.Error()
+		}
+	case in.Op == "conns":
+		// where a conversation can be started: text messages have their own way, and your own devices are not chats
+		res.Conns = []proto.ChatConn{}
+		for _, c := range h.Conns() {
+			if c.ID != "sms" && c.ID != "sip" {
+				res.Conns = append(res.Conns, proto.ChatConn{Conn: c.ID, Label: c.Label})
+			}
 		}
 	case in.Op == "read":
 		if err := h.Read(in.Conn, in.Peer); err != nil {

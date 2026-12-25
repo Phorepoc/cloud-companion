@@ -82,16 +82,19 @@ the hub operation `mail.unread` lists the unread messages of every inbox, newest
 Every message on a chat connection (Matrix, XMPP, Signal, Telegram, IRC, Nextcloud Talk and SIP services), in both
 directions, is stored in `chat_log` with its read status. SMS has its own history, and messages between your own devices are
 not stored as chats. A device that syncs `chat` uses one frame, `chat{id, op, …}`, which returns
-`chatres{id, convs | messages, err}`:
+`chatres{id, convs | messages | conns, err}`:
 
 | `op` | Fields | Result |
 |---|---|---|
 | `list` | None | Every conversation, newest first, with `conn`, `label`, `peer`, `name`, `address` (the address to write to through the rules), `last`, `ts`, `seq` and `unread`. |
 | `thread` | `conn`, `peer`, `after`, `limit` | The conversation's messages with a `seq` greater than `after`, oldest first. |
-| `send` | `conn`, `peer`, `body` | Sends the message on that connection regardless of the current rules, and stores it in the history. |
+| `thread` | `conn`, `peer`, `before`, `limit` | The newest `limit` messages with a `seq` less than `before`, oldest first. With `before: -1`, the newest of all: a conversation is opened at its end and read further back. |
+| `send` | `conn`, `peer`, `body` | Sends the message on that connection regardless of the current rules, and stores it in the history. A `peer` with no history starts a conversation. |
+| `conns` | None | `conns`: the chat connections, each with `conn` and `label`. Text messages and your own devices are not among them. |
 | `read` | `conn`, `peer` | Marks the conversation as read on every device. |
 
-The events `chat/new` and `chat/read` carry `{conn, peer, address}`.
+The events `chat/new` and `chat/read` carry `{conn, peer, address}`. A server that supports `thread` with `before` and the
+`conns` operation lists `chatpage` in the `features` of its `welcome` frame.
 
 ## Push for other apps
 

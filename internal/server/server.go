@@ -29,7 +29,8 @@ import (
 // "mailpics": mail.read puts a message's pictures in its formatted view when asked (Hub.Pics).
 // "beat": the server keeps an idle connection alive at the pace its device asks for (beat.go).
 // "push": the server takes other apps' messages for a phone at addresses of their own (unifiedpush.go).
-var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push"}
+// "chatpage": a chat is read from its end and further back, and the chat connections are listed (chat.go).
+var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage"}
 
 type Server struct {
 	Store   *store.Store

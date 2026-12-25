@@ -767,8 +767,8 @@ type SMSHistoryRes struct {
 // Chat history (2026-11-26): a device that syncs "chat" reads and writes the conversations of every chat connection
 // (Matrix, XMPP, Signal, Telegram, IRC, Nextcloud Talk, SIP services) as one list; events chat/new and chat/read follow.
 const (
-	TChat    = "chat"    // C->S  {id, op: list | thread | send | read, conn, peer, body, after, limit}
-	TChatRes = "chatres" // S->C  {id, convs | messages, err}
+	TChat    = "chat"    // C->S  {id, op: list | thread | send | read | conns, conn, peer, body, after, before, limit}
+	TChatRes = "chatres" // S->C  {id, convs | messages | conns, err}
 )
 
 type Chat struct {
@@ -779,7 +779,16 @@ type Chat struct {
 	Peer  string `cbor:"peer,omitempty"`
 	Body  string `cbor:"body,omitempty"`
 	After int64  `cbor:"after,omitempty"`
-	Limit int    `cbor:"limit,omitempty"`
+	// thread, backwards: the newest [Limit] messages with a seq below this one (below none, so the newest of all, when
+	// it is negative). A conversation is opened at its end with it, and read further back.
+	Before int64 `cbor:"before,omitempty"`
+	Limit  int   `cbor:"limit,omitempty"`
+}
+
+// ChatConn is a chat connection a device can start a conversation on.
+type ChatConn struct {
+	Conn  string `cbor:"conn"`
+	Label string `cbor:"label"`
 }
 
 type ChatConv struct {
@@ -809,6 +818,7 @@ type ChatRes struct {
 	ID       int        `cbor:"id"`
 	Convs    []ChatConv `cbor:"convs,omitempty"`
 	Messages []ChatMsg  `cbor:"messages,omitempty"`
+	Conns    []ChatConn `cbor:"conns,omitempty"`
 	Err      string     `cbor:"err,omitempty"`
 }
 

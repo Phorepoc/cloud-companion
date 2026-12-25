@@ -3,7 +3,11 @@
 
 package store
 
-import "time"
+import (
+	"math"
+	"slices"
+	"time"
+)
 
 // Chat history (2026-11-26, docs/nodes.md): every message on a chat connection, both ways, kept so a device that syncs
 // "chat" (the phone's Messaging) shows whole conversations, not only what arrived while it listened. The inbox
@@ -94,6 +98,31 @@ func (s *Store) ChatThread(conn, peer string, after int64, limit int) []ChatLine
 			out = append(out, m)
 		}
 	}
+	return out
+}
+
+// ChatBefore returns the newest [limit] messages of a conversation with an id below [before], oldest first; with a
+// [before] that is not positive, the newest of all.
+func (s *Store) ChatBefore(conn, peer string, before int64, limit int) []ChatLine {
+	if before <= 0 {
+		before = math.MaxInt64
+	}
+	rows, err := s.db.Query(`SELECT id,conn,peer,COALESCE(peer_name,''),dir,COALESCE(body,''),COALESCE(ts,0),COALESCE(unread,0),COALESCE(via,'')
+		FROM chat_log WHERE conn=? AND peer=? AND id<? ORDER BY id DESC LIMIT ?`, conn, peer, before, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []ChatLine{}
+	for rows.Next() {
+		var m ChatLine
+		var u int
+		if rows.Scan(&m.ID, &m.Conn, &m.Peer, &m.PeerName, &m.Dir, &m.Body, &m.TS, &u, &m.Via) == nil {
+			m.Unread = u == 1
+			out = append(out, m)
+		}
+	}
+	slices.Reverse(out)
 	return out
 }
 

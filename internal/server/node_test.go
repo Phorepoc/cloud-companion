@@ -352,6 +352,42 @@ func TestChatHistoryForNodes(t *testing.T) {
 	if count[proto.Push](wIO) != wb+1 {
 		t.Fatal("reading again is not news")
 	}
+
+	// a long conversation is opened at its end and read further back
+	for i := 0; i < 6; i++ {
+		r.srv.Chat.In(store.ChatMessage{Conn: "signal:me", Peer: c.Peer, Body: fmt.Sprint("m", i)})
+	}
+	r.srv.Chat.In(store.ChatMessage{Conn: "signal:me", Peer: "+15550100", Body: "another conversation"})
+	bodies := func(ms []proto.ChatMsg) (out []string) {
+		for _, m := range ms {
+			out = append(out, m.Body)
+		}
+		return out
+	}
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 8, Op: "thread", Conn: c.Conn, Peer: c.Peer, Before: -1, Limit: 3})
+	end := last[proto.ChatRes](t, pIO).Messages
+	if got := fmt.Sprint(bodies(end)); got != "[m3 m4 m5]" {
+		t.Fatalf("the end of the conversation: %s", got)
+	}
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 9, Op: "thread", Conn: c.Conn, Peer: c.Peer, Before: end[0].Seq, Limit: 4})
+	if got := fmt.Sprint(bodies(last[proto.ChatRes](t, pIO).Messages)); got != "[hello Bob m0 m1 m2]" {
+		t.Fatalf("further back: %s", got)
+	}
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 10, Op: "thread", Conn: c.Conn, Peer: c.Peer, Before: th.Messages[0].Seq, Limit: 4})
+	if ms := last[proto.ChatRes](t, pIO).Messages; len(ms) != 0 {
+		t.Fatalf("before the first message: %v", bodies(ms))
+	}
+
+	// where a conversation can be started: the chat connections, not text messages or the owner's own devices
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 11, Op: "conns"})
+	if cs := last[proto.ChatRes](t, pIO).Conns; len(cs) != 1 || cs[0].Conn != "signal:me" || cs[0].Label != "Signal" {
+		t.Fatalf("connections %+v", cs)
+	}
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 12, Op: "send", Conn: "signal:me", Peer: "+15550199", Body: "a first message"})
+	send(t, phone, proto.TChat, proto.Chat{T: proto.TChat, ID: 13, Op: "list"})
+	if l := last[proto.ChatRes](t, pIO).Convs; len(l) != 3 || l[0].Peer != "+15550199" || l[0].LastDir != "out" || l[0].Unread != 0 {
+		t.Fatalf("a conversation that was started: %+v", l)
+	}
 }
 
 // A contact or event saved or deleted on one device is pushed to the devices that sync the address book or the calendar
