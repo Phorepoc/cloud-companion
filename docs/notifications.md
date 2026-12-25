@@ -74,7 +74,7 @@ way. The page and the notification about a new app say so when that is the case.
 addresses that begin with `/push/`; nothing else of your server is opened to them.
 
 - While the phone is away, your server keeps up to 50 messages for each address and 500 for the phone, for as long as
-  their sender asked and at most 7 days.
+  their sender asked (a day if it did not say) and at most 7 days.
 - A sender marks how urgent a message is. On battery and mobile data the least urgent wait at your server until the
   phone is charging or on Wi-Fi; with a low battery only the urgent ones arrive.
 - Switching **Notifications for other apps** or **Stay connected** off tells every app that its registration has
