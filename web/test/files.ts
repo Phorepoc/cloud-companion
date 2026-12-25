@@ -123,7 +123,7 @@ assert.equal(await pc.locator('[data-test="file-Belle Band"]').count(), 0, "Musi
 await pc.unroute(/\/phe\/files\?path=Music(&|$)/)
 
 step('a reload while "File deleted" is up still deletes it')
-await pc.click('[data-test=files-crumb-root]'); await pc.waitForSelector('[data-test="file-Music"]')
+await pc.waitForSelector('[data-test="file-Music"]') // still at the top, where the path has no "Files" to go back to
 await pc.setInputFiles('[data-test=files-input]', [{ name: 'gone.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }])
 await pc.waitForSelector('[data-test="file-gone.txt"]')
 await pc.click('[data-test="file-more-gone.txt"]'); await pc.click('[data-test="file-delete-gone.txt"]')
