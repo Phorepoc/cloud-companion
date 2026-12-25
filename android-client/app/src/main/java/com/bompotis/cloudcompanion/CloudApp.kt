@@ -16,17 +16,24 @@ import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Event
 import com.bompotis.cloudcompanion.api.Handover
 import com.bompotis.cloudcompanion.api.MusicLibrary
+import com.bompotis.cloudcompanion.api.Pace
 import com.bompotis.cloudcompanion.api.Session
 import com.bompotis.cloudcompanion.api.str
 import com.bompotis.cloudcompanion.data.KeystoreCredentials
+import com.bompotis.cloudcompanion.data.PushStore
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-/** The app: one [Session] with the server, connected only while a screen is in view or its music plays. */
+/**
+ * The app: one [Session] with the server, connected while a screen is in view or its music plays, and beyond that only
+ * when the person switched on "Stay connected" ([Push]).
+ */
 class CloudApp : Application() {
     lateinit var session: Session
+        private set
+    lateinit var push: Push
         private set
 
     private val handler = Handler(Looper.getMainLooper())
@@ -38,17 +45,21 @@ class CloudApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // a ping every 30 s: a connection that died without a word is noticed and opened again
-        val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).pingInterval(30, TimeUnit.SECONDS).build()
-        session = Session(KeystoreCredentials(this), http, MainScope(), Build.MODEL.ifBlank { "Android phone" }.take(40))
+        // the session itself asks whether the connection is still there (Session, keeping the connection)
+        val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+        val store = PushStore(this)
+        push = Push(this, store, Alarms(this), Pace(store::pace, store::setPace))
+        session = Session(KeystoreCredentials(this), http, MainScope(), Build.MODEL.ifBlank { "Android phone" }.take(40), push.alarms, push.pace)
         session.restore()
         session.addListener(sentHere)
+        push.start(session)
         // while music plays the connection stays, so that another device can send other music or pause this
         Player.listen { handler.post { use() } }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: Activity) {
                 started++
                 use()
+                if (started == 1) push.seen()
                 if (started == 1 && session.status == Session.Status.ONLINE) collect()
             }
             override fun onActivityStopped(a: Activity) {

@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.bompotis.cloudcompanion.CloudApp
 import com.bompotis.cloudcompanion.R
 import com.bompotis.cloudcompanion.api.Section
 import com.bompotis.cloudcompanion.api.Sections
@@ -57,12 +58,23 @@ class HomeActivity : Screen() {
         val first = parts.filter { it.subtitle.isEmpty() }
         val server = parts.filter { it.subtitle.isNotEmpty() }
         rows = first.map { Row.Part(it) } + (if (server.isEmpty()) emptyList() else listOf(Row.Title(getString(R.string.your_server))) + server.map { Row.Part(it) }) +
-            listOf(Row.Title(getString(R.string.this_app)), Row.Disconnect)
+            listOf(Row.Title(getString(R.string.this_app)), Row.Part(notifications()), Row.Disconnect)
         adapter.notifyDataSetChanged()
+    }
+
+    // "Stay connected" and its notifications: this app's own setting, said with how it is set
+    private fun notifications() = NotificationsActivity.SECTION.let {
+        Section(it.id, getString(R.string.notifications), it.glyph, it.color, getString(if (CloudApp.get(this).push.on) R.string.stays_connected else R.string.connected_while_open))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        onSession() // back from Notifications: its row says how it is set now
     }
 
     private fun open(s: Section) {
         when (s.id) {
+            "notifications" -> startActivity(Intent(this, NotificationsActivity::class.java))
             "contacts" -> startActivity(Intent(this, ContactsActivity::class.java))
             "chats" -> startActivity(Intent(this, ChatsActivity::class.java))
             "browse" -> startActivity(Intent(this, BrowserActivity::class.java))

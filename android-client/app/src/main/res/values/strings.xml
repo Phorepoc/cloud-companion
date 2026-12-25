@@ -640,4 +640,36 @@
     <string name="cat_description_help">Install files don\'t include one</string>
     <string name="cat_homepage">Homepage (optional)</string>
     <string name="cat_icon">Replace the icon (PNG)</string>
+
+    <!-- Notifications: "Stay connected" -->
+    <string name="notifications">Notifications</string>
+    <string name="stays_connected">Stays connected</string>
+    <string name="connected_while_open">Connected only while the app is open</string>
+    <string name="stay_connected">Stay connected</string>
+    <string name="stay_connected_about">Tells you about new messages and mail while the app is closed</string>
+    <string name="stay_off_about">Off, the app is connected to your server only while it is open, and tells you nothing while it is closed.</string>
+    <string name="stay_permanent">While the app stays connected, Android shows a permanent notification that says so. You can hide it; the app stays connected.</string>
+    <string name="stay_hide">The permanent notification</string>
+    <string name="stay_shown">Shown. Tap to hide it in the phone\'s settings</string>
+    <string name="stay_hidden">Hidden</string>
+    <string name="told_about">What you are told about</string>
+    <string name="told_about_note">Tap one to switch it off or make it silent in the phone\'s settings.</string>
+    <string name="notifications_blocked">Notifications are off for this app</string>
+    <string name="notifications_blocked_about">The app stays connected but cannot tell you anything. Tap to allow them</string>
+    <string name="standby">While the phone sleeps</string>
+    <string name="standby_kept">The connection is kept</string>
+    <string name="standby_cut">Android may cut the connection after a while. Tap to let the app keep it</string>
+    <string name="no_such_setting">This phone has no such setting.</string>
+    <string name="channel_keep">Staying connected</string>
+    <string name="channel_keep_about">The permanent notification while the app stays connected to your server. Switched off, the app stays connected.</string>
+    <string name="channel_sms">Text messages</string>
+    <string name="channel_chat">Chats</string>
+    <string name="channel_mail">Mail</string>
+    <string name="keep_title">Stays connected for notifications</string>
+    <string name="keep_no_network">Waiting for a network</string>
+    <string name="keep_waiting">Waiting for %1$s</string>
+    <string name="you">You</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="reply_not_sent">Your answer was not sent: %1$s</string>
+    <string name="server_no_answer">The server did not answer.</string>
 </resources>

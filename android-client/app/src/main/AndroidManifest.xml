@@ -7,6 +7,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- "Stay connected", off until the person switches it on: the app keeps its connection while it is closed and tells what is
+         new. A service of the kind Android has for messages that arrive from the person's other devices; notifications; started
+         again with the phone; knowing whether there is a network, so that nothing is tried without one; and asking the person
+         to let the connection live through the phone's deep standby, which cuts an app's network otherwise. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- a server at home is on the local network: Android 17 and later ask the user before an app may reach it -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
@@ -57,6 +66,16 @@
         <activity android:name=".ui.BackupsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.MusicActivity" android:exported="false" android:launchMode="singleTop" />
         <service android:name=".MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name=".ui.NotificationsActivity" android:exported="false" />
+        <service android:name=".KeepService" android:exported="false" android:foregroundServiceType="remoteMessaging" />
+        <receiver android:name=".Alarms$Receiver" android:exported="false" />
+        <receiver android:name=".Notifier$Receiver" android:exported="false" />
+        <receiver android:name=".Push$Boot" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".ui.CalendarActivity" android:exported="false" />
         <activity android:name=".ui.EventActivity" android:exported="false" />
         <activity android:name=".ui.EventEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

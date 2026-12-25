@@ -20,6 +20,7 @@ import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Followed
 import com.bompotis.cloudcompanion.api.HostJob
 import com.bompotis.cloudcompanion.api.JobRules
+import com.bompotis.cloudcompanion.api.Section
 import com.bompotis.cloudcompanion.api.Sections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -30,8 +31,9 @@ import org.json.JSONObject
  * A page of the server's own (System, Updates and the like): cards of rows under a header, one thing at a time, what goes
  * wrong said at the top. An action that restarts the server is followed through the server going away and coming back.
  */
-abstract class ServerScreen(sectionId: String) : Screen() {
-    private val section = Sections.all.first { it.id == sectionId }
+abstract class ServerScreen(private val section: Section) : Screen() {
+    constructor(sectionId: String) : this(Sections.all.first { it.id == sectionId })
+
     protected val color = section.color
     private lateinit var problem: TextView
     protected lateinit var body: LinearLayout
