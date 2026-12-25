@@ -114,6 +114,10 @@ func (s *session) dispatchNode(typ string, raw []byte) error {
 		return s.smsHistory(raw)
 	case proto.TChat:
 		return s.chat(raw)
+	case proto.TAppPush:
+		return s.push(raw)
+	case proto.TAppPushAck:
+		return s.pushAck(raw)
 	}
 	return nil
 }
