@@ -164,7 +164,10 @@ and open it on the phone. Android asks once whether your browser may install app
 - **Home** lists what your server offers.
 - **Browser** opens pages in Firefox on your server and shows them on the phone, with taps, scrolling and typing.
 - **Chats** shows the text messages of your phones, sends through the phone you pick, and shows new messages as they
-  arrive.
+  arrive. With a chat account under **Connections** (Matrix, XMPP, Signal, Telegram, IRC, Nextcloud Talk or a SIP
+  service), its conversations are in the same list: each row names its network and counts what is unread, and **New**
+  asks where the message goes. A chat message shows as soon as you send it, says whether it was sent, and can be tried
+  again if it wasn't.
 - **Contacts** lists your address book, searches it, and opens a contact to call or email. It adds and changes a
   contact's names, company, numbers, addresses and note, and deletes one with a moment to undo. What a contact has
   besides (a postal address, a birthday, a picture) is kept as it is. A contact that another of your devices changed

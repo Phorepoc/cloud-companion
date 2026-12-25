@@ -77,6 +77,7 @@ class Session(
     private var stay = false
     private var networkUp = true
     private var follows: Set<String> = emptySet()
+    private val watched = HashMap<String, Int>()
     private var beating = false // the server was asked for beats on this connection
     private var beats = 0L
     private var quiet = false   // the connection went quiet while it waited: if a new one works, the pace was too slow
@@ -115,10 +116,23 @@ class Session(
 
     /** The topics the server tells this device about beyond those its screens need: those the user is notified of. */
     fun follow(topics: Set<String>) {
-        if (follows == topics) return
+        val before = topics()
         follows = topics
-        socket?.let { announce(it) }
+        if (topics() != before) socket?.let { announce(it) }
     }
+
+    /**
+     * A screen in view needs the server's word about [topic] ("chat"), or needs it no more. The screens are counted: the
+     * one that is left does not take the topic from the one that follows it.
+     */
+    fun watch(topic: String, on: Boolean) {
+        val before = topics()
+        val n = (watched[topic] ?: 0) + if (on) 1 else -1
+        if (n > 0) watched[topic] = n else watched.remove(topic)
+        if (topics() != before) socket?.let { announce(it) }
+    }
+
+    private fun topics() = (follows + watched.keys).sorted()
 
     /** Whether the phone has a network at all, as far as the app was told ([network]). */
     val hasNetwork: Boolean get() = networkUp
@@ -359,7 +373,7 @@ class Session(
     // this device follows what changes on the server, and lets the owner's other devices play music on it while
     // it is connected (docs/nodes.md): the server then sends that music at once, so nothing is polled for
     private fun announce(s: CloudSocket) {
-        s.send("node", mapOf("caps" to listOf("media.play"), "sync" to listOf("sms", "contacts") + follows.sorted(), "info" to mapOf("os" to "Android", "app" to "Cloud Companion")), false)
+        s.send("node", mapOf("caps" to listOf("media.play"), "sync" to listOf("sms", "contacts") + topics(), "info" to mapOf("os" to "Android", "app" to "Cloud Companion")), false)
     }
 
     private fun frame(f: Frame) {
@@ -423,7 +437,10 @@ class Session(
         return s.hub(op, fields)
     }
 
-    /** One request about the chats of the server's connections (docs/nodes.md, Chat history): list, thread, send or read. */
+    /**
+     * One request about the chats of the server's connections (docs/nodes.md, Chat history): list, thread, send, read or
+     * conns. The server answers a device that follows "chat" ([follow], [watch]).
+     */
     suspend fun chat(op: String, fields: Map<String, Any?> = emptyMap()): Frame {
         connect()
         val s = socket ?: throw ApiException("Not connected to the server.")

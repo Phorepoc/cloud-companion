@@ -11,6 +11,7 @@ import com.bompotis.cloudcompanion.api.bytes
 import com.bompotis.cloudcompanion.api.long
 import com.bompotis.cloudcompanion.api.int
 import com.bompotis.cloudcompanion.api.str
+import com.bompotis.cloudcompanion.api.strings
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -111,14 +112,20 @@ class FakeCloud {
     @Volatile var unreadMail: List<Frame> = emptyList()
     /** Whether the server answers at all once a device is signed in: false is a connection that went quiet. */
     @Volatile var answers = true
-    @Volatile var features = listOf("zoom", "tabs", "beat")
+    @Volatile var features = listOf("zoom", "tabs", "beat", "chatpage")
+    /** The chat connections a conversation can be started on: id to label. */
+    @Volatile var chatConns: List<Pair<String, String>> = emptyList()
+    /** Why the network takes no message now; "" when it does. */
+    @Volatile var chatRefuses = ""
+    /** What this device said it follows, in its last `node` frame. */
+    @Volatile var syncs: List<String> = emptyList()
 
     fun sms(seq: Long, number: String, body: String, dir: String = "in", unread: Boolean = dir == "in") {
         smsLog += mapOf("seq" to seq, "dev" to "phone-1", "number" to number, "key" to number.filter { it.isDigit() }.takeLast(9), "dir" to dir, "body" to body, "ts" to 1700000000L + seq, "unread" to unread)
     }
 
-    fun chat(seq: Long, peer: String, body: String, dir: String = "in", unread: Boolean = dir == "in", conn: String = "matrix:me") {
-        chatLog += mapOf("seq" to seq, "conn" to conn, "peer" to peer, "name" to "Ada", "label" to "Matrix", "dir" to dir, "body" to body, "ts" to 1700000000L + seq, "unread" to unread)
+    fun chat(seq: Long, peer: String, body: String, dir: String = "in", unread: Boolean = dir == "in", conn: String = "matrix:me", name: String = "Ada", label: String = "Matrix") {
+        chatLog += mapOf("seq" to seq, "conn" to conn, "peer" to peer, "name" to name, "label" to label, "dir" to dir, "body" to body, "ts" to 1700000000L + seq, "unread" to unread)
     }
 
     /** A conversation was read on another device. */
@@ -163,16 +170,34 @@ class FakeCloud {
     /** The server's beat. */
     fun beat() { socket!!.send(Cbor.encode(mapOf("t" to "beat")).toByteString()) }
 
-    private fun chatAnswer(f: Frame): Frame = when (f.str("op")) {
-        "list" -> mapOf("convs" to chatLog.groupBy { it.str("conn") to it.str("peer") }.values.map { ms ->
-            val l = ms.last()
-            mapOf("conn" to l.str("conn"), "peer" to l.str("peer"), "name" to l.str("name"), "label" to l.str("label"), "address" to "m." + l.str("peer"),
-                "last" to l.str("body"), "ts" to l.long("ts"), "seq" to l.long("seq"), "unread" to ms.count { it.bool("unread") })
-        })
-        "thread" -> mapOf("messages" to chatLog.filter { it.str("conn") == f.str("conn") && it.str("peer") == f.str("peer") && it.long("seq") > f.long("after") }.map { it - "conn" - "peer" - "label" })
-        "send" -> { chat((chatLog.maxOfOrNull { it.long("seq") } ?: 0L) + 1, f.str("peer"), f.str("body"), "out", conn = f.str("conn")); emptyMap() }
-        "read" -> { readChat(f.str("peer")); emptyMap() }
-        else -> mapOf("err" to "unknown op")
+    // as internal/server/chat.go answers; an address is filed in lower case without its "@", as a network names a person
+    private fun chatAnswer(f: Frame): Frame {
+        val paged = "chatpage" in features
+        fun of(conv: Frame) = chatLog.filter { it.str("conn") == conv.str("conn") && it.str("peer") == conv.str("peer") }
+        return when {
+            "chat" !in syncs -> mapOf("err" to "this device does not sync chat")
+            f.str("op") == "list" -> mapOf("convs" to chatLog.groupBy { it.str("conn") to it.str("peer") }.values.sortedByDescending { it.last().long("seq") }.map { ms ->
+                val l = ms.last()
+                mapOf("conn" to l.str("conn"), "peer" to l.str("peer"), "name" to (ms.lastOrNull { it.str("name").isNotEmpty() }?.str("name") ?: ""), "label" to l.str("label"),
+                    "address" to "m." + l.str("peer"), "last" to l.str("body"), "last_dir" to l.str("dir"), "ts" to l.long("ts"), "seq" to l.long("seq"), "unread" to ms.count { it.bool("unread") })
+            })
+            f.str("op") == "thread" && paged && f.long("before") != 0L -> {
+                val before = f.long("before").let { if (it < 0) Long.MAX_VALUE else it }
+                mapOf("messages" to of(f).filter { it.long("seq") < before }.takeLast(f.int("limit")).map { it - "conn" - "peer" - "label" })
+            }
+            f.str("op") == "thread" -> mapOf("messages" to of(f).filter { it.long("seq") > f.long("after") }.take(f.int("limit").let { if (it <= 0) 500 else it }).map { it - "conn" - "peer" - "label" })
+            f.str("op") == "send" && chatRefuses.isNotEmpty() -> mapOf("err" to chatRefuses)
+            f.str("op") == "send" -> {
+                val peer = f.str("peer").trim().removePrefix("@").lowercase()
+                val label = chatConns.firstOrNull { it.first == f.str("conn") }?.second ?: "Matrix"
+                chat((chatLog.maxOfOrNull { it.long("seq") } ?: 0L) + 1, peer, f.str("body"), "out", conn = f.str("conn"), name = "", label = label)
+                event("chat", "new", mapOf("conn" to f.str("conn"), "peer" to peer)) // the sender is told as every device is
+                mapOf("peer" to peer)
+            }
+            f.str("op") == "read" -> { readChat(f.str("peer")); emptyMap() }
+            f.str("op") == "conns" && paged -> mapOf("conns" to chatConns.map { mapOf("conn" to it.first, "label" to it.second) })
+            else -> mapOf("err" to "unknown op")
+        }
     }
 
     private val usedSignatures = HashSet<String>()
@@ -407,6 +432,7 @@ class FakeCloud {
             if (!answers) return
             fun answer(type: String, fields: Frame) = webSocket.send(Cbor.encode(mapOf("t" to type, "id" to f.int("id")) + fields).toByteString())
             when (f.str("t")) {
+                "node" -> syncs = f.strings("sync")
                 "ping" -> webSocket.send(Cbor.encode(mapOf("t" to "pong")).toByteString())
                 "chat" -> answer("chatres", chatAnswer(f))
                 "apppush" -> answer("apppushres", pushAnswer(f))

@@ -25,16 +25,15 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bompotis.cloudcompanion.CloudApp
 import com.bompotis.cloudcompanion.R
 import com.bompotis.cloudcompanion.api.ApiException
+import com.bompotis.cloudcompanion.api.ChatThread
 import com.bompotis.cloudcompanion.api.Event
 import com.bompotis.cloudcompanion.api.News
-import com.bompotis.cloudcompanion.api.bool
-import com.bompotis.cloudcompanion.api.long
-import com.bompotis.cloudcompanion.api.maps
 import com.bompotis.cloudcompanion.api.str
 import com.bompotis.cloudcompanion.api.SmsDevice
 import com.bompotis.cloudcompanion.api.SmsMessage
 import com.bompotis.etesian.toolbar.EtesianToolbar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,8 +45,10 @@ import java.util.Date
  * One conversation, as the web app shows it: the messages oldest first with the newest in view, and a composer whose
  * message goes out through one of the owner's phones. Opened without a number it is a new message, still to be addressed.
  *
- * Opened from a notification about a chat on one of the server's connections (Matrix, XMPP and the like) it shows that
- * chat instead, and the answer goes out on that connection. A conversation that is opened is read, on every device.
+ * Opened for a chat on one of the server's connections (Matrix, XMPP and the like) it shows that chat instead, and what
+ * is written goes out on that connection: its end first, older messages when the reader goes up to them, new ones when
+ * the server says so (nothing is polled). Without a conversation it is a new chat, addressed as the network names people.
+ * A conversation that is opened is read, on every device.
  */
 class ThreadActivity : Screen() {
     private lateinit var header: Ui.Header
@@ -65,6 +66,10 @@ class ThreadActivity : Screen() {
     private var conn = "" // a chat of this connection of the server, with [peer]; "" for text messages
     private var peer = ""
     private var service = ""
+    private var thread: ChatThread? = null
+    private var returning = false
+    private var reading = false // older messages are on their way
+    private var several = false // a group chat: more than one person writes in it, so each line says who wrote it
     private val push get() = CloudApp.get(this).push
     private val tag get() = if (conn.isEmpty()) News.SMS + ":" + key else News.chatTag(conn, peer)
     private var messages: List<SmsMessage> = emptyList()
@@ -88,6 +93,7 @@ class ThreadActivity : Screen() {
         conn = state.getString("conn", "")
         peer = state.getString("peer", "")
         service = state.getString("service", "")
+        if (conn.isNotEmpty()) thread = ChatThread(session, conn, peer)
         val d = { v: Int -> Ui.dp(this, v) }
 
         header = Ui.Header(this, "", ChatsActivity.COLOR)
@@ -96,7 +102,13 @@ class ThreadActivity : Screen() {
         fun margins() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(d(12), d(10), d(12), d(4)) }
         problem = Ui.banner(this)
         box.addView(problem, margins())
-        to = Ui.field(this, getString(R.string.to_number), InputType.TYPE_CLASS_PHONE).apply { id = R.id.field_number }
+        // who a new conversation is with: a phone number, or an address as the chat network writes them
+        val kind = conn.substringBefore(':')
+        to = when {
+            conn.isEmpty() -> Ui.field(this, getString(R.string.to_number), InputType.TYPE_CLASS_PHONE)
+            kind == "signal" -> Ui.field(this, getString(R.string.to_signal), InputType.TYPE_CLASS_PHONE)
+            else -> Ui.field(this, getString(TO[kind] ?: R.string.to_chat), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        }.apply { id = R.id.field_number }
         box.addView(to, margins())
         list = RecyclerView(this).apply {
             layoutManager = LinearLayoutManager(this@ThreadActivity).apply { stackFromEnd = true }
@@ -104,6 +116,12 @@ class ThreadActivity : Screen() {
             itemAnimator = null
             clipToPadding = false
             setPadding(d(12), d(12), d(12), d(12))
+            // a chat is read from its end: going up to its first message here brings the ones before it
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) {
+                    if (dy < 0 && (layoutManager as LinearLayoutManager).findFirstVisibleItemPosition() <= 3) older()
+                }
+            })
         }
         box.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -156,27 +174,68 @@ class ThreadActivity : Screen() {
     }
 
     override fun onStart() {
+        if (conn.isNotEmpty()) session.watch("chat", true) // before the connection is looked at: the server answers a device that follows chats
         super.onStart()
         // what is on screen needs no notification, and the one that led here has done its work
         push.news.viewing = tag
         push.notifier.clear(tag)
-        poll = scope.launch { while (true) { load(); delay(5000) } }
+        if (conn.isEmpty()) {
+            poll = scope.launch { while (true) { load(); delay(5000) } }
+            return
+        }
+        // a chat: the server tells when it changes, so it is asked on coming here (the first time by onOnline) and then only on its word
+        if (returning) scope.launch { load() }
+        returning = true
     }
 
     override fun onStop() {
         poll?.cancel()
+        if (conn.isNotEmpty()) session.watch("chat", false)
         if (push.news.viewing == tag) push.news.viewing = ""
         super.onStop()
     }
 
-    /** A phone uploaded new messages, or a chat has a new one: the conversation is read again at once. */
-    override fun onEvent(event: Event) { if (event.topic == (if (conn.isEmpty()) "sms" else "chat")) scope.launch { load() } }
+    /** The server is there (again): a chat may have new messages from the time it was not. */
+    override fun onOnline() { if (conn.isNotEmpty()) scope.launch { load() } }
+
+    /** A phone uploaded new messages, or this chat has a new one: the conversation is read again at once. */
+    override fun onEvent(event: Event) {
+        if (conn.isEmpty()) { if (event.topic == "sms") scope.launch { load() } }
+        else if (event.topic == "chat" && event.kind == "new" && event.data.str("conn") == conn && event.data.str("peer") == peer) scope.launch { load() }
+    }
 
     private suspend fun loadChat() {
-        val ms = session.chat("thread", mapOf("conn" to conn, "peer" to peer, "after" to 0, "limit" to 500)).maps("messages")
-        val next = ms.map { SmsMessage(it.long("seq"), "", peer, it.str("dir") == "out", it.str("body"), it.long("ts"), "", "") }
-        if (next.size != messages.size || next.lastOrNull()?.id != messages.lastOrNull()?.id) show(next)
-        if (ms.any { it.bool("unread") }) session.chat("read", mapOf("conn" to conn, "peer" to peer))
+        thread?.open()
+        showChat()
+    }
+
+    private fun chatLines(): List<SmsMessage> {
+        val lines = thread?.lines.orEmpty()
+        several = lines.asSequence().filter { !it.out && it.name.isNotEmpty() }.map { it.name }.distinct().take(2).count() > 1
+        return lines.map { SmsMessage(it.id, "", peer, it.out, it.body, it.ts, it.state, it.error, it.name) }
+    }
+
+    private fun showChat() = show(chatLines())
+
+    private fun older() {
+        val t = thread ?: return
+        if (reading || !t.more) return
+        reading = true
+        scope.launch {
+            try {
+                val named = several
+                val added = t.older()
+                messages = chatLines()
+                adapter.notifyItemRangeInserted(0, added) // what is in view stays where it is
+                if (several != named) adapter.notifyItemRangeChanged(added, messages.size - added)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                say(e.message.orEmpty())
+            } finally {
+                reading = false
+            }
+        }
     }
 
     private suspend fun load() = one.withLock {
@@ -233,10 +292,10 @@ class ThreadActivity : Screen() {
 
     private fun renderHead() {
         if (conn.isNotEmpty()) {
-            header.title.text = name.ifEmpty { peer }
+            header.title.text = name.ifEmpty { peer.ifEmpty { getString(R.string.new_message_title) } }
             header.subtitle(service)
             via.visibility = View.GONE
-            to.visibility = View.GONE
+            to.visibility = if (peer.isEmpty()) View.VISIBLE else View.GONE
             val ready = field.text.isNotBlank() && !sending
             send.alpha = if (ready) 1f else 0.55f
             send.isEnabled = ready
@@ -291,15 +350,36 @@ class ThreadActivity : Screen() {
     }
 
     private fun sendChat() {
+        val t = thread ?: return
         val body = field.text.toString()
+        if (t.peer.isEmpty()) return startChat(t, body)
+        // in a conversation the message shows at once, and says how it fares
+        field.setText("")
+        say("")
+        scope.launch {
+            val work = launch(start = CoroutineStart.UNDISPATCHED) { t.send(body) } // it is among the lines when this returns
+            opened = false
+            showChat()
+            work.join()
+            showChat()
+        }
+    }
+
+    // the first message of a new chat: only when the network took it is there a conversation
+    private fun startChat(t: ChatThread, body: String) {
+        val target = to.text.toString().trim()
+        if (target.isEmpty()) return say(getString(R.string.enter_address))
         sending = true
         renderHead()
         scope.launch {
             try {
-                session.chat("send", mapOf("conn" to conn, "peer" to peer, "body" to body))
+                t.send(body, target)
                 field.setText("")
+                peer = t.peer
+                push.news.viewing = tag
+                say("")
                 opened = false
-                load()
+                showChat()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
@@ -311,18 +391,30 @@ class ThreadActivity : Screen() {
         }
     }
 
+    private fun again(id: Long) {
+        val t = thread ?: return
+        scope.launch {
+            val work = launch(start = CoroutineStart.UNDISPATCHED) { t.again(id) }
+            showChat()
+            work.join()
+            showChat()
+        }
+    }
+
     private fun statusText(m: SmsMessage) = when (m.status) {
         "queued" -> getString(R.string.status_queued)
+        "sending" -> getString(R.string.status_sending)
         "sent" -> getString(R.string.status_sent)
         "delivered" -> getString(R.string.status_delivered)
-        "failed" -> getString(R.string.status_failed) + if (m.error.isEmpty()) "" else " (${m.error})"
+        "failed" -> getString(R.string.status_failed) + (if (m.error.isEmpty()) "" else " (${m.error})") + if (conn.isEmpty()) "" else ". " + getString(R.string.try_again_tap)
         else -> m.status
     }
 
     private fun stamp(m: SmsMessage): String {
         val date = Date(m.ts * 1000)
         val text = DateFormat.format("d MMM", date).toString() + ", " + DateFormat.getTimeFormat(this).format(date)
-        return if (devices.size > 1) text + " · " + deviceName(m.device) else text
+        val timed = if (!m.out && several && m.from.isNotEmpty()) m.from + " · " + text else text
+        return if (devices.size > 1) timed + " · " + deviceName(m.device) else timed
     }
 
     private class Holder(val row: LinearLayout, val bubble: LinearLayout, val body: TextView, val stamp: TextView, val state: TextView) : RecyclerView.ViewHolder(row)
@@ -357,7 +449,7 @@ class ThreadActivity : Screen() {
             bubble.addView(body)
             bubble.addView(stamp)
             row.addView(bubble, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            val state = Ui.text(ctx, 12f, Ui.SECONDARY).apply { visibility = if (out) View.VISIBLE else View.GONE }
+            val state = Ui.text(ctx, 12f, Ui.SECONDARY).apply { visibility = if (out) View.VISIBLE else View.GONE; gravity = Gravity.END }
             row.addView(state, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             return Holder(row, bubble, body, stamp, state)
         }
@@ -370,15 +462,24 @@ class ThreadActivity : Screen() {
                 holder.state.text = statusText(m)
                 holder.state.visibility = if (m.status.isEmpty()) View.GONE else View.VISIBLE
                 holder.state.setTextColor(if (m.status == "failed") Ui.NEGATIVE else Ui.SECONDARY)
+                // a chat message that was not sent is tried again from where it says so
+                val retry = conn.isNotEmpty() && m.status == "failed"
+                holder.state.setOnClickListener(if (retry) View.OnClickListener { again(m.id) } else null)
+                holder.state.isClickable = retry
+                holder.state.minHeight = if (retry) Ui.dp(this@ThreadActivity, 32) else 0
             }
         }
     }
 
     companion object {
+        // how each kind of network writes who a message is for (docs/messaging.md)
+        private val TO = mapOf("matrix" to R.string.to_matrix, "xmpp" to R.string.to_xmpp, "irc" to R.string.to_irc, "telegram" to R.string.to_telegram,
+            "nctalk" to R.string.to_nctalk, "sipsvc" to R.string.to_sipsvc)
+
         fun intent(ctx: Context, key: String, number: String, name: String): Intent =
             Intent(ctx, ThreadActivity::class.java).putExtra("key", key).putExtra("number", number).putExtra("name", name)
 
-        /** A chat on one of the server's connections; [service] is that connection's name ("Matrix"). */
+        /** A chat on one of the server's connections; [service] is that connection's name ("Matrix"). Without a [peer], a new one. */
         fun chat(ctx: Context, conn: String, peer: String, name: String, service: String): Intent =
             Intent(ctx, ThreadActivity::class.java).putExtra("conn", conn).putExtra("peer", peer).putExtra("name", name).putExtra("service", service)
     }

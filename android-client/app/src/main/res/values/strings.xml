@@ -109,6 +109,12 @@
     <string name="no_sms_devices">Text messages (SMS) from your own phones show here: each phone syncs its own, and a message you send goes out through the phone you pick. No phone is sharing its text messages yet. Pair a phone that has the Cloud Companion SMS app, and its messages will appear here.</string>
     <string name="no_conversations">No messages yet. Text messages from your phones show here; a message you send goes out through the phone you pick.</string>
     <string name="chats_owner_only">Text messages are only shown to the owner\'s devices. Sign in with the owner\'s password, or pair this app with an admin code.</string>
+    <string name="no_chats_yet">No messages yet. The conversations of your chat networks and the text messages from your phones show here.</string>
+    <string name="text_message">Text message</string>
+    <plurals name="unread_count">
+        <item quantity="one">%d unread message</item>
+        <item quantity="other">%d unread messages</item>
+    </plurals>
     <string name="not_sent">Not sent</string>
     <string name="you_prefix">You:\u0020</string>
     <string name="to_number">To (phone number)</string>
@@ -122,6 +128,17 @@
     <string name="status_sent">sent</string>
     <string name="status_delivered">delivered</string>
     <string name="status_failed">not sent</string>
+    <string name="status_sending">sending…</string>
+    <string name="try_again_tap">Tap to try again.</string>
+    <string name="enter_address">Enter who to write to.</string>
+    <string name="to_chat">To (their address on this network)</string>
+    <string name="to_matrix">To (name, or @name:server)</string>
+    <string name="to_xmpp">To (name@server)</string>
+    <string name="to_irc">To (nickname or #channel)</string>
+    <string name="to_signal">To (phone number with country code)</string>
+    <string name="to_telegram">To (user name or +number)</string>
+    <string name="to_nctalk">To (user name)</string>
+    <string name="to_sipsvc">To (extension or user)</string>
 
     <!-- browser -->
     <string name="back">Back</string>

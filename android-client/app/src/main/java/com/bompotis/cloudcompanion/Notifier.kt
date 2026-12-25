@@ -96,7 +96,7 @@ class Notifier(private val ctx: Context) : News.Notices {
     // itself, and a tap on its bundle opens the app and throws every notice in it away unread.
     private fun summary(kind: String) {
         val list = when (kind) {
-            News.SMS -> Intent(ctx, ChatsActivity::class.java)
+            News.SMS, News.CHAT -> Intent(ctx, ChatsActivity::class.java)
             News.MAIL -> Intent(ctx, MailActivity::class.java)
             else -> null
         }

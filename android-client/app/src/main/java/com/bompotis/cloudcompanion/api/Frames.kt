@@ -125,7 +125,9 @@ data class SmsConversation(
 
 data class SmsDevice(val device: String, val name: String)
 
-data class SmsMessage(val id: Long, val device: String, val number: String, val out: Boolean, val body: String, val ts: Long, val status: String, val error: String)
+/** One message of a conversation; [from] names who wrote it where a conversation has several people (a group chat). */
+data class SmsMessage(val id: Long, val device: String, val number: String, val out: Boolean, val body: String, val ts: Long, val status: String, val error: String,
+                      val from: String = "")
 
 /** The server's answer to a device it removed (internal/proto ErrRevoked), at sign-in or while connected. */
 const val REVOKED = "unknown or revoked device"
