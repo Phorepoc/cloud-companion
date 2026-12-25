@@ -49,6 +49,9 @@ class FakeCloud {
     @Volatile var hubRefuses = "" // what the hub answers a save or a delete with, when it refuses one
     @Volatile var password = false
     @Volatile var totp = false
+    val casts = java.util.concurrent.CopyOnWriteArrayList<JSONObject>() // what was handed to other devices
+    @Volatile var castDevices = setOf("dev-web-1", "dev-phone-2")       // the account's other devices
+    @Volatile var castLive = "dev-phone-2"                              // the one that is connected and plays at once
     @Volatile var recovery = ""       // the owner's recovery code; none while there is no owner
     @Volatile var passkeys = 0
     @Volatile var ownerStatus = true  // false: a server from before /passkey/status
@@ -242,6 +245,18 @@ class FakeCloud {
                 .put(JSONObject().put("path", "Music/The Tides/Daylight/02 Noon.mp3").put("title", "Noon").put("artist", "The Tides").put("album", "Daylight").put("n", 2).put("cover", "Music/The Tides/Daylight/cover.png").put("size", 4096))
                 .put(JSONObject().put("path", "Music/The Tides/Night Boat/01 Harbour.mp3").put("title", "Harbour").put("artist", "The Tides").put("album", "Night Boat").put("n", 1).put("size", 1024))
                 .put(JSONObject().put("path", "Loose song.ogg").put("title", "Loose song").put("artist", "Unknown artist").put("album", "Unknown album").put("size", 512))))
+            "/phe/music/cast" -> {
+                val j = JSONObject(String(body))
+                casts += j
+                // the server's own checks and words (internal/webui/files.go)
+                val paths = j.optJSONArray("paths") ?: JSONArray()
+                when {
+                    j.optString("device") !in castDevices -> bad(400, "pick another of your devices")
+                    paths.length() == 0 || paths.length() > 500 || j.optInt("index") !in 0 until paths.length() -> bad(400, "nothing to play")
+                    (0 until paths.length()).any { paths.getString(it).startsWith("Gone/") } -> bad(422, "a song is missing: " + paths.getString(0))
+                    else -> json(200, JSONObject().put("ok", true).also { if (j.optString("device") == castLive) it.put("live", true) })
+                }
+            }
             "/phe/feeds" -> json(200, JSONObject()
                 .put("feeds", JSONArray().put(JSONObject().put("url", "https://a.example/feed").put("title", "A blog")).put(JSONObject().put("url", "https://b.example/rss").put("title", "")))
                 .put("posts", JSONArray().put(JSONObject().put("id", "a2").put("feed", "A blog").put("feedURL", "https://a.example/feed").put("title", "Second").put("link", "https://a.example/2").put("published", "2026-03-02T08:00:00Z").put("html", "<p>Two</p>"))

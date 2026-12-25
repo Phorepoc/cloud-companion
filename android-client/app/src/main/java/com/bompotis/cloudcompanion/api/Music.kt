@@ -16,6 +16,9 @@ class Album(val key: String, val name: String, val artist: String, val cover: St
 
 class Artist(val name: String, val albums: Int, val songs: Int)
 
+/** A device the music can be handed to. [online]: the server saw it in the last two minutes; another picks the music up when it next opens. */
+class PlayTarget(val id: String, val name: String, val online: Boolean)
+
 /** The songs by album and by artist, as the web app's Music page groups them. */
 object MusicLibrary {
     /** The albums by name; an album's cover is the first its songs have. */
@@ -25,6 +28,35 @@ object MusicLibrary {
 
     fun artists(tracks: List<Track>): List<Artist> =
         tracks.groupBy { it.artist }.map { (name, l) -> Artist(name, l.map { it.album }.distinct().size, l.size) }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+
+    /** The albums of the library's collage: the first six by name, the first of them shown big. */
+    fun collage(albums: List<Album>): List<Album> = albums.take(COLLAGE)
+
+    /** Where a tile of the collage is, in a grid three tiles wide: its column and row, and how many tiles it spans each way. */
+    data class Place(val col: Int, val row: Int, val span: Int)
+
+    /** The places of a collage of [n] albums: the first two by two, two beside it, three under it. */
+    fun places(n: Int): List<Place> = listOf(Place(0, 0, 2), Place(2, 0, 1), Place(2, 1, 1), Place(0, 2, 1), Place(1, 2, 1), Place(2, 2, 1)).take(n.coerceAtLeast(0))
+
+    /** How many rows of tiles a collage of [n] albums is high. */
+    fun collageRows(n: Int): Int = when { n <= 0 -> 0; n <= 3 -> 2; else -> 3 }
+
+    /** The devices "Play on" offers: every one of the account that is not removed and is not this one ([self]). */
+    fun targets(devices: List<Device>, self: String, nowSeconds: Long): List<PlayTarget> =
+        devices.filter { !it.revoked && it.id != self }.map { PlayTarget(it.id, it.name, it.seen > 0 && nowSeconds - it.seen < 120) }
+
+    /**
+     * What is handed to another device: the songs' paths and the one to start at. The server takes [MAX_HANDOVER] songs
+     * at most: of a longer list, the ones from the song that plays on.
+     */
+    fun handover(queue: List<Track>, index: Int): Pair<List<String>, Int> {
+        val i = index.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
+        if (queue.size <= MAX_HANDOVER) return queue.map { it.path } to i
+        return queue.drop(i).take(MAX_HANDOVER).map { it.path } to 0
+    }
+
+    const val COLLAGE = 6
+    const val MAX_HANDOVER = 500
 
     /** A position in a song as minutes and seconds. */
     fun mmss(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)

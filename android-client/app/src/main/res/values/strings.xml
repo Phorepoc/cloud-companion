@@ -308,6 +308,15 @@
     <string name="music_channel">Music playing</string>
     <string name="artists">Artists</string>
     <string name="songs">Songs</string>
+    <string name="library">Library</string>
+    <string name="playlists">Playlists</string>
+    <string name="none_yet">none yet</string>
+    <string name="album_by">%1$s, %2$s</string>
+    <string name="play_on">Play on</string>
+    <string name="play_on_connected">Connected</string>
+    <string name="play_on_later">Picks it up when it next opens</string>
+    <string name="playing_on">Playing on %1$s</string>
+    <string name="play_on_failed">Could not play on %1$s: %2$s</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="previous">Previous</string>

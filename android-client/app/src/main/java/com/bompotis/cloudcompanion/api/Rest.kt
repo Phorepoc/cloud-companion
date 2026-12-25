@@ -279,6 +279,10 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
     /** Every song in the owner's files. A song is played from its file's address ([fileTicket]). */
     fun music(creds: Creds): List<Track> = call(creds, "GET", "/phe/music").optJSONArray("tracks").objects().map(Track::of)
 
+    /** Hands the songs at [paths] to [device], to play from song [index]. True when that device is connected and plays at once. */
+    fun musicCast(creds: Creds, device: String, paths: List<String>, index: Int): Boolean =
+        call(creds, "POST", "/phe/music/cast", JSONObject().put("device", device).put("paths", JSONArray(paths)).put("index", index)).optBoolean("live")
+
     fun pairCode(creds: Creds, admin: Boolean): PairCode =
         call(creds, "POST", "/phe/pair/code", JSONObject().put("admin", admin)).let { PairCode(it.text("code"), it.optInt("ttl"), it.optBoolean("admin"), it.text("fingerprint")) }
 

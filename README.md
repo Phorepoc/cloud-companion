@@ -178,8 +178,10 @@ and open it on the phone. Android asks once whether your browser may install app
   formatted view without scripts or links that load. Pictures are shown only when you ask, for that message, and it is
   your server that fetches them. It opens and saves a message's files, and attaches files from the phone. It writes,
   replies and forwards, marks a message read or unread, and moves or deletes it with a moment to undo.
-- **Music** shows the songs in your files by album, by artist and one by one, and plays them. The music goes on when
-  you leave the app, with the phone's own media controls: the notification, the lock screen and a headset's buttons.
+- **Music** opens on your library, with the covers of your albums, and shows the songs in your files by album, by
+  artist and one by one, and plays them. The music goes on when you leave the app, with the phone's own media
+  controls: the notification, the lock screen and a headset's buttons. **Play on** hands what is playing to another
+  of your devices, on an admin device.
 - **Activity**, on a Cloud Companion board, shows what the processor and memory are doing and lists the processes,
   for an admin device.
 - **System**, on a board, shows the board, sets its name, time zone and Wi-Fi country, and switches SSH access on and
