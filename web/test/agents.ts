@@ -266,6 +266,21 @@ await t(a, 'agent-save').click()
 await t(b, 'agent-where').filter({ hasText: 'Ada Lovelace' }).waitFor()
 step('renamed: the group in the other browser says so at once')
 
+// ---- which phone logins reach it: none until they are chosen
+assert('ok' in await call(a, 'POST', '/phe/sip/logins', { name: 'n9' }))
+await a.goto(BASE + '/#/settings/ai')
+await t(a, 'agent-edit-Ben').click()
+await t(a, 'agent-login-n9').waitFor()
+assert.equal(await t(a, 'agent-address').innerText(), 'agent.ben')
+assert.match(await t(a, 'agent-logins').innerText(), /can ask the agent what you wrote in it/)
+await t(a, 'agent-login-n9').scrollIntoViewIfNeeded()
+await t(a, 'agent-login-n9').click()
+await shots(a, 'form-logins')
+await t(a, 'agent-save').click()
+await t(a, 'agent-row-Ben').filter({ hasText: 'Reachable from n9' }).waitFor()
+await a.goto(BASE + '/#/chats')
+step('a phone login is chosen for an agent, and the form says what that means')
+
 // ---- a paired phone that is not an admin device, then lost
 const ben = ((await call(a, 'GET', '/phe/agents')) as { ok: { agents: { id: string; name: string }[] } }).ok.agents.find((x) => x.name === 'Ben')!
 await other.goto(BASE + '/#/chats')
