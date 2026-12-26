@@ -90,13 +90,16 @@ await owner.waitForFunction(() => /not sent \(no signal\)/.test(document.body.te
 await shots('3-failed')
 step('a failed send is shown with the reason')
 
-// the phone may read the messages and nothing more: it shows them without a field, and the server refuses a send
-await phone.goto(BASE + '/#/chats')
-await phone.locator('[data-test=conv]', { hasText: /5550100/ }).click()
-await phone.waitForSelector('[data-test=sms-read-only]')
-assert.equal(await phone.locator('[data-test=sms-text]').count(), 0, 'no field to write in')
-assert.equal(await phone.locator('[data-test=new-chat]').count(), 0, 'and no new message')
-await assert.rejects(phone.evaluate(() => window.__phe.apiCall('POST', '/sms/send', { number: '0171 5550100', body: 'no' })), /can only read text messages/)
+// a device that may read the messages and nothing more shows them without a field, and the server refuses a send. It is one of its
+// own: a browser that shows Chats tells the server which commands it takes, and the one that stands in for the phone would then take none
+const { code } = await owner.evaluate(() => window.__phe.apiCall('POST', '/phe/pair/code', { manage: false, access: { sms: 'read', ai: 'on' } })) as { code: string }
+const reader = await pairIn(code, 'Reader', { width: 400, height: 700 })
+await reader.goto(BASE + '/#/chats')
+await reader.locator('[data-test=conv]', { hasText: /5550100/ }).click()
+await reader.waitForSelector('[data-test=sms-read-only]')
+assert.equal(await reader.locator('[data-test=sms-text]').count(), 0, 'no field to write in')
+assert.equal(await reader.locator('[data-test=new-chat]').count(), 0, 'and no new message')
+await assert.rejects(reader.evaluate(() => window.__phe.apiCall('POST', '/sms/send', { number: '0171 5550100', body: 'no' })), /can only read text messages/)
 step('a device that may only read: the messages, no field, and a send is refused')
 // a new message to a new number works
 await owner.click('[data-test=new-chat]')
