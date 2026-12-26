@@ -62,6 +62,10 @@ func (s *session) chat(raw []byte) error {
 			res.Err = "a conversation and a text are needed"
 			break
 		}
+		if in.Conn == "sms" && !s.admin { // as /sms/send: it goes out from the owner's phone, under their number
+			res.Err = "only an admin device can send text messages"
+			break
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		err := h.SendTo(ctx, cmp.Or(s.devName, s.dev), in.Conn, in.Peer, in.Body)
 		cancel()
