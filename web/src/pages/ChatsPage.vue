@@ -26,7 +26,7 @@
                   <span class="ph-row2__sub">{{ agentLine(a) }}</span>
                 </span>
               </button>
-              <button v-else-if="c" type="button" class="ph-row2" data-private :class="{ 'is-selected': current && current.key === c.key }" data-test="conv" @click="open(c)">
+              <button v-else-if="c" type="button" class="ph-row2" :class="{ 'is-selected': current && current.key === c.key }" data-test="conv" @click="open(c)">
                 <HdAvatar v-if="c.name || !/\d/.test(c.number)" :name="c.name || c.number" :size="43" /><HdThumbnail v-else icon="person" :size="43" :color="tint(c.number)" />
                 <span class="ph-row2__text">
                   <span class="ph-row2__top"><span class="ph-row2__title">{{ c.name || c.number }}</span><span class="ph-row2__time">{{ shortWhen(c.last_ts) }}</span></span>
@@ -43,7 +43,7 @@
 
       <template #detail>
         <AgentThread v-if="agentChat" :id="agentChat" :key="agentChat" @back="agentChat = 0" @gone="agentChat = 0" />
-        <div v-else-if="current" class="ph-chats__thread" data-private data-test="thread">
+        <div v-else-if="current" class="ph-chats__thread" data-test="thread">
           <header class="ph-detail-head">
             <template v-if="current.key"><HdAvatar v-if="current.name || !/\d/.test(current.number)" :name="current.name || current.number" :size="43" /><HdThumbnail v-else icon="person" :size="43" :color="tint(current.number)" /></template>
             <div class="ph-detail-head__text">

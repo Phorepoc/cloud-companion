@@ -1,7 +1,7 @@
 <!-- Copyright The Phorepoc Authors
      SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- The question after an app with something for agents was dropped on the AI workspace: open it there, or add what it has (Chats: which
-     agents, and which conversations of connected networks they may read). Without an app it says why something could not be put in. -->
+     agents, and which conversations they may read). Without an app it says why something could not be put in. -->
 <template>
   <XAiQuestion v-model:picked="picked" :title="app ? `Add ${title}` : 'Not added'" :text="error || line" :choices="choices" :x="at.x" :y="at.y" focus data-test="ai-question" @close="emit('close')">
     <template v-if="app">

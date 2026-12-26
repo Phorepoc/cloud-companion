@@ -111,7 +111,7 @@ import { forecast, noPlace, weatherError, loadWeather, weatherIcon } from './wea
 import { feedList, posts, feedErrors, feedsError, loadFeeds, addFeed, removeFeed, showPost, postTs } from './feeds'
 import { may, mine } from '../access'
 import { agents } from '../agents'
-import { REFUSED_SMS, wantedChat, type Dropped } from '../workspace'
+import { wantedChat, type Dropped } from '../workspace'
 
 const props = defineProps({ now: { type: Date, required: true }, /** inside the Overview: fills its column, no shadow */ embedded: { type: Boolean, default: false } })
 const emit = defineEmits(['open', 'close', 'unread'])
@@ -191,7 +191,7 @@ const agentChatOf = (c: SmsConversation) => agents.chats.find((a) => 'agent-' + 
 function ofChat(c: SmsConversation) {
   const a = agentChatOf(c)
   if (a?.workspace) return {}
-  return drag('chats', c.key, c.name || c.number, a ? { agents: a.members.filter((m) => !m.gone).map((m) => m.id) } : { no: REFUSED_SMS })
+  return drag('chats', c.key, c.name || c.number, a ? { agents: a.members.filter((m) => !m.gone).map((m) => m.id) } : { items: [{ kind: 'chat', ref: 'sms ' + c.key }] })
 }
 onMounted(load)
 watch(() => JSON.stringify(mine.access), load) // turned on or off while the panel is open

@@ -23,7 +23,7 @@
 
     <div v-if="agents.list.length" class="ph-agents__space" data-test="ai-workspace">
       <div class="ph-agents__main"><div class="ph-agents__title">AI workspace</div>
-        <p class="ph-small ph-muted">One more workspace in the desktop's Overview. Drag agents, windows, events and mail onto it, and ask about them. The agents read what is in it and nothing else, and what they prepare is saved by you, or not. Turning it off takes everything out.</p></div>
+        <p class="ph-small ph-muted">One more workspace in the desktop's Overview. Drag agents, windows, events and mail onto it, and ask about them. The agents read what is in it and nothing else, and what they prepare is saved by you, or not. A device sees it only if it may read everything in it. Turning it off takes everything out.</p></div>
       <HdSwitch :model-value="agents.workspace.on" :disabled="turning" aria-label="AI workspace" data-test="ai-workspace-on" @update:model-value="turn" />
     </div>
     <p v-if="spaceError" class="ph-agents__err" role="alert">{{ spaceError }}</p>

@@ -13,6 +13,8 @@ export const AI = 'ai' // its id among the desktop's workspaces
 
 /** It is there: turned on, with an agent on this server that could work in it. */
 export const offered = computed(() => agents.workspace.on && agents.list.length > 0)
+/** Why this device sees nothing of it: it may not read everything that is in it. */
+export const missing = computed(() => agents.workspace.missing || '')
 /** Its conversation as it stands now. */
 export const spaceChat = computed(() => { const c = agents.workspace.chat; return c && (agents.chats.find((x) => x.id === c.id) ?? c) })
 /** The agents in it. */
@@ -26,18 +28,16 @@ export const ask = (text: string, windows: SentWindow[]) => post('ask', { text, 
 export const turnOn = async (on: boolean) => { agents.workspace = await apiCall('PUT', '/phe/agents/workspace', { on }) as Workspace }
 export const networkChats = async (): Promise<NetworkChat[]> => (await apiCall('GET', '/phe/agents/workspace/chats')).chats
 
-/** Why a window or an app can't go there: what only admin devices see would be told to every paired device. */
-export const refusedWindow = (id: string, title: string) => id === 'settings' || id === 'android'
-  ? `${title} can't be in the AI workspace: only admin devices see it, and every paired device sees what is said here.` : undefined
-export const REFUSED_SMS = "Text messages can't be in the AI workspace: only admin devices see them, and every paired device sees what is said here."
+/** Why a window or an app can't go there. The kinds of what the others show are kept with the conversation; Settings has none. */
+export const refusedWindow = (id: string, title: string) => missing.value || (id === 'settings' ? `${title} can't be in the AI workspace.` : undefined)
 
-/** What a row of the Events pane brings with it when it is dragged: what to put in, or why it can't be. */
-export type Dropped = NewThings & { no?: string }
+/** What a row of the Events pane brings with it when it is dragged. */
+export type Dropped = NewThings
 
 // ---- a window as text: what its page shows, for the question that is asked now ----
 export interface SentWindow { id: string; name: string; text?: string; picture?: boolean }
 /** windows that show a picture of a page somewhere else */
-export const isPicture = (id: string) => id === 'browse'
+export const isPicture = (id: string) => id === 'browse' || id === 'android'
 const MOST = 20000 // characters; the server takes no more
 
 const SKIP = 'script, style, svg, canvas, video, audio, .q-icon, [aria-hidden="true"], [data-private], input[type="password"], input[type="hidden"], input[autocomplete*="password"], input[autocomplete="one-time-code"]'

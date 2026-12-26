@@ -169,6 +169,7 @@ export interface PreparedEvent { title: string; start: string; end: string; alld
 /** GET /phe/agents/workspace: the AI workspace (internal/agents/workspace.go). */
 export interface Workspace {
   on: boolean; can_be_on: boolean
+  missing?: string // why this device sees nothing of it: there is nothing else then
   chat?: AgentChat
   items: WorkspaceItem[]
   apps: SmartApp[]; offered: SmartApp[]
@@ -178,7 +179,7 @@ export interface WorkspaceItem { item: number; kind: 'event' | 'mail' | 'file' |
 export interface SmartApp { app: string; title: string; reads: string; prepares: string }
 /** What a browser sends to put things in; `items`: things, `ref` as docs/agents.md has it. */
 export interface NewThings { agents?: string[]; items?: { kind: WorkspaceItem['kind']; ref?: string; text?: string }[]; apps?: string[] }
-/** GET /phe/agents/workspace/chats: a chat of a connected network that can be put in. */
+/** GET /phe/agents/workspace/chats: a conversation that can be put in: text messages, or one of a connected network. */
 export interface NetworkChat { ref: string; name: string; source: string; last_ts: number }
 /** POST /phe/pair/code: a single-use pairing code (internal/webui/pair.go). `expires` is unix seconds. */
 export interface PairCodeInfo { code: string; expires: number; ttl: number; manage: boolean; access: Record<string, string>; fingerprint: string }

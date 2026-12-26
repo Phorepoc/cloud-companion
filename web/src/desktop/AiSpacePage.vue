@@ -4,7 +4,8 @@
      the field that asks its agents, and who reads all that. The whole conversation is in Chats. A window's words are read from its page
      here, when a question is asked, and sent with it. -->
 <template>
-  <XAiPage v-model:text="text" :things="things" :placeholder="within.length ? 'Write to ' + names : 'Drag an agent here first'" :disabled="!within.length" :busy="sending" :note="note"
+  <HdStatusState v-if="missing" icon="lock" title="Not open to this device" :text="missing" data-test="ai-missing" />
+  <XAiPage v-else v-model:text="text" :things="things" :placeholder="within.length ? 'Write to ' + names : 'Drag an agent here first'" :disabled="!within.length" :busy="sending" :note="note"
            data-test="ai-space" @out="out" @send="send">
     <p v-if="error" class="ph-aisp__err" role="alert" data-test="ai-space-error">{{ error }}</p>
     <div v-if="chat && turn.length" ref="talk" class="x-ai__talk" aria-live="polite" data-test="ai-talk" @scroll="onScroll">
@@ -16,9 +17,10 @@
             <b>{{ nameOf(m.sender) }}</b>
             <AgentText v-if="m.body" :text="m.body" />
             <span v-else-if="m.state === 'writing'" class="ph-aisp__wait" role="status"><HdBusyIndicator :size="18" label="" />Writing…</span>
+            <p v-if="m.buttons?.length && !may('calendar', 'change')" class="ph-aisp__state" data-test="ai-button-why">{{ CALENDAR_READ_ONLY }}</p>
             <p v-if="m.error || m.state && m.state !== 'writing'" class="ph-aisp__state">{{ m.error || (m.state === 'stopped' ? 'Stopped' : 'No answer') }}</p>
             <div v-if="m.buttons?.length || i === turn.length - 1" class="x-ai__do">
-              <HdButton v-for="b in m.buttons" :key="b.button" size="small" variant="accent" icon="calendar" data-test="ai-button" @click="openPrepared(b)">{{ b.label }}</HdButton>
+              <HdButton v-for="b in m.buttons" :key="b.button" size="small" variant="accent" icon="calendar" data-test="ai-button" :disabled="!may('calendar', 'change')" @click="openPrepared(b)">{{ b.label }}</HdButton>
               <template v-if="i === turn.length - 1">
                 <HdButton v-if="busy" size="small" variant="dark" data-test="ai-stop" @click="run('stop')">Stop</HdButton>
                 <HdButton size="small" variant="dark" data-test="ai-open-chats" @click="openChats">Open in Chats</HdButton>
@@ -38,14 +40,15 @@
 
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { HdAvatar, HdBusyIndicator, HdButton } from '@etesian-design/vue'
+import { HdAvatar, HdBusyIndicator, HdButton, HdStatusState } from '@etesian-design/vue'
 import { SHELL, XAiPage, type AiPageThing } from '@etesian-design/shell'
 import AgentText from '../components/AgentText'
 import { LinkedText } from '../links'
+import { CALENDAR_READ_ONLY, may } from '../access'
 import { act, agentOf, agents, closeThread, openThread, type Thread } from '../agents'
 import { sections } from '../nav'
 import type { AgentButton, WorkspaceItem } from '../proto'
-import { ask, isPicture, prepared, readWindows, spaceChat, takeOut, wantedChat, within } from '../workspace'
+import { ask, isPicture, missing, prepared, readWindows, spaceChat, takeOut, wantedChat, within } from '../workspace'
 
 /** opens an app outside this workspace, so that what is opened from here is not something the agents read next */
 const emit = defineEmits<{ open: [app: string] }>()

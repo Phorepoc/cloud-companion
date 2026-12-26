@@ -526,7 +526,7 @@ async function signedJSON(method: string, path: string, body?: unknown): Promise
   // keepalive: a change sent as the page goes away (a delete whose Undo toast was still up) still reaches the server
   const r = await fetch(path, { method, headers: { ...s.headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : text, keepalive: method !== 'GET' && text.length < 60000 })
   const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(j.error || 'The server did not accept that.')
+  if (!r.ok) throw Object.assign(new Error(j.error || 'The server did not accept that.'), { code: j.code }) // "access": this device's list
   return j
 }
 

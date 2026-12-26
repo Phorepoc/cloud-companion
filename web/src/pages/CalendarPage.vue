@@ -255,6 +255,7 @@ function openNew(ev?: CalendarEvent) {
 watch([prepared, editOpen], ([p, open]) => {
   if (!p || open) return
   prepared.value = null
+  if (!change.value) return
   viewOpen.value = false
   formError.value = ''
   form.value = { href: '', etag: '', title: p.title, location: p.location || '', notes: p.notes || '', ...toFields(p) }

@@ -51,7 +51,7 @@
             <q-list dense style="min-width: 180px">
               <q-item v-if="!e.dir" clickable @click="download(e)"><q-item-section avatar><q-icon name="sym_o_download" /></q-item-section><q-item-section>Download</q-item-section></q-item>
               <q-item v-if="!e.dir && !e.readonly && change" clickable :data-test="'file-share-' + e.name" @click="askShare(e)"><q-item-section avatar><q-icon name="sym_o_share" /></q-item-section><q-item-section>Share a link</q-item-section></q-item>
-              <q-item v-if="shell && offered && !e.dir" clickable :data-test="'file-ai-' + e.name" @click="toWorkspace(e)"><q-item-section avatar><q-icon name="sym_o_add" /></q-item-section><q-item-section>Add to AI workspace</q-item-section></q-item>
+              <q-item v-if="shell && offered && !missing && !e.dir" clickable :data-test="'file-ai-' + e.name" @click="toWorkspace(e)"><q-item-section avatar><q-icon name="sym_o_add" /></q-item-section><q-item-section>Add to AI workspace</q-item-section></q-item>
               <q-item v-if="e.dir && mine.manage" clickable :data-test="'file-photos-' + e.name" @click="togglePhotos(e)"><q-item-section avatar><q-icon name="sym_o_photo_library" /></q-item-section>
                 <q-item-section>{{ photoDirs.includes(e.path) ? 'Stop showing in Photos' : 'Show in Photos' }}</q-item-section></q-item>
               <q-item v-if="!e.readonly && change" clickable :data-test="'file-rename-' + e.name" @click="askRename(e)"><q-item-section avatar><q-icon name="sym_o_edit" /></q-item-section><q-item-section>Rename</q-item-section></q-item>
@@ -125,7 +125,7 @@ import { deleteFile, fileURL, iconOf, listFiles, listShares, loadTracks, makeFol
 import { play } from '../music'
 import { may, mine } from '../access'
 import { photoFolders, setPhotoFolders } from '../photos'
-import { offered, putIn } from '../workspace'
+import { missing, offered, putIn } from '../workspace'
 
 // a link can open a folder (the Browser's "Show in Files": /files?dir=Downloads)
 const route = useRoute()

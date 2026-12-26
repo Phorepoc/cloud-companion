@@ -64,7 +64,7 @@ import { settingsPage, settingsPageIds } from '../settingsNav'
 import { loadPrefs, shellStorage } from '../prefs'
 import { agents, followAgents } from '../agents'
 import type { NetworkChat, NewThings } from '../proto'
-import { AI, networkChats, offered, putIn, refusedWindow, spaceChat, takeOut, within, type Dropped } from '../workspace'
+import { AI, missing, networkChats, offered, putIn, refusedWindow, spaceChat, takeOut, within, type Dropped } from '../workspace'
 
 const route = useRoute()
 const router = useRouter()
@@ -117,7 +117,7 @@ const stopGuard = router.beforeEach((to, from) => {
 const spaces = computed<ShellSpace[]>(() => (offered.value ? [{
   id: AI, name: 'AI workspace', people: within.value.map((a) => ({ name: a.name, src: a.picture })), empty: 'Drag agents, windows and events here',
   hint: 'Ctrl + click picks several · drop them on the AI workspace to add them all',
-  refuses: (t) => (t.kind === 'thing' ? (t.data as Dropped).no : refusedWindow(t.id, t.title)),
+  refuses: (t) => (t.kind === 'thing' ? missing.value || undefined : refusedWindow(t.id, t.title)),
 }] : []))
 /** what is asked after a drop, one after the other */
 const questions = ref<{ n: number; app?: string; why?: string; chats?: NetworkChat[]; at: { x: number; y: number } }[]>([])

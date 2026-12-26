@@ -38,6 +38,7 @@ export const LEVEL_NAMES: Record<Level | 'off', string> = { off: 'Off', read: 'R
 export const MANAGE = { label: 'Can manage Cloud Companion', text: 'Pairs and signs out devices, and changes access and settings.' }
 /** Why nothing can be written where a kind is read only. */
 export const READ_ONLY = 'This device can only read text messages.'
+export const CALENDAR_READ_ONLY = 'This device can only read the calendar. You can change that in Settings, Devices.'
 
 /** What a new device gets unless something else is chosen, as on the server (access.Ordinary). */
 export const ordinary = (): Access => ({

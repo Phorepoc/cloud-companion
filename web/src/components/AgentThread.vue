@@ -25,6 +25,7 @@
 
     <ul ref="list" class="ph-msgs ph-scroll" aria-live="polite" aria-relevant="additions" :aria-busy="busy" @scroll.passive="onScroll">
       <li v-if="thread.more" class="ph-agent__line"><q-btn flat no-caps label="Show earlier messages" :loading="reading" data-test="agent-older" @click="showOlder" /></li>
+      <li v-else-if="thread.missing" class="ph-agent__line" data-test="agent-missing"><span>{{ thread.missing }}</span></li>
       <template v-for="(m, i) in thread.messages" :key="m.id">
         <li v-if="m.role === 'note'" class="ph-agent__line" data-test="agent-note"><span>{{ m.body }}</span></li>
         <li v-else :class="m.role === 'user' ? 'ph-out' : 'ph-in'" data-test="msg" :data-state="m.state || 'done'" :aria-busy="m.state === 'writing'">
@@ -39,7 +40,8 @@
           </span>
           <span v-if="m.state && m.state !== 'writing' || m.error" class="ph-state" :class="{ 'is-failed': m.state === 'failed' || m.state === 'full' }" data-test="msg-status">{{ statusText(m) }}</span>
           <span v-if="m.buttons?.length" class="ph-agent__acts">
-            <q-btn v-for="b in m.buttons" :key="b.button" outline no-caps color="primary" icon="sym_o_calendar_month" :label="b.label" data-test="agent-button" @click="openPrepared(b)" />
+            <q-btn v-for="b in m.buttons" :key="b.button" outline no-caps color="primary" icon="sym_o_calendar_month" :label="b.label" :disable="!may('calendar', 'change')" data-test="agent-button" @click="openPrepared(b)" />
+            <span v-if="!may('calendar', 'change')" class="ph-small ph-muted" data-test="agent-button-why">{{ CALENDAR_READ_ONLY }}</span>
           </span>
           <span v-if="canRetry(m, i)" class="ph-agent__acts">
             <template v-if="m.state === 'full'">
@@ -51,7 +53,7 @@
         </li>
         <li v-for="p in linesAfter(m.id, thread.messages[i + 1]?.id)" :key="'p' + p.kind + p.upto + (p.agent || '')" class="ph-agent__line" :class="'is-' + p.kind" :data-test="'agent-line-' + p.kind"><span>{{ lineText(p) }}</span></li>
       </template>
-      <li v-if="thread.loaded && !thread.messages.length" class="ph-agent__line" data-test="agent-empty"><span>{{ hello }}</span></li>
+      <li v-if="thread.loaded && !thread.messages.length && !thread.missing" class="ph-agent__line" data-test="agent-empty"><span>{{ hello }}</span></li>
     </ul>
 
     <div v-if="error || thread.error" class="ph-banner is-error ph-agent__bar" role="alert" data-test="agent-error"><q-icon name="sym_o_error" aria-hidden="true" /><span>{{ error || thread.error }}</span></div>
@@ -87,7 +89,7 @@ import AgentText from './AgentText'
 import AgentDialog from './AgentDialog.vue'
 import ChatComposer from './ChatComposer.vue'
 import GroupDialog from './GroupDialog.vue'
-import { mine } from '../access'
+import { CALENDAR_READ_ONLY, may, mine } from '../access'
 import { act, agentOf, agents, closeThread, deleteChat, older, openThread, pictureOf } from '../agents'
 import { LinkedText } from '../links'
 import { toast } from '../toast'

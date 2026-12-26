@@ -25,6 +25,7 @@ export interface Thread {
   id: number
   messages: AgentMessage[]
   more: boolean    // there are older messages
+  missing: string  // why some of the older messages are not shown on this device
   loaded: boolean
   deleted: boolean
   error: string
@@ -40,7 +41,7 @@ export function followAgents() {
   following = true
   void load()
   // the owner changed what this device may do: what it no longer reads is gone from it
-  watch(() => [may('ai'), mine.manage], () => { void load(); for (const id of open.keys()) void loadThread(id) })
+  watch(() => JSON.stringify([mine.access, mine.manage]), () => { void load(); for (const id of open.keys()) void loadThread(id) })
   follow('agents', { on, again: () => { void load(); for (const id of open.keys()) void loadThread(id) } })
 }
 
@@ -51,7 +52,7 @@ async function load() {
   since = []
   try {
     const ai = may('ai') // a device that only manages sees the agents, not what is said to them
-    const [a, c, w] = await Promise.all([ai || mine.manage ? apiCall('GET', '/phe/agents') : { agents: [] }, ai ? apiCall('GET', '/phe/agents/chats') : { chats: [] }, ai ? apiCall('GET', '/phe/agents/workspace') : noWorkspace()])
+    const [a, c, w] = await Promise.all([ai || mine.manage ? apiCall('GET', '/phe/agents') : { agents: [] }, ai ? apiCall('GET', '/phe/agents/chats') : { chats: [] }, ai || mine.manage ? apiCall('GET', '/phe/agents/workspace') : noWorkspace()])
     if (t !== ticket) return // a newer one is on its way
     agents.list = a.agents; agents.logins = a.logins || []; agents.chats = c.chats; agents.workspace = w
     for (const f of since) f()
@@ -60,10 +61,17 @@ async function load() {
 }
 export const reloadAgents = load
 
+/** It is not for this device now, or for another reason than before: the server says why. */
+function hideWorkspace() {
+  agents.workspace = { ...noWorkspace(), on: agents.workspace.on, can_be_on: agents.workspace.can_be_on }
+  void load()
+}
+
 function change(f: () => void) { f(); since.push(f) }
 
 function on(kind: string, data: Record<string, unknown>) {
   if (kind === 'changed') { void load(); return }
+  if (kind === 'workspace' && !data?.workspace) { hideWorkspace(); return }
   if (kind === 'workspace') { change(() => { agents.workspace = data.workspace as Workspace }); return }
   if (kind === 'chat') {
     const c = data.chat as AgentChat
@@ -113,15 +121,18 @@ async function loadThread(id: number) {
   if (o.missed) { o.again = true; return } // one is on its way: once more after it
   o.missed = []
   try {
-    const r = await apiCall('GET', '/phe/agents/chats/' + id) as { chat: AgentChat; messages: AgentMessage[]; more: boolean }
+    const r = await apiCall('GET', '/phe/agents/chats/' + id) as { chat: AgentChat; messages: AgentMessage[]; more: boolean; missing?: string }
     // what was read further back stays, when this page reaches it
     const first = r.messages[0]?.id ?? Infinity
     const back = r.more && o.t.messages.some((m) => m.id >= first) ? o.t.messages.filter((m) => m.id < first) : []
     o.t.messages = [...back, ...r.messages]
-    if (!back.length) o.t.more = r.more
+    if (!back.length) { o.t.more = r.more; o.t.missing = r.missing || '' }
     for (const e of o.missed) apply(o.t, e)
     o.t.loaded = true; o.t.error = ''
-  } catch (e) { o.t.error = (e as Error).message } finally {
+  } catch (e) {
+    if ((e as { code?: string }).code === 'access') { o.t.messages = []; o.t.more = false; o.t.deleted = true; if (agents.workspace.chat?.id === id) hideWorkspace() } // not for this device any more
+    o.t.error = (e as Error).message
+  } finally {
     o.missed = null
     if (o.again) { o.again = false; void loadThread(id) }
   }
@@ -131,7 +142,7 @@ async function loadThread(id: number) {
 export function openThread(id: number): Thread {
   const there = open.get(id)
   if (there && !there.t.deleted) { there.by++; return there.t }
-  const t: Thread = reactive({ id, messages: [], more: false, loaded: false, deleted: false, error: '' })
+  const t: Thread = reactive({ id, messages: [], more: false, missing: '', loaded: false, deleted: false, error: '' })
   open.set(id, { t, missed: null, again: false, by: 1 })
   void loadThread(id)
   return t
@@ -144,10 +155,10 @@ export function closeThread(t: Thread) {
 /** Reads the messages before those that are shown. */
 export async function older(t: Thread) {
   if (!t.more || !t.messages.length) return
-  const r = await apiCall('GET', `/phe/agents/chats/${t.id}?before=${t.messages[0].id}`) as { messages: AgentMessage[]; more: boolean }
+  const r = await apiCall('GET', `/phe/agents/chats/${t.id}?before=${t.messages[0].id}`) as { messages: AgentMessage[]; more: boolean; missing?: string }
   const first = t.messages[0]?.id ?? 0
   t.messages.unshift(...r.messages.filter((m) => m.id < first))
-  t.more = r.more
+  t.more = r.more; t.missing = r.missing || ''
 }
 
 export const agentOf = (id?: string) => agents.list.find((a) => a.id === id)
