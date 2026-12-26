@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# The Mail page's files and pictures (web/test/mailfiles.sh): the server with the fake hub as its hub.
+# The Mail page's files and pictures (web/test/mailfiles.sh), and the AI workspace (workspace.sh): the server with the fake hub as its hub.
 services:
   phecloud:
     environment:
