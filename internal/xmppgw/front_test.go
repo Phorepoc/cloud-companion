@@ -317,3 +317,46 @@ func TestAccessOfALogin(t *testing.T) {
 		}
 	}
 }
+
+// answerer is a private connection that answers at once, as the agents do.
+type answerer struct{ hub *chat.Hub }
+
+func (*answerer) ID() string                   { return "agent" }
+func (*answerer) Label() string                { return "Agents" }
+func (*answerer) Reached(login, _ string) bool { return login == "n9" }
+func (a *answerer) SetHub(h *chat.Hub)         { a.hub = h }
+func (a *answerer) Send(_ context.Context, from, peer, body, _ string) error {
+	if from != "n9" {
+		return chat.ErrNoRoute
+	}
+	return a.hub.In(store.ChatMessage{Conn: "agent", Peer: peer, PeerName: "Ada", ToLogin: from, Body: body + "\n" + strings.Repeat("wört ", 3000) + "end"})
+}
+
+// A phone writes to an agent and has the whole answer as one message; for a login that was not chosen there is no such address.
+func TestAPhoneWritesToAnAgent(t *testing.T) {
+	st, hub, _, addr := start(t)
+	hub.Add(&answerer{})
+	pw, _ := st.AddSIPUser("n9")
+	pe, _ := st.AddSIPUser("e7")
+	n9, err := dial(addr, "n9", pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n9.close()
+	e7, err := dial(addr, "e7", pe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e7.close()
+	n9.say(t, "agent.ada@cloud-companion", "Hi <b>")
+	g := n9.wait(t, "the answer", func(g got) bool { return g.body != "" })
+	if !strings.HasPrefix(g.from, "agent.ada@") || g.nick != "Ada" || !strings.HasPrefix(g.body, "Hi <b>\n") || !strings.HasSuffix(g.body, "wört end") {
+		t.Fatalf("from %s (%s), %d bytes", g.from, g.nick, len(g.body))
+	}
+	for _, to := range []string{"agent.ada", "agent.nobody", "nobody"} {
+		e7.say(t, to+"@cloud-companion", "Hi")
+		e7.wait(t, "refused: "+to, func(g got) bool {
+			return strings.HasPrefix(g.from, to+"@") && g.err == "No connection for that address"
+		})
+	}
+}

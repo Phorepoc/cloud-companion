@@ -55,6 +55,16 @@ type optioner interface{ Options() []Option }
 // (bob@example.org and bob=example.org are one person).
 type filer interface{ Peer(peer string) string }
 
+// Private is a connection that keeps its conversations to itself (the owner's agents): nothing of it is in the history that devices
+// sync, no device lists it or answers in it there, and no rule leads to it. A login writes to "<id>.<peer>", and what comes back is for
+// that login (ChatMessage.ToLogin). Which logins reach it is its own choice, so no kind of a login's list is asked for it.
+type Private interface {
+	// Reached says whether a login may write to a peer, and still take what came from it.
+	Reached(login, peer string) bool
+}
+
+func private(c Conn) bool { _, ok := c.(Private); return ok }
+
 // Hub holds the connections and routes between them.
 type Hub struct {
 	St     *store.Store
@@ -98,12 +108,15 @@ func (h *Hub) conn(id string) Conn {
 	return h.conns[id]
 }
 
-// Conns lists the connections, SMS and your devices first.
+// Conns lists the connections, SMS and your devices first, without the private ones.
 func (h *Hub) Conns() []ConnInfo {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	out := []ConnInfo{}
 	for _, c := range h.conns {
+		if private(c) {
+			continue
+		}
 		i := ConnInfo{ID: c.ID(), Label: c.Label()}
 		if o, ok := c.(optioner); ok {
 			i.Options = o.Options()
@@ -142,7 +155,7 @@ func IsNumber(a string) bool {
 }
 
 // Route picks the connection for an address: the first of your rules that matches, else the built-in defaults (a number goes out
-// as SMS, a login to that device). It returns the connection, the address as that connection names it and the rule's option.
+// as SMS, a login to that device, "<id>.<peer>" to a private connection). It returns the connection, the address as that connection names it and the rule's option.
 func (h *Hub) Route(addr string) (Conn, string, string, error) {
 	for _, r := range h.St.ChatRoutes() {
 		peer := ""
@@ -158,6 +171,9 @@ func (h *Hub) Route(addr string) (Conn, string, string, error) {
 		if c == nil {
 			return nil, "", "", ErrUnavailable // the rule names a connection that is not set up (any more)
 		}
+		if private(c) {
+			continue // no rule leads there: one for numbers would send it every text message
+		}
 		return c, peer, r.Opt, nil
 	}
 	if IsNumber(addr) {
@@ -165,6 +181,11 @@ func (h *Hub) Route(addr string) (Conn, string, string, error) {
 	}
 	if h.St.SIPUserHA1(strings.ToLower(addr)) != "" {
 		return h.conn("sip"), strings.ToLower(addr), "", nil
+	}
+	if id, peer, ok := strings.Cut(strings.ToLower(addr), "."); ok && peer != "" {
+		if c := h.conn(id); c != nil && private(c) {
+			return c, peer, "", nil
+		}
 	}
 	return nil, "", "", ErrNoRoute
 }
@@ -175,7 +196,7 @@ func (h *Hub) Send(ctx context.Context, from, addr, body string) error {
 	if err != nil {
 		return err
 	}
-	if c != nil && c.ID() != "sip" { // between your own devices is always open
+	if c != nil && c.ID() != "sip" && !private(c) { // between your own devices is always open
 		if no := h.St.LoginAccess(from).CheckLogin(access.ConnKind(c.ID()), access.Change); no != nil {
 			return no
 		}
@@ -186,7 +207,7 @@ func (h *Hub) Send(ctx context.Context, from, addr, body string) error {
 // SendTo answers in a conversation as the history names it (connection and peer), whatever the rules say now.
 func (h *Hub) SendTo(ctx context.Context, from, conn, peer, body string) error {
 	c := h.conn(conn)
-	if c == nil {
+	if c == nil || private(c) {
 		return ErrUnavailable
 	}
 	return h.send(ctx, c, from, peer, body, "")
@@ -211,7 +232,7 @@ func (h *Hub) Waiting(login string) []store.ChatMessage {
 	l := h.St.LoginAccess(login)
 	out := []store.ChatMessage{}
 	for _, m := range h.St.ChatFor(login) {
-		if !mayRead(l, m) {
+		if !h.mayRead(login, l, m) {
 			if len(out) == 0 { // what was taken is a mark in the order of the inbox: only from its start
 				h.St.ChatTaken(login, m.ID)
 			}
@@ -224,10 +245,13 @@ func (h *Hub) Waiting(login string) []store.ChatMessage {
 
 // MayTake says whether a login may (still) read a message of its inbox.
 func (h *Hub) MayTake(login string, m store.ChatMessage) bool {
-	return mayRead(h.St.LoginAccess(login), m)
+	return h.mayRead(login, h.St.LoginAccess(login), m)
 }
 
-func mayRead(l access.List, m store.ChatMessage) bool {
+func (h *Hub) mayRead(login string, l access.List, m store.ChatMessage) bool {
+	if p, ok := h.conn(m.Conn).(Private); ok {
+		return p.Reached(login, m.Peer)
+	}
 	return m.Conn == "sip" || l.Allows(access.ConnKind(m.Conn), access.Read)
 }
 
@@ -238,7 +262,7 @@ func (h *Hub) send(ctx context.Context, c Conn, from, peer, body, opt string) er
 	if err := c.Send(ctx, from, peer, body, opt); err != nil {
 		return err
 	}
-	if c.ID() != "sip" && c.ID() != "sms" { // the history of conversations (SMS keeps its own, devices are not chats)
+	if c.ID() != "sip" && c.ID() != "sms" && !private(c) { // the history of conversations (SMS keeps its own, devices are not chats)
 		peer = h.Filed(c.ID(), peer)
 		h.St.ChatLog(store.ChatLine{Conn: c.ID(), Peer: peer, Dir: "out", Body: body, Via: from})
 		h.changed(c.ID(), peer, "new")
@@ -264,6 +288,9 @@ func (h *Hub) Address(conn, peer string) string {
 	if conn == "sip" {
 		return peer
 	}
+	if c := h.conn(conn); c != nil && private(c) {
+		return conn + "." + peer
+	}
 	for _, r := range h.St.ChatRoutes() {
 		if r.Conn != conn {
 			continue
@@ -286,7 +313,7 @@ func (h *Hub) In(m store.ChatMessage) error {
 	if err := h.St.ChatIn(m); err != nil {
 		return err
 	}
-	if m.Conn != "sip" && m.Conn != "sms" {
+	if c := h.conn(m.Conn); m.Conn != "sip" && m.Conn != "sms" && !(c != nil && private(c)) {
 		h.St.ChatLog(store.ChatLine{Conn: m.Conn, Peer: m.Peer, PeerName: m.PeerName, Dir: "in", Body: m.Body, TS: m.TS})
 		h.changed(m.Conn, m.Peer, "new")
 	}

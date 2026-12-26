@@ -107,7 +107,7 @@ func (e *Engine) Close() {
 }
 
 // Address is how the owner's phones write an agent, on the SIP and XMPP fronts.
-func Address(slug string) string { return "agent." + slug }
+func Address(slug string) string { return connID + "." + slug }
 
 // ---- agents
 
@@ -374,7 +374,7 @@ func (e *Engine) Clear(chat int64) error {
 type Origin struct {
 	Via   string
 	Login string
-	Done  func(agent, text string)
+	Done  func(agent, text string) // it is called under the engine's lock: it must not wait, nor call the engine
 }
 
 // Send takes a message of the owner's and has it answered.

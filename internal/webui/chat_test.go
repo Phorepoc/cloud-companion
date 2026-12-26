@@ -4,9 +4,12 @@
 package webui
 
 import (
+	"fmt"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/agents"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -74,5 +77,33 @@ func TestRoutingAPI(t *testing.T) {
 	}
 	if code, _ := owner.call(t, "POST", "/phe/sip/logins/remove", map[string]any{"name": "e7"}); code != 404 {
 		t.Fatal("removed a login twice")
+	}
+}
+
+// No rule can lead to the agents: one for phone numbers would send them every text message.
+func TestNoRuleLeadsToTheAgents(t *testing.T) {
+	st := store.OpenTest(t)
+	hub := chat.NewHub(st)
+	hub.Add(&agents.Conn{})
+	mux := http.NewServeMux()
+	(&chatAPI{a: newAuth(st), st: st, hub: hub}).routes(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	id, key, _ := st.NewDevice("owner", listOf(true))
+	owner := &fakeDevice{id, key, srv}
+	_, r := owner.call(t, "GET", "/phe/routing", nil)
+	if s := fmt.Sprint(r["connections"]); strings.Contains(s, "agent") {
+		t.Fatal(s)
+	}
+	for _, put := range []map[string]any{
+		{"routes": []map[string]any{{"kind": "number", "conn": "agent"}}},
+		{"routes": []map[string]any{}, "deliver": map[string]any{"agent": []string{"n9"}}},
+	} {
+		if code, r := owner.call(t, "PUT", "/phe/routing", put); code != 400 {
+			t.Errorf("%v was taken: %v", put, r)
+		}
+	}
+	if len(st.ChatRoutes()) != 0 {
+		t.Fatal("a rule was kept")
 	}
 }

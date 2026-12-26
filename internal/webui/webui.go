@@ -116,7 +116,11 @@ func routes(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) *ro
 	newServicesAPI(a, s.Store, vault).routes(mux)
 	ai := newAIAPI(a, s.Store, vault)
 	ai.routes(mux)
-	(&agentsAPI{a: a, st: s.Store, gw: ai.gw, e: agents.New(s.Store, ai.gw, func(kind string, data map[string]any) { s.PublishOwner("agents", kind, data) }, s.Log)}).routes(mux)
+	engine := agents.New(s.Store, ai.gw, func(kind string, data map[string]any) { s.PublishOwner("agents", kind, data) }, s.Log)
+	(&agentsAPI{a: a, st: s.Store, gw: ai.gw, e: engine}).routes(mux)
+	if s.Chat != nil {
+		s.Chat.Add(&agents.Conn{E: engine})
+	}
 	newHostAPI(a, envOr("PHECLOUD_HOST_SOCKET", "/run/phehost/api.sock")).routes(mux)
 	filesDir := os.Getenv("PHECLOUD_FILES_DIR")
 	if filesDir == "" {

@@ -172,3 +172,55 @@ func TestAReadOnlyAccount(t *testing.T) {
 		t.Fatalf("read and change: %v %v %v", r, s, c.sent)
 	}
 }
+
+type secret struct{ stub }
+
+func (*secret) Reached(login, _ string) bool { return login == "n9" }
+
+// A private connection is reached at its own addresses only, and leaves nothing in the history that devices sync.
+func TestAPrivateConnection(t *testing.T) {
+	st := store.OpenTest(t)
+	st.AddSIPUser("n9")
+	h := NewHub(st)
+	s := &secret{stub{id: "agent"}}
+	h.Add(s)
+	changes := 0
+	h.OnChange(func(string, string, string) { changes++ })
+	// a rule that names it all the same leads nowhere: the built-in defaults hold
+	if err := st.SetChatRoutes([]store.ChatRoute{{Kind: "number", Conn: "agent"}, {Kind: "prefix", Value: "x.", Conn: "agent"}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	st.SMSUpload("pixel", []store.SMS{{DevMsgID: "1", Number: "+49 171 5550100", Dir: "in", Body: "x", TS: 1}})
+	if err := h.Send(ctx, "n9", "+491715550100", "a text"); err != nil || len(st.SMSPending("pixel")) != 1 {
+		t.Fatal("a number did not go out as SMS:", err)
+	}
+	for _, a := range []string{"x.ada", "agent.", "agent", "agentada", "sms.ada", "sip.n9"} {
+		if err := h.Send(ctx, "n9", a, "hi"); !errors.Is(err, ErrNoRoute) {
+			t.Errorf("%s: %v", a, err)
+		}
+	}
+	if err := h.SendTo(ctx, "a device", "agent", "ada", "hi"); !errors.Is(err, ErrUnavailable) || len(s.sent) != 0 {
+		t.Fatal(err, s.sent)
+	}
+	if err := h.Send(ctx, "n9", "Agent.Ada", "hi"); err != nil || len(s.sent) != 1 || s.sent[0] != "n9>ada:hi/" {
+		t.Fatal(err, s.sent)
+	}
+	h.In(store.ChatMessage{Conn: "agent", Peer: "ada", ToLogin: "n9", Body: "hello"})
+	if m := st.ChatFor("n9"); len(m) != 1 || h.Address(m[0].Conn, m[0].Peer) != "agent.ada" {
+		t.Fatalf("%+v", m)
+	}
+	for _, c := range h.Conns() {
+		if c.ID == "agent" {
+			t.Error("it is listed")
+		}
+	}
+	if len(st.ChatConvs()) != 0 || changes != 0 {
+		t.Error("it is in the history, or a change of it was told")
+	}
+	// a login of that name comes first, as it did before
+	st.AddSIPUser("agent.ada")
+	if c, _, _, _ := h.Route("agent.ada"); c.ID() != "sip" {
+		t.Error("the login is not reached any more")
+	}
+}
