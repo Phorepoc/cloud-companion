@@ -4,7 +4,6 @@
 package webui
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -33,12 +32,12 @@ func newServicesRig(t *testing.T, env map[string]string) *servicesRig {
 	}
 	sa := newServicesAPI(newAuth(st), st, v)
 	sa.env = func(k string) string { return strings.ReplaceAll(env[k], "$UP", up.URL) }
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	sa.routes(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	mk := func(admin bool) *fakeDevice {
-		id, key, err := st.NewDevice("d", admin)
+	mk := func(manage bool) *fakeDevice {
+		id, key, err := st.NewDevice("d", listOf(manage))
 		if err != nil {
 			t.Fatal(err)
 		}

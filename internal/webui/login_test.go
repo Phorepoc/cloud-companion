@@ -13,17 +13,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/connectors"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
 type loginRig struct {
-	st    *store.Store
-	a     *auth
-	mux   *http.ServeMux
-	srv   *httptest.Server
-	admin *fakeDevice
-	clock time.Time
+	st     *store.Store
+	a      *auth
+	mux    *router
+	srv    *httptest.Server
+	laptop *fakeDevice
+	clock  time.Time
 }
 
 func newLoginRig(t *testing.T) *loginRig {
@@ -32,13 +33,13 @@ func newLoginRig(t *testing.T) *loginRig {
 	g := &loginRig{st: store.OpenTest(t), clock: time.Unix(1_800_000_000, 0)}
 	g.a = newAuth(g.st)
 	g.a.lg.now = func() time.Time { return g.clock }
-	g.mux = http.NewServeMux()
+	g.mux = newRouter(g.a)
 	g.a.routes(g.mux)
 	g.a.loginRoutes(g.mux)
 	g.srv = httptest.NewServer(g.mux)
 	t.Cleanup(g.srv.Close)
-	id, key, _ := g.st.NewDevice("owner's laptop", true)
-	g.admin = &fakeDevice{id, key, g.srv}
+	id, key, _ := g.st.NewDevice("owner's laptop", access.Everything())
+	g.laptop = &fakeDevice{id, key, g.srv}
 	return g
 }
 
@@ -64,7 +65,7 @@ func (g *loginRig) code(secret string, d int64) string {
 
 func (g *loginRig) setPassword(t *testing.T) {
 	t.Helper()
-	if c, j := g.admin.call(t, "POST", "/auth/password", map[string]any{"username": "Kim", "password": "a long password"}); c != 200 || j["username"] != "kim" {
+	if c, j := g.laptop.call(t, "POST", "/auth/password", map[string]any{"username": "Kim", "password": "a long password"}); c != 200 || j["username"] != "kim" {
 		t.Fatalf("set the password: %d %v", c, j)
 	}
 }
@@ -87,8 +88,8 @@ func TestPasswordLogin(t *testing.T) {
 	if c != 200 || j["dev"] == nil || j["key"] == nil || j["second"] != nil {
 		t.Fatalf("the sign-in: %d %v", c, j)
 	}
-	if _, admin, err := g.st.Key(j["dev"].(string)); err != nil || !admin || g.st.DeviceName(j["dev"].(string)) != "Phone" {
-		t.Fatal("the sign-in must end with an admin device, as a passkey's does")
+	if _, l, err := g.st.Key(j["dev"].(string)); err != nil || !l.Same(access.Everything()) || g.st.DeviceName(j["dev"].(string)) != "Phone" {
+		t.Fatal("the sign-in must end with a device that can manage, as a passkey's does")
 	}
 	res, _ := http.Get(g.srv.URL + "/auth/status")
 	var st map[string]any
@@ -143,26 +144,26 @@ func TestTOTP(t *testing.T) {
 	g := newLoginRig(t)
 	v, _ := connectors.OpenVault(t.TempDir())
 	g.a.lg.seal = v
-	if c, _ := g.admin.call(t, "POST", "/auth/totp/begin", map[string]any{}); c != 409 {
+	if c, _ := g.laptop.call(t, "POST", "/auth/totp/begin", map[string]any{}); c != 409 {
 		t.Fatal("an authenticator before a password")
 	}
 	g.setPassword(t)
-	c, j := g.admin.call(t, "POST", "/auth/totp/begin", map[string]any{})
+	c, j := g.laptop.call(t, "POST", "/auth/totp/begin", map[string]any{})
 	secret, _ := j["secret"].(string)
 	if c != 200 || len(secret) != 32 || !strings.HasPrefix(j["qr"].(string), "data:image/png;base64,") || !strings.Contains(j["uri"].(string), "secret="+secret) {
 		t.Fatalf("begin: %d %v", c, j)
 	}
-	if c, _ := g.admin.call(t, "POST", "/auth/totp/confirm", map[string]any{"code": "000000"}); c != 400 {
+	if c, _ := g.laptop.call(t, "POST", "/auth/totp/confirm", map[string]any{"code": "000000"}); c != 400 {
 		t.Fatal("a wrong first code")
 	}
-	if c, j := g.admin.call(t, "POST", "/auth/totp/confirm", map[string]any{"code": g.code(secret, 0)}); c != 200 {
+	if c, j := g.laptop.call(t, "POST", "/auth/totp/confirm", map[string]any{"code": g.code(secret, 0)}); c != 200 {
 		t.Fatalf("confirm: %d %v", c, j)
 	}
 	raw, _ := b32.DecodeString(secret)
 	if stored := g.st.OwnerTOTP(); len(stored) == 0 || bytes.Contains(stored, raw) || stored[0] != 's' {
 		t.Fatal("the secret must be stored sealed")
 	}
-	_, s := g.admin.call(t, "GET", "/auth/settings", nil)
+	_, s := g.laptop.call(t, "GET", "/auth/settings", nil)
 	if s["totp"] != true || s["username"] != "kim" || strings.Contains(func() string { b, _ := json.Marshal(s); return string(b) }(), secret) {
 		t.Fatalf("settings: %v", s)
 	}
@@ -194,22 +195,22 @@ func TestTOTP(t *testing.T) {
 	if c, _ := dev.call(t, "POST", "/auth/password", map[string]any{"username": "kim", "password": "a third password"}); c != 403 {
 		t.Fatal("not fresh any more: the current password or a code is needed")
 	}
-	if c, _ := g.admin.call(t, "POST", "/auth/password", map[string]any{"username": "kim", "password": "a third password", "current": "a long password"}); c != 403 {
+	if c, _ := g.laptop.call(t, "POST", "/auth/password", map[string]any{"username": "kim", "password": "a third password", "current": "a long password"}); c != 403 {
 		t.Fatal("an old password")
 	}
-	if c, _ := g.admin.call(t, "POST", "/auth/password", map[string]any{"username": "kim", "password": "a third password", "code": g.code(secret, 0)}); c != 200 {
+	if c, _ := g.laptop.call(t, "POST", "/auth/password", map[string]any{"username": "kim", "password": "a third password", "code": g.code(secret, 0)}); c != 200 {
 		t.Fatal("a code proves it")
 	}
 	// remove it: refused while remote with no passkey, allowed at home
 	t.Setenv("PHECLOUD_REMOTE_ACCESS", "on")
-	if c, _ := g.admin.call(t, "POST", "/auth/totp/remove", map[string]any{"current": "a third password"}); c != 409 {
+	if c, _ := g.laptop.call(t, "POST", "/auth/totp/remove", map[string]any{"current": "a third password"}); c != 409 {
 		t.Fatal("the last second step removed while reachable from outside")
 	}
 	t.Setenv("PHECLOUD_REMOTE_ACCESS", "")
-	if c, _ := g.admin.call(t, "POST", "/auth/totp/remove", map[string]any{"current": "wrong one"}); c != 403 {
+	if c, _ := g.laptop.call(t, "POST", "/auth/totp/remove", map[string]any{"current": "wrong one"}); c != 403 {
 		t.Fatal("removed without proof")
 	}
-	if c, _ := g.admin.call(t, "POST", "/auth/totp/remove", map[string]any{"current": "a third password"}); c != 200 || g.st.OwnerLogin().HasTOTP {
+	if c, _ := g.laptop.call(t, "POST", "/auth/totp/remove", map[string]any{"current": "a third password"}); c != 200 || g.st.OwnerLogin().HasTOTP {
 		t.Fatal("remove")
 	}
 }
@@ -248,9 +249,9 @@ func TestSecondStepRequiredWhenRemote(t *testing.T) {
 	}
 	// with an authenticator: a ticket instead
 	g.a.lg.mu.Lock()
-	g.a.lg.enrol[g.admin.id] = enrolment{secret: []byte("12345678901234567890"), exp: g.clock.Add(time.Minute)}
+	g.a.lg.enrol[g.laptop.id] = enrolment{secret: []byte("12345678901234567890"), exp: g.clock.Add(time.Minute)}
 	g.a.lg.mu.Unlock()
-	if c, _ := g.admin.call(t, "POST", "/auth/totp/confirm", map[string]any{"code": hotp([]byte("12345678901234567890"), g.clock.Unix()/30)}); c != 200 {
+	if c, _ := g.laptop.call(t, "POST", "/auth/totp/confirm", map[string]any{"code": hotp([]byte("12345678901234567890"), g.clock.Unix()/30)}); c != 200 {
 		t.Fatal("confirm")
 	}
 	if c, j := login("203.0.113.9:5000"); c != 200 || j["second"] != true || j["totp"] != true {

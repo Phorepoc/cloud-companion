@@ -59,6 +59,10 @@ func handleAPK(w http.ResponseWriter, r *http.Request) {
 		jsonReply(w, 400, false, "the upload failed or is not an APK")
 		return
 	}
+	if !sessionOK(r.Header.Get("X-Session")) { // ended while the file came
+		jsonReply(w, 403, false, "not allowed")
+		return
+	}
 	ok, d := installFile(f.Name())
 	jsonReply(w, 200, ok, d)
 }

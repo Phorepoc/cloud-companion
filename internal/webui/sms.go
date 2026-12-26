@@ -5,7 +5,9 @@ package webui
 
 // SMS through the user's phones (hub-design.md section 2).
 //
-// Device side (any paired device; requests signed with the device key like the other /api calls, X-Phe-Auth):
+// What each needs is in package access: "sync" is a phone's own texts, so it takes text messages at "read only".
+//
+// Device side (requests signed with the device key like the other /api calls, X-Phe-Auth):
 //
 //	POST /sms/sync   {messages:[{id, number, dir:"in"|"out", body, ts, status?}], acks:[{out_id, id, status:"sent"|"delivered"|"failed", error?}]}
 //	                 -> {accepted, pending:[{out_id, number, body}]}
@@ -13,7 +15,7 @@ package webui
 //	  `acks` report on messages the web app asked the phone to send (`out_id` is the hub's id from `pending`; `id` the phone's id for it).
 //	  The reply carries the phone's pending outbound queue.
 //
-// Web side (admin devices):
+// Web side:
 //
 //	GET  /sms/conversations   conversations by number, with the hub contact name when the number matches one, and the devices
 //	GET  /sms/thread?key=     the messages of one conversation
@@ -31,6 +33,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/davhub"
 	"github.com/phorepoc/cloud-companion/internal/server"
 	"github.com/phorepoc/cloud-companion/internal/store"
@@ -69,10 +72,9 @@ func (s *smsAPI) names() map[string]string {
 	return m
 }
 
-func (s *smsAPI) routes(mux *http.ServeMux) {
+func (s *smsAPI) routes(mux *router) {
 	// Pairing for a phone service that cannot speak the frame protocol (the Android app): the same one-time code `phecloud paircode`
-	// prints, the same device key. The code must come from a non-admin context (a first-ever device still becomes the admin, as
-	// everywhere else). Wrong codes are rate-limited like the passkey codes.
+	// prints, the same device key. Wrong codes are rate-limited like the passkey codes.
 	mux.HandleFunc("/sms/pair", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Code, Name string }
 		if r.Method != http.MethodPost || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
@@ -96,11 +98,11 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"dev": id, "key": hex.EncodeToString(key)})
 	})
 	mux.HandleFunc("/sms/sync", func(w http.ResponseWriter, r *http.Request) {
-		dev, _, ok := s.a.signedDevice(r)
-		if !ok || r.Method != http.MethodPost {
-			bad(w, 403, "not a paired device")
+		if r.Method != http.MethodPost {
+			bad(w, 405, "use POST")
 			return
 		}
+		dev := callerOf(r).dev
 		var in struct {
 			Messages []struct {
 				ID, Number, Dir, Body, Status string
@@ -141,11 +143,11 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"accepted": n, "pending": pend})
 	})
 	mux.HandleFunc("/sms/conversations", func(w http.ResponseWriter, r *http.Request) {
-		if !s.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
+		cs, unread := s.st.SMSConversations(), s.st.SMSUnread()
+		var names map[string]string
+		if callerOf(r).list.Allows(access.Contacts, access.Read) { // who a number is comes from the contacts
+			names = s.names()
 		}
-		cs, names, unread := s.st.SMSConversations(), s.names(), s.st.SMSUnread()
 		out := make([]map[string]any, 0, len(cs))
 		for _, c := range cs {
 			out = append(out, map[string]any{"key": c.Key, "number": c.Number, "name": names[c.Key], "last": c.Last, "last_ts": c.LastTS, "last_dir": c.LastDir,
@@ -156,10 +158,7 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 	// POST /sms/read {key}: the owner read a conversation on the web; every received message in it is read, everywhere.
 	mux.HandleFunc("/sms/read", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Key string }
-		if r.Method != http.MethodPost || !s.a.adminDevice(r) || !readJSON(w, r, &in) {
-			if r.Method == http.MethodPost && !s.a.adminDevice(r) {
-				bad(w, 403, "sign in as the owner")
-			}
+		if r.Method != http.MethodPost || !readJSON(w, r, &in) {
 			return
 		}
 		changed, err := s.st.SMSRead(in.Key)
@@ -173,10 +172,6 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/sms/thread", func(w http.ResponseWriter, r *http.Request) {
-		if !s.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		lim, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if lim <= 0 || lim > 500 {
 			lim = 200
@@ -185,10 +180,7 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/sms/send", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Device, Number, Body string }
-		if r.Method != http.MethodPost || !s.a.adminDevice(r) || !readJSON(w, r, &in) {
-			if r.Method == http.MethodPost && !s.a.adminDevice(r) {
-				bad(w, 403, "sign in as the owner")
-			}
+		if r.Method != http.MethodPost || !readJSON(w, r, &in) {
 			return
 		}
 		known := false
@@ -199,6 +191,10 @@ func (s *smsAPI) routes(mux *http.ServeMux) {
 		}
 		if !known && (s.srv == nil || !s.srv.Online(in.Device, "sms.send")) {
 			bad(w, 404, "that device does not sync SMS")
+			return
+		}
+		if !s.st.SMSOpen(in.Device) {
+			bad(w, 409, "Text messages are off for that phone. You can change that in Settings, Devices.")
 			return
 		}
 		// a node says what it allows: one that does not allow sms.send is never handed texts to send

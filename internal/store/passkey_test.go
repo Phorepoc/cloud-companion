@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+
+	"github.com/phorepoc/cloud-companion/internal/access"
 )
 
 func TestOwnerRecovery(t *testing.T) {
@@ -15,16 +17,16 @@ func TestOwnerRecovery(t *testing.T) {
 	if st.OwnerExists() {
 		t.Fatal("owner before any passkey")
 	}
-	admin, _ := st.NewPairCode(time.Minute, true)
-	plain, _ := st.NewPairCode(time.Minute, false)
-	if st.CheckAdminCode(plain) || !st.CheckAdminCode(admin) {
-		t.Fatal("only an admin code may register a passkey")
+	manage, _ := st.NewPairCode(time.Minute, access.Everything())
+	plain, _ := st.NewPairCode(time.Minute, access.Ordinary())
+	if st.CheckManageCode(plain) || !st.CheckManageCode(manage) {
+		t.Fatal("only a code to manage may register a passkey")
 	}
-	if err := st.ConsumeAdminCode(admin); err != nil {
+	if err := st.ConsumeManageCode(manage); err != nil {
 		t.Fatal(err)
 	}
-	if st.ConsumeAdminCode(admin) == nil {
-		t.Fatal("an admin code works once")
+	if st.ConsumeManageCode(manage) == nil {
+		t.Fatal("a code to manage works once")
 	}
 	h := NewHandle()
 	rec, err := st.AddPasskey(h, &webauthn.Credential{ID: []byte("c1")}, "k1")

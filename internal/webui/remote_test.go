@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/store"
 	"golang.org/x/net/webdav"
 )
@@ -35,13 +36,13 @@ func TestRemoteFolders(t *testing.T) {
 	st := store.OpenTest(t)
 	a, _ := st.AddAccount(store.Account{Kind: "webdav", Provider: "generic", Name: "My NAS", Config: `{"url":"` + davSrv.URL + `/dav/","user":"me"}`})
 	st.AddAccount(store.Account{Kind: "imap", Name: "Mail", Config: `{}`})
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	fa := newFilesAPI(newAuth(st), st, t.TempDir())
 	fa.secret = func(store.Account) (string, error) { return "pw", nil }
 	fa.routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	id, key, _ := st.NewDevice("d", false)
+	id, key, _ := st.NewDevice("d", access.Ordinary())
 	dev := &fakeDevice{id, key, srv}
 
 	code, j := dev.call(t, "GET", "/phe/files", nil)

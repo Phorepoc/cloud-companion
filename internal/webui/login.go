@@ -4,18 +4,18 @@
 package webui
 
 // Owner sign-in by user name and password, with two-step verification. Cloud Companion has ONE owner: the name and password are
-// the owner's (internal/store/ownerlogin.go). A sign-in ends as a passkey sign-in does: a new admin web device, {dev, key}.
+// the owner's (internal/store/ownerlogin.go). A sign-in ends as a passkey sign-in does: a new web device that can manage and use everything, {dev, key}.
 //
 //	GET  /auth/status                                -> {password, required}       (anyone: what the sign-in page offers)
 //	POST /auth/login {username, password, name}      -> {dev, key}, or {second: true, ticket, totp, passkey} when a second step is due
 //	POST /auth/login/totp {ticket, code, name}       -> {dev, key}
 //	     (the passkey as the second step is the usual /passkey/login/begin + finish: a passkey alone is a full sign-in)
-//	GET  /auth/settings                              (admin) -> {username, password, totp, passkeys, required}
-//	POST /auth/password {username, password, current?, code?}   (admin) set it; changing it needs the current password, an
+//	GET  /auth/settings                              (manage) -> {username, password, totp, passkeys, required}
+//	POST /auth/password {username, password, current?, code?}   (manage) set it; changing it needs the current password, an
 //	     authenticator code, or a second step taken on this device in the last 10 minutes
-//	POST /auth/totp/begin                            (admin) -> {secret, uri, qr}   (qr: a PNG data URL; kept 10 minutes)
-//	POST /auth/totp/confirm {code}                   (admin) the app's first code switches it on
-//	POST /auth/totp/remove {current?, code?}         (admin) as for changing the password
+//	POST /auth/totp/begin                            (manage) -> {secret, uri, qr}   (qr: a PNG data URL; kept 10 minutes)
+//	POST /auth/totp/confirm {code}                   (manage) the app's first code switches it on
+//	POST /auth/totp/remove {current?, code?}         (manage) as for changing the password
 //
 // Two-step verification (an authenticator-app code, or a passkey) is REQUIRED while the server can be reached from outside (see
 // remoteAccess), and optional otherwise. Wrong passwords count against the client address (limited) and against the name tried,
@@ -128,6 +128,13 @@ func localName(h string) bool {
 		}
 	}
 	return false
+}
+
+// wayBack says whether the owner can sign in with no device to help: with a passkey, or with a password that needs no second step
+// or has its authenticator app.
+func (a *auth) wayBack() bool {
+	o := a.st.OwnerLogin()
+	return len(a.st.Passkeys()) > 0 || o.HasPassword && (o.HasTOTP || !a.remoteAccess(nil))
 }
 
 func randHex(n int) string {
@@ -314,7 +321,7 @@ func (a *auth) proven(dev, current, code string) bool {
 	return code != "" && o.HasTOTP && a.checkTOTP(code)
 }
 
-func (a *auth) loginRoutes(mux *http.ServeMux) {
+func (a *auth) loginRoutes(mux *router) {
 	decode := func(w http.ResponseWriter, r *http.Request, v any) bool {
 		if r.Method != http.MethodPost || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(v) != nil {
 			bad(w, 400, "bad request")
@@ -391,19 +398,11 @@ func (a *auth) loginRoutes(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("/auth/settings", func(w http.ResponseWriter, r *http.Request) {
-		if !a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		o := a.st.OwnerLogin()
 		reply(w, 200, map[string]any{"username": o.Username, "password": o.HasPassword, "totp": o.HasTOTP, "passkeys": len(a.st.Passkeys()), "required": a.remoteAccess(r)})
 	})
 	mux.HandleFunc("/auth/password", func(w http.ResponseWriter, r *http.Request) {
-		dev, admin, v2, ok := a.signed(r)
-		if !ok || !admin || !v2 {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
+		dev := callerOf(r).dev
 		var in struct{ Username, Password, Current, Code string }
 		if !decode(w, r, &in) {
 			return
@@ -425,11 +424,11 @@ func (a *auth) loginRoutes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"ok": true, "username": o.Username, "needs_second": a.remoteAccess(r) && !o.HasTOTP && len(a.st.Passkeys()) == 0})
 	})
 	mux.HandleFunc("/auth/totp/begin", func(w http.ResponseWriter, r *http.Request) {
-		dev, admin, v2, ok := a.signed(r)
-		if r.Method != http.MethodPost || !ok || !admin || !v2 {
-			bad(w, 403, "sign in as the owner")
+		if r.Method != http.MethodPost {
+			bad(w, 405, "use POST")
 			return
 		}
+		dev := callerOf(r).dev
 		o := a.st.OwnerLogin()
 		if !o.HasPassword {
 			bad(w, 409, "Set a password first: the authenticator app is the second step after it.")
@@ -457,11 +456,7 @@ func (a *auth) loginRoutes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"secret": s, "uri": uri, "qr": img})
 	})
 	mux.HandleFunc("/auth/totp/confirm", func(w http.ResponseWriter, r *http.Request) {
-		dev, admin, v2, ok := a.signed(r)
-		if !ok || !admin || !v2 {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
+		dev := callerOf(r).dev
 		var in struct{ Code string }
 		if !decode(w, r, &in) {
 			return
@@ -495,11 +490,7 @@ func (a *auth) loginRoutes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/auth/totp/remove", func(w http.ResponseWriter, r *http.Request) {
-		dev, admin, v2, ok := a.signed(r)
-		if !ok || !admin || !v2 {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
+		dev := callerOf(r).dev
 		var in struct{ Current, Code string }
 		if !decode(w, r, &in) {
 			return

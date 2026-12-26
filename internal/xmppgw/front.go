@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/store"
 	"mellium.im/sasl"
@@ -232,8 +233,11 @@ func (f *Front) onMessage(c *client, t xmlstream.TokenReadEncoder, m msgIn) {
 		f.refuse(c, t, m, stanza.ItemNotFound, "Only addresses @"+f.Domain+" go through here")
 		return
 	}
+	var no *access.Refusal
 	switch err := f.Hub.Send(context.Background(), c.user, to, m.Body); {
 	case err == nil:
+	case errors.As(err, &no):
+		f.refuse(c, t, m, stanza.Forbidden, no.Msg)
 	case errors.Is(err, chat.ErrNoRoute):
 		f.refuse(c, t, m, stanza.ItemNotFound, "No connection for that address")
 	case errors.Is(err, chat.ErrUnavailable):
@@ -284,7 +288,10 @@ func (f *Front) online() map[string][]*client {
 // once one device got it.
 func (f *Front) deliverAll(ctx context.Context) {
 	for user, cs := range f.online() {
-		for _, m := range f.St.ChatFor(user) {
+		for _, m := range f.Hub.Waiting(user) {
+			if !f.Hub.MayTake(user, m) { // switched off since
+				break
+			}
 			from, err := jid.New(Escape(f.Hub.Address(m.Conn, m.Peer)), f.Domain, "")
 			if err != nil {
 				f.Log.Warn("xmpp front: an address that cannot be written as XMPP", "conn", m.Conn, "err", err)

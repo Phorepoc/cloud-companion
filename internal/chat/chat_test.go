@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
@@ -28,6 +29,7 @@ func TestDefaultsWithoutRules(t *testing.T) {
 	st := store.OpenTest(t)
 	h := NewHub(st)
 	st.AddSIPUser("e7")
+	st.AddSIPUser("n9")
 	if err := h.Send(context.Background(), "n9", "+491715550100", "hi"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("a number with no SMS phone: %v", err)
 	}
@@ -52,6 +54,7 @@ func TestDefaultsWithoutRules(t *testing.T) {
 func TestRulesPickTheConnectionAndRepliesComeBackTheSameWay(t *testing.T) {
 	st := store.OpenTest(t)
 	h := NewHub(st)
+	st.AddSIPUser("n9")
 	sig, irc := &stub{id: "signal"}, &stub{id: "irc:libera"}
 	h.Add(sig)
 	h.Add(irc)
@@ -138,5 +141,34 @@ func TestSMSComeIntoTheInboxOnce(t *testing.T) {
 	m := st.ChatFor("n9")
 	if len(m) != 1 || m[0].Body != "new" || m[0].Conn != "sms" || m[0].Peer != "+491715550100" || m[0].PeerName != "+49 171 5550100" {
 		t.Fatalf("inbox: %+v", m)
+	}
+}
+
+// Nothing goes out over an account that was set to read only, whichever way it is asked for; what comes in still does.
+func TestAReadOnlyAccount(t *testing.T) {
+	st := store.OpenTest(t)
+	h := NewHub(st)
+	st.AddSIPUser("n9")
+	a, err := st.AddAccount(store.Account{Kind: "irc", Name: "Libera", Config: "{}", Access: access.Read})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &stub{id: "irc:" + a.ID}
+	h.Add(c)
+	st.SetChatRoutes([]store.ChatRoute{{Kind: "prefix", Value: "libera.", Conn: c.id}})
+	send := func() (rule, answer error) {
+		return h.Send(context.Background(), "n9", "libera.alice", "x"), h.SendTo(context.Background(), "web", c.id, "alice", "x")
+	}
+	if r, s := send(); r != ErrReadOnly || s != ErrReadOnly || len(c.sent) != 0 || len(st.ChatThread(c.id, "alice", 0, 10)) != 0 {
+		t.Fatalf("read only: %v %v %v", r, s, c.sent)
+	}
+	if err := h.In(store.ChatMessage{Conn: c.id, Peer: "alice", Body: "hello"}); err != nil || len(st.ChatThread(c.id, "alice", 0, 10)) != 1 {
+		t.Fatal("what arrives is kept")
+	}
+	if err := st.SetAccountAccess(a.ID, access.Change); err != nil {
+		t.Fatal(err)
+	}
+	if r, s := send(); r != nil || s != nil || len(c.sent) != 2 {
+		t.Fatalf("read and change: %v %v %v", r, s, c.sent)
 	}
 }

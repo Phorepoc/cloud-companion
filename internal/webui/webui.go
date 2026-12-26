@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/browser"
 	"github.com/phorepoc/cloud-companion/internal/catalogue"
 	"github.com/phorepoc/cloud-companion/internal/connectors"
@@ -60,7 +61,20 @@ func Handler(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) ht
 		slog.Error("PHECLOUD_TRUSTED_PROXIES ignored (nobody is trusted)", "err", err)
 		trust = &Trust{}
 	}
-	mux := http.NewServeMux()
+	return securityHeaders(trust.withInfo(keepSignedBody(routes(s, m, cat))))
+}
+
+// routes is everything this server answers.
+func routes(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) *router {
+	a := newAuth(s.Store)
+	a.live, a.watch = &s.Live, s.Watch
+	s.WayBack = a.wayBack
+	s.OnAccess = func(dev string, l access.List) {
+		for _, f := range a.lost {
+			f(dev, l)
+		}
+	}
+	mux := newRouter(a) // every route goes through the access table (gate.go)
 	sub, _ := fs.Sub(distFS, "dist")
 	files := http.FileServer(http.FS(sub))
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,12 +83,12 @@ func Handler(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) ht
 		}
 		files.ServeHTTP(w, r)
 	}))
-	a := newAuth(s.Store)
 	a.routes(mux)
 	a.androidRoutes(mux)
 	ff, _ := s.Browser.(*browser.Firefox)
 	a.browserRoutes(mux, ff)
 	a.pairRoutes(mux)
+	a.deviceRoutes(mux, s)
 	(&smsAPI{a: a, st: s.Store, hub: s.Hub, srv: s}).routes(mux)
 	(&mailAPI{a: a, hub: s.Hub}).routes(mux)
 	if s.Chat != nil {
@@ -135,7 +149,7 @@ func Handler(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) ht
 		c.SetReadLimit(1 << 20)
 		s.ServeConn(&wsIO{c: c, ctx: r.Context()}, in.ClientIP)
 	})
-	return securityHeaders(trust.withInfo(keepSignedBody(mux)))
+	return mux
 }
 
 // securityHeaders adds the headers every response of the web app should carry: no content sniffing, no framing, no referrer leaks, a content policy that only allows what the app

@@ -18,6 +18,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/phorepoc/cloud-companion/internal/access"
 )
 
 // SIPRealm is the digest realm of the SIP front; it is part of every stored HA1, so it never changes.
@@ -26,8 +28,9 @@ const SIPRealm = "cloud-companion"
 var sipName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
 
 type SIPUser struct {
-	Name    string `json:"name"`
-	Created int64  `json:"created"`
+	Name    string            `json:"name"`
+	Created int64             `json:"created"`
+	Access  map[string]string `json:"access"` // access.LoginKinds, by level; a kind that is off isn't here
 }
 
 // SIPHA1 is the digest HA1 for a login.
@@ -36,8 +39,12 @@ func SIPHA1(name, password string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// AddSIPUser creates a login and returns its password (shown once). A new login gets what arrives after it was made.
-func (s *Store) AddSIPUser(name string) (string, error) {
+// AddSIPUser creates a login that may do all a login can.
+func (s *Store) AddSIPUser(name string) (string, error) { return s.AddLogin(name, access.NewLogin()) }
+
+// AddLogin creates a login with the access given and returns its password (shown once). A new login gets what arrives after it was
+// made.
+func (s *Store) AddLogin(name string, l access.List) (string, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if !sipName.MatchString(name) {
 		return "", errors.New("a SIP name is 1 to 32 of a-z, 0-9, '.', '_' or '-', starting with a letter or digit")
@@ -50,7 +57,7 @@ func (s *Store) AddSIPUser(name string) (string, error) {
 	pw := hex.EncodeToString(b)
 	var cur int64
 	s.db.QueryRow(`SELECT COALESCE(MAX(id),0) FROM chat_inbox`).Scan(&cur)
-	if _, err := s.db.Exec(`INSERT INTO sip_users(name,ha1,created,inbox_cursor) VALUES(?,?,?,?)`, name, SIPHA1(name, pw), time.Now().Unix(), cur); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO sip_users(name,ha1,created,inbox_cursor,access) VALUES(?,?,?,?,?)`, name, loginHA1(SIPHA1(name, pw), l), time.Now().Unix(), cur, l.String()); err != nil {
 		return "", errors.New("that SIP name is taken")
 	}
 	return pw, nil
@@ -71,7 +78,7 @@ func (s *Store) RemoveSIPUser(name string) error {
 }
 
 func (s *Store) SIPUsers() []SIPUser {
-	rows, err := s.db.Query(`SELECT name, COALESCE(created,0) FROM sip_users ORDER BY name`)
+	rows, err := s.db.Query(`SELECT name, COALESCE(created,0), COALESCE(access,'{}') FROM sip_users ORDER BY name`)
 	if err != nil {
 		return nil
 	}
@@ -79,7 +86,9 @@ func (s *Store) SIPUsers() []SIPUser {
 	out := []SIPUser{}
 	for rows.Next() {
 		var u SIPUser
-		if rows.Scan(&u.Name, &u.Created) == nil {
+		var kinds string
+		if rows.Scan(&u.Name, &u.Created, &kinds) == nil {
+			u.Access = access.Parse(false, kinds).Map()
 			out = append(out, u)
 		}
 	}
@@ -90,7 +99,24 @@ func (s *Store) SIPUsers() []SIPUser {
 func (s *Store) SIPUserHA1(name string) string {
 	var h string
 	s.db.QueryRow(`SELECT ha1 FROM sip_users WHERE name=?`, name).Scan(&h)
-	return h
+	return strings.TrimPrefix(h, "-") // legacy.go
+}
+
+// LoginAccess is what a login may do: nothing when there is no such login.
+func (s *Store) LoginAccess(name string) access.List {
+	var kinds string
+	s.db.QueryRow(`SELECT COALESCE(access,'{}') FROM sip_users WHERE name=?`, name).Scan(&kinds)
+	return access.Parse(false, kinds)
+}
+
+// SetLoginAccess sets what a login may do.
+func (s *Store) SetLoginAccess(name string, l access.List) error {
+	ha1 := s.SIPUserHA1(name)
+	if ha1 == "" {
+		return errors.New("no such login")
+	}
+	_, err := s.db.Exec(`UPDATE sip_users SET ha1=?,access=? WHERE name=?`, loginHA1(ha1, l), l.String(), name)
+	return err
 }
 
 // ---- the inbox
@@ -246,11 +272,25 @@ func (s *Store) SetChatDeliver(conn string, logins []string) error {
 // that synced last. "" when no phone syncs SMS.
 func (s *Store) SMSRoute(number string) string {
 	var d string
-	if s.db.QueryRow(`SELECT device FROM sms WHERE key=? ORDER BY ts DESC, id DESC LIMIT 1`, NumberKey(number)).Scan(&d) == nil && d != "" {
+	if s.db.QueryRow(`SELECT device FROM sms WHERE key=? ORDER BY ts DESC, id DESC LIMIT 1`, NumberKey(number)).Scan(&d) == nil && d != "" && s.SMSOpen(d) {
 		return d
 	}
-	s.db.QueryRow(`SELECT device FROM sms_devices ORDER BY last_sync DESC LIMIT 1`).Scan(&d)
-	return d
+	for _, p := range s.SMSDevices() {
+		if !p.Off {
+			return p.Device
+		}
+	}
+	return ""
+}
+
+// SMSOpen says whether a phone gets texts to send: not one that was signed out, or whose access to text messages is off.
+func (s *Store) SMSOpen(device string) bool {
+	l, err := s.Access(device)
+	if errors.Is(err, ErrUnknown) {
+		var n int
+		return s.db.QueryRow(`SELECT COUNT(*) FROM devices WHERE id=?`, device).Scan(&n) == nil && n == 0
+	}
+	return err == nil && l.Allows(access.SMS, access.Read)
 }
 
 // SMSReceivedAfter returns received SMS with an id above after, oldest first (the SMS connection copies them into the inbox).

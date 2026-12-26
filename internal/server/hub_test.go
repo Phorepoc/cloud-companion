@@ -14,8 +14,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/davhub"
 	"github.com/phorepoc/cloud-companion/internal/proto"
+	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
 type fakeIO struct{ sent []any }
@@ -93,13 +95,14 @@ func fakeHub(puts *[]string) *httptest.Server {
 	}))
 }
 
-func ask(t *testing.T, admin bool, hub *davhub.Client, h proto.Hub) proto.HubRes {
+func ask(t *testing.T, manage bool, hub *davhub.Client, h proto.Hub) proto.HubRes {
 	t.Helper()
 	fio := &fakeIO{}
-	s := &session{srv: &Server{Hub: hub}, c: &conn{io: fio}, log: slog.Default(), admin: admin}
+	s := &session{srv: &Server{Hub: hub, Store: store.OpenTest(t)}, c: &conn{io: fio}, log: slog.Default()}
+	s.with(listOf(manage))
 	h.T, h.ID = proto.THub, 7
 	raw, _ := proto.Marshal(h)
-	if err := s.hubRequest(raw); err != nil {
+	if err := s.dispatchNow(proto.THub, raw); err != nil {
 		t.Fatal(err)
 	}
 	res, ok := fio.sent[len(fio.sent)-1].(proto.HubRes)
@@ -150,9 +153,9 @@ func TestHubFrames(t *testing.T) {
 		t.Fatalf("events.save with a time zone: %+v\n%s", r, last)
 	}
 
-	// app passwords: admin only
+	// app passwords: for a device that can manage
 	if r = ask(t, false, hub, proto.Hub{Op: "apppw.list"}); r.OK {
-		t.Errorf("a non-admin device must not manage app passwords")
+		t.Errorf("a device that can't manage must not have app passwords")
 	}
 	r = ask(t, true, hub, proto.Hub{Op: "apppw.list"})
 	if !r.OK || len(r.AppPws) != 1 || r.AppPws[0].Name != "old phone" || r.Owner != "owner@hub.lan" {
@@ -273,9 +276,9 @@ func TestSanitizeHTML(t *testing.T) {
 }
 
 func TestOtherDevicesTabs(t *testing.T) {
-	s := &Server{}
-	a := &session{srv: s, dev: "dev-a", devName: "Laptop", admin: true, ops: make(chan func(ctx context.Context) error, 4), c: &conn{io: &fakeIO{}}, log: slog.Default()}
-	b := &session{srv: s, dev: "dev-b", devName: "Phone", ops: make(chan func(ctx context.Context) error, 4), c: &conn{io: &fakeIO{}}, log: slog.Default()}
+	s := &Server{Store: store.OpenTest(t)}
+	a := (&session{srv: s, dev: "dev-a", devName: "Laptop", ops: make(chan func(ctx context.Context) error, 4), c: &conn{io: &fakeIO{}}, log: slog.Default()}).with(access.Everything())
+	b := (&session{srv: s, dev: "dev-b", devName: "Phone", ops: make(chan func(ctx context.Context) error, 4), c: &conn{io: &fakeIO{}}, log: slog.Default()}).with(access.Ordinary())
 	s.register(a)
 	s.register(b)
 	b.tabs = map[int]*tab{1: {id: 1, title: "Example Domain", url: "https://example.com/"}}
@@ -286,7 +289,7 @@ func TestOtherDevicesTabs(t *testing.T) {
 		t.Fatalf("session list: %+v", list)
 	}
 	raw, _ := proto.Marshal(proto.Remote{T: proto.TRemote, SID: b.sid, Action: "close", V: 1})
-	if err := a.remote(raw); err != nil || len(b.ops) != 1 {
+	if err := a.dispatchNow(proto.TRemote, raw); err != nil || len(b.ops) != 1 {
 		t.Fatalf("remote close queued on the other session: %v %d", err, len(b.ops))
 	}
 	op := <-b.ops
@@ -294,7 +297,7 @@ func TestOtherDevicesTabs(t *testing.T) {
 		t.Fatalf("the tab was closed in its own session (a blank one in its place): %v %v", err, b.tabs)
 	}
 	s.unregister(b)
-	if err := a.remote(raw); err == nil {
+	if err := a.dispatchNow(proto.TRemote, raw); err == nil {
 		t.Fatalf("a device that left cannot be acted on")
 	}
 }
@@ -336,10 +339,10 @@ func TestHubSendAs(t *testing.T) {
 	fs := &fakeSender{}
 	do := func(h proto.Hub) proto.HubRes {
 		fio := &fakeIO{}
-		s := &session{srv: &Server{Hub: hub, Sender: fs}, c: &conn{io: fio}, log: slog.Default()}
+		s := (&session{srv: &Server{Hub: hub, Sender: fs, Store: store.OpenTest(t)}, c: &conn{io: fio}, log: slog.Default()}).with(access.Ordinary())
 		h.T, h.ID = proto.THub, 7
 		raw, _ := proto.Marshal(h)
-		if err := s.hubRequest(raw); err != nil {
+		if err := s.dispatchNow(proto.THub, raw); err != nil {
 			t.Fatal(err)
 		}
 		return fio.sent[len(fio.sent)-1].(proto.HubRes)

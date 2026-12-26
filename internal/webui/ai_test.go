@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/connectors"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -34,11 +35,11 @@ func newAIRig(t *testing.T, env map[string]string) (*fakeDevice, *httptest.Serve
 	}
 	ai := newAIAPI(newAuth(st), st, v)
 	ai.env = func(k string) string { return strings.ReplaceAll(env[k], "$UP", up.URL) }
-	mux := http.NewServeMux()
+	mux := newRouter(ai.a)
 	ai.routes(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	id, key, err := st.NewDevice("phone", false)
+	id, key, err := st.NewDevice("phone", access.Ordinary())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,12 +114,12 @@ func gatewayRig(t *testing.T) (owner, phone *fakeDevice, srv *httptest.Server, u
 	ai := newAIAPI(newAuth(st), st, v)
 	env := map[string]string{"PHECLOUD_AI_OLLAMA_URL": up.URL + "/ollama", "PHECLOUD_AI_GATEWAY_KEY": "sk-board-owui"}
 	ai.env = func(k string) string { return env[k] }
-	mux := http.NewServeMux()
+	mux := newRouter(ai.a)
 	ai.routes(mux)
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	oid, okey, _ := st.NewDevice("owner", true)
-	pid, pkey, _ := st.NewDevice("phone", false)
+	oid, okey, _ := st.NewDevice("owner", access.Everything())
+	pid, pkey, _ := st.NewDevice("phone", access.Ordinary())
 	return &fakeDevice{oid, okey, srv}, &fakeDevice{pid, pkey, srv}, srv, up
 }
 

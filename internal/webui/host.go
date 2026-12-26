@@ -5,7 +5,7 @@ package webui
 
 // The board's host manager (docs/host-manager.md, cmd/phehost), for the owner's Features and System pages. On a board the manager's
 // socket is mounted into this container (docker-compose.board.yml); elsewhere there is none and the pages say the server is set up
-// by hand. Only these calls go through, only for an admin device.
+// by hand. Only these calls go through, only for a device that can manage Cloud Companion.
 //
 //	GET    /phe/host                 -> {available, system?}
 //	GET    /phe/host/usage           -> the manager's /v1/usage (processor, memory, processes)
@@ -51,12 +51,8 @@ func newHostClient(sock string) *http.Client {
 
 var hostID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
-func (h *hostAPI) routes(mux *http.ServeMux) {
+func (h *hostAPI) routes(mux *router) {
 	mux.HandleFunc("GET /phe/host", func(w http.ResponseWriter, r *http.Request) {
-		if !h.a.adminDevice(r) {
-			bad(w, 403, "only an admin device can do this")
-			return
-		}
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
 		res, err := h.do(ctx, "GET", "/v1/system", nil)
@@ -136,10 +132,6 @@ func (h *hostAPI) passID(w http.ResponseWriter, r *http.Request, method, prefix 
 
 // pass sends the request on to the manager and its answer back.
 func (h *hostAPI) pass(w http.ResponseWriter, r *http.Request, method, path string) {
-	if !h.a.adminDevice(r) {
-		bad(w, 403, "only an admin device can do this")
-		return
-	}
 	var body io.Reader
 	if method == "POST" || method == "PUT" {
 		body = http.MaxBytesReader(w, r.Body, 64<<10)

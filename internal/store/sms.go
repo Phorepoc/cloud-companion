@@ -149,6 +149,7 @@ type SMSDevice struct {
 	Device   string `json:"device"`
 	Name     string `json:"name"`
 	LastSync int64  `json:"last_sync"`
+	Off      bool   `json:"off,omitempty"` // it gets no texts to send (SMSOpen)
 }
 
 func (s *Store) SMSDevices() []SMSDevice {
@@ -163,6 +164,10 @@ func (s *Store) SMSDevices() []SMSDevice {
 		if rows.Scan(&d.Device, &d.Name, &d.LastSync) == nil {
 			out = append(out, d)
 		}
+	}
+	rows.Close()
+	for i := range out {
+		out[i].Off = !s.SMSOpen(out[i].Device)
 	}
 	return out
 }

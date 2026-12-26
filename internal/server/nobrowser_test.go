@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/browser"
 )
 
@@ -17,6 +18,7 @@ import (
 func TestNoBrowser(t *testing.T) {
 	why := errors.New("starting the browser: no display")
 	s := &session{srv: &Server{Browser: browser.Unavailable{Err: why}}, c: &conn{io: &fakeIO{}}, log: slog.Default()}
+	s.with(access.Everything())
 	tb := &tab{id: 1}
 	for i := 0; i < 2; i++ {
 		if err := s.startBrowser(context.Background(), tb); !errors.Is(err, why) {

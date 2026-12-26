@@ -14,9 +14,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
@@ -85,18 +87,18 @@ func indexByte(s string, c byte) int {
 
 func TestSMSSync(t *testing.T) {
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	(&smsAPI{a: newAuth(st), st: st}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	mk := func(name string, admin bool) *fakeDevice {
-		id, key, err := st.NewDevice(name, admin)
+	mk := func(name string, manage bool) *fakeDevice {
+		id, key, err := st.NewDevice(name, listOf(manage))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return &fakeDevice{id, key, srv}
 	}
-	admin, phone, other := mk("web", true), mk("Phone A", false), mk("Phone B", false)
+	laptop, phone, other := mk("web", true), mk("Phone A", false), mk("Phone B", false)
 
 	msgs := func(ids ...string) []map[string]any {
 		var out []map[string]any
@@ -125,7 +127,7 @@ func TestSMSSync(t *testing.T) {
 	}
 
 	// 2. conversations are by number: +49 171 ... and 0171 ... are one thread, across devices
-	code, r = admin.call(t, "GET", "/sms/conversations", nil)
+	code, r = laptop.call(t, "GET", "/sms/conversations", nil)
 	convs := r["conversations"].([]any)
 	if code != 200 || len(convs) != 2 {
 		t.Fatalf("conversations: %d %v", code, r)
@@ -140,36 +142,42 @@ func TestSMSSync(t *testing.T) {
 	if key != store.NumberKey("0171 1112233") {
 		t.Fatalf("the two spellings of one number must be one conversation of 4 messages (3 from Phone A, 1 from Phone B): %v", convs)
 	}
-	_, r = admin.call(t, "GET", "/sms/thread?key="+key, nil)
+	_, r = laptop.call(t, "GET", "/sms/thread?key="+key, nil)
 	th := r["messages"].([]any)
 	if len(th) != 4 || th[0].(map[string]any)["ts"].(float64) > th[3].(map[string]any)["ts"].(float64) {
 		t.Fatalf("thread: %v", th)
 	}
 	// asked again with what the page has: nothing changed, so only "same" comes back, not the 4 messages
 	seen := r["seen"].(string)
-	if _, again := admin.call(t, "GET", "/sms/thread?key="+key+"&seen="+seen, nil); again["same"] != true || again["messages"] != nil {
+	if _, again := laptop.call(t, "GET", "/sms/thread?key="+key+"&seen="+seen, nil); again["same"] != true || again["messages"] != nil {
 		t.Errorf("unchanged thread: %v", again)
 	}
-	if _, again := admin.call(t, "GET", "/sms/thread?key="+key+"&seen=0000", nil); again["same"] == true || len(again["messages"].([]any)) != 4 {
+	if _, again := laptop.call(t, "GET", "/sms/thread?key="+key+"&seen=0000", nil); again["same"] == true || len(again["messages"].([]any)) != 4 {
 		t.Errorf("an older fingerprint gets the thread: %v", again)
 	}
-	if code, _ := phone.call(t, "GET", "/sms/conversations", nil); code != 403 {
-		t.Fatalf("a phone must not read the conversations (HTTP %d)", code)
+	// an ordinary device reads them all, and changes nothing
+	if code, r := phone.call(t, "GET", "/sms/conversations", nil); code != 200 || len(r["conversations"].([]any)) == 0 {
+		t.Fatalf("an ordinary device reads the conversations: %d %v", code, r)
+	}
+	for path, in := range map[string]map[string]any{"/sms/read": {"key": key}, "/sms/send": {"device": phone.id, "number": "0171 1112233", "body": "x"}} {
+		if code, r := phone.call(t, "POST", path, in); code != 403 || r["code"] != "access" || !strings.HasPrefix(fmt.Sprint(r["error"]), "This device can only read text messages.") {
+			t.Fatalf("%s from a device that only reads: %d %v", path, code, r)
+		}
 	}
 
 	// 3. outbound: the web app queues for one device, only that device sees it, the acks move the status
-	if code, _ := admin.call(t, "POST", "/sms/send", map[string]any{"device": "nobody", "number": "0171 1112233", "body": "x"}); code != 404 {
+	if code, _ := laptop.call(t, "POST", "/sms/send", map[string]any{"device": "nobody", "number": "0171 1112233", "body": "x"}); code != 404 {
 		t.Fatalf("send to an unknown device: %d", code)
 	}
 	// a phone that announced what it allows (a node) without sms.send is not handed texts to send
 	st.SaveNode(store.NodeState{Dev: phone.id, Sync: []string{"sms"}})
-	if code, _ := admin.call(t, "POST", "/sms/send", map[string]any{"device": phone.id, "number": "0171 1112233", "body": "x"}); code != 403 {
+	if code, _ := laptop.call(t, "POST", "/sms/send", map[string]any{"device": phone.id, "number": "0171 1112233", "body": "x"}); code != 403 {
 		t.Fatalf("send through a phone that does not allow it: %d", code)
 	}
 	st.SaveNode(store.NodeState{Dev: phone.id, Sync: []string{"sms"}, Caps: []string{"sms.send"}})
-	_, r = admin.call(t, "POST", "/sms/send", map[string]any{"device": phone.id, "number": "0171 1112233", "body": "hello from the web"})
+	_, r = laptop.call(t, "POST", "/sms/send", map[string]any{"device": phone.id, "number": "0171 1112233", "body": "hello from the web"})
 	outID := r["id"].(float64)
-	_, r2 := admin.call(t, "POST", "/sms/send", map[string]any{"device": phone.id, "number": "0171 9990000", "body": "will fail"})
+	_, r2 := laptop.call(t, "POST", "/sms/send", map[string]any{"device": phone.id, "number": "0171 9990000", "body": "will fail"})
 	failID := r2["id"].(float64)
 	_, r = other.call(t, "POST", "/sms/sync", map[string]any{})
 	if len(r["pending"].([]any)) != 0 {
@@ -195,14 +203,14 @@ func TestSMSSync(t *testing.T) {
 		for _, c := range convs {
 			_ = c
 		}
-		_, r := admin.call(t, "GET", "/sms/thread?key="+key, nil)
+		_, r := laptop.call(t, "GET", "/sms/thread?key="+key, nil)
 		for _, m := range r["messages"].([]any) {
 			mm := m.(map[string]any)
 			if mm["id"].(float64) == id {
 				return mm["status"].(string) + "/" + fmt.Sprint(mm["dev_msg_id"])
 			}
 		}
-		_, r = admin.call(t, "GET", "/sms/thread?key="+store.NumberKey("0171 9990000"), nil)
+		_, r = laptop.call(t, "GET", "/sms/thread?key="+store.NumberKey("0171 9990000"), nil)
 		for _, m := range r["messages"].([]any) {
 			mm := m.(map[string]any)
 			if mm["id"].(float64) == id {
@@ -231,7 +239,7 @@ func TestSMSSync(t *testing.T) {
 
 func TestSMSPair(t *testing.T) {
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	(&smsAPI{a: newAuth(st), st: st}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -249,7 +257,7 @@ func TestSMSPair(t *testing.T) {
 	if c, _ := post("NOPE-NOPE"); c != 403 {
 		t.Fatalf("a wrong code: %d", c)
 	}
-	code, err := st.NewPairCode(time.Minute, false)
+	code, err := st.NewPairCode(time.Minute, access.Ordinary())
 	if err != nil {
 		t.Fatal(err)
 	}

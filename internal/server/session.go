@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/browser"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 	"github.com/phorepoc/cloud-companion/internal/tiles"
@@ -60,8 +61,18 @@ type session struct {
 	c       *conn
 	log     *slog.Logger
 
-	dev     string
-	admin   bool
+	dev  string
+	list atomic.Pointer[access.List] // what the device may do (access.go)
+	now  struct {                    // the frame being handled, and what it needs
+		t    string
+		raw  []byte
+		need access.Need
+	}
+	tell    sync.Mutex // one access frame at a time
+	bmu     sync.Mutex
+	bctx    context.Context // what the cloud browser runs under, until it is switched off for the device
+	bstop   context.CancelFunc
+	drop    chan struct{} // the cloud browser was switched off: close the tabs
 	sid     int
 	devName string
 	ops     chan func(ctx context.Context) error // actions other devices ask this session to run (close a tab, open a page)
@@ -132,7 +143,7 @@ func (s *session) sendTabs() error {
 	s.pubMu.Lock()
 	s.pub = out.List
 	s.pubMu.Unlock()
-	return s.c.send(out)
+	return s.view(out)
 }
 
 func truncate(u string, n int) string {
@@ -172,7 +183,34 @@ func (s *session) startBrowser(ctx context.Context, t *tab) error {
 	return nil
 }
 
+// dispatch handles one frame, if the device's list allows it (package access).
 func (s *session) dispatch(ctx context.Context, t string, raw []byte) error {
+	need := needOf(t, raw)
+	if need.Who == access.Nobody {
+		switch t {
+		case proto.THub, proto.TChat:
+			return s.c.send(errorFor(t, raw, "unknown operation", ""))
+		}
+		return fmt.Errorf("unknown frame %q", t)
+	}
+	if r := need.Check(s.may()); r != nil {
+		return s.refuse(t, raw, r)
+	}
+	s.now.t, s.now.raw, s.now.need = t, raw, need
+	browsing := need.Kind == access.Browser
+	if browsing {
+		ctx = s.browserCtx(ctx)
+	}
+	err := s.handle(ctx, t, raw)
+	if browsing && err != nil {
+		if r := need.Check(s.may()); r != nil {
+			return r // switched off in the middle of it
+		}
+	}
+	return err
+}
+
+func (s *session) handle(ctx context.Context, t string, raw []byte) error {
 	if !s.loaded {
 		s.loaded = true
 		if b := s.srv.Store.LoadSettings(s.dev); len(b) > 0 {
@@ -196,35 +234,25 @@ func (s *session) dispatch(ctx context.Context, t string, raw []byte) error {
 		}
 		return nil
 	case proto.TDevices:
-		if !s.admin {
-			return errors.New("admin only")
-		}
 		ds, err := s.srv.Store.List()
 		if err != nil {
 			return err
 		}
 		var out []proto.DeviceInfo
 		for _, d := range ds {
-			out = append(out, proto.DeviceInfo{ID: d.ID, Name: d.Name, Created: d.Created, Seen: d.Seen, Revoked: d.Revoked, Admin: d.Admin})
+			out = append(out, proto.DeviceInfo{ID: d.ID, Name: d.Name, Created: d.Created, Seen: d.Seen, Revoked: d.Revoked, Manage: d.Access.Manage, Admin: d.Access.Manage, Access: d.Access.Map()})
 		}
-		return s.c.send(proto.DeviceList{T: proto.TDeviceList, List: out})
+		return s.reply(proto.DeviceList{T: proto.TDeviceList, List: out})
 	case proto.TRevoke:
-		if !s.admin {
-			return errors.New("admin only")
-		}
 		var r proto.Revoke
 		if err := proto.Decode(raw, &r); err != nil {
 			return err
 		}
-		if err := s.srv.Store.Revoke(r.ID); err != nil {
-			return err
-		}
-		s.srv.kick(r.ID)
-		return nil
+		return s.srv.Revoke(r.ID)
 	case proto.TPing:
 		return s.c.send(proto.Header{T: proto.TPong})
 	case proto.TSessions:
-		return s.c.send(proto.SessionList{T: proto.TSessionList, List: s.srv.sessionList(s)})
+		return s.reply(proto.SessionList{T: proto.TSessionList, List: s.srv.sessionList(s)})
 	case proto.TRemote:
 		return s.remote(raw)
 	case proto.THub:
@@ -549,7 +577,7 @@ func (s *session) sendSnapshot(ctx context.Context, start time.Time, sn *browser
 	if s.zoom != 100 {
 		zoom = s.zoom
 	}
-	if err := s.c.send(proto.Page{T: proto.TPage, V: v, PID: s.pid, Seq: s.seq, URL: sn.URL, Title: sn.Title, W: sn.W, H: sn.H,
+	if err := s.view(proto.Page{T: proto.TPage, V: v, PID: s.pid, Seq: s.seq, URL: sn.URL, Title: sn.Title, W: sn.W, H: sn.H,
 		TileW: tiles.TileW, TileH: tiles.TileH, Trunc: sn.Truncated, Back: sn.Back, Fwd: sn.Fwd, Zoom: zoom, Reset: reset}); err != nil {
 		return err
 	}
@@ -558,7 +586,7 @@ func (s *session) sendSnapshot(ctx context.Context, start time.Time, sn *browser
 		ll = append(ll, proto.Layer{ID: l.ID, Kind: l.Kind, X: l.X, Y: l.Y, W: l.W, H: l.H, Z: l.Z, Top: l.Top, Bottom: l.Bottom,
 			CW: l.CW, CH: l.CH, SX: l.SX, SY: l.SY})
 	}
-	if err := s.c.send(proto.Layers{T: proto.TLayers, V: v, PID: s.pid, Seq: s.seq, List: ll}); err != nil {
+	if err := s.view(proto.Layers{T: proto.TLayers, V: v, PID: s.pid, Seq: s.seq, List: ll}); err != nil {
 		return err
 	}
 	nt, nb := 0, 0
@@ -578,7 +606,7 @@ func (s *session) sendSnapshot(ctx context.Context, start time.Time, sn *browser
 			s.cache[k] = tval{t.Hash, t.W, t.H}
 			nt++
 			nb += len(t.Data)
-			if err := s.c.send(proto.Tile{T: proto.TTile, V: v, PID: s.pid, Layer: layer, X: t.X, Y: t.Y, W: t.W, H: t.H, Fmt: t.Fmt, Hash: t.Hash, Data: t.Data}); err != nil {
+			if err := s.view(proto.Tile{T: proto.TTile, V: v, PID: s.pid, Layer: layer, X: t.X, Y: t.Y, W: t.W, H: t.H, Fmt: t.Fmt, Hash: t.Hash, Data: t.Data}); err != nil {
 				return err
 			}
 		}
@@ -601,11 +629,11 @@ func (s *session) sendSnapshot(ctx context.Context, start time.Time, sn *browser
 		}
 		rr = append(rr, pr)
 	}
-	if err := s.c.send(proto.Regions{T: proto.TRegions, V: v, PID: s.pid, Seq: s.seq, List: rr}); err != nil {
+	if err := s.view(proto.Regions{T: proto.TRegions, V: v, PID: s.pid, Seq: s.seq, List: rr}); err != nil {
 		return err
 	}
 	f := sn.Focus
-	if err := s.c.send(proto.Focus{T: proto.TFocus, V: v, PID: s.pid, Seq: s.seq, ID: f.ID, Kind: f.Kind, Type: f.Type, Value: f.Value,
+	if err := s.view(proto.Focus{T: proto.TFocus, V: v, PID: s.pid, Seq: s.seq, ID: f.ID, Kind: f.Kind, Type: f.Type, Value: f.Value,
 		Start: f.Start, End: f.End, InputMode: f.InputMode, Enter: f.EnterKey}); err != nil {
 		return err
 	}
@@ -625,11 +653,12 @@ func (s *session) sendSnapshot(ctx context.Context, start time.Time, sn *browser
 			return err
 		}
 	}
-	return s.c.send(proto.Done{T: proto.TDone, V: v, PID: s.pid, Seq: s.seq, Ms: ms, Tiles: nt, Bytes: nb, More: more})
+	return s.view(proto.Done{T: proto.TDone, V: v, PID: s.pid, Seq: s.seq, Ms: ms, Tiles: nt, Bytes: nb, More: more})
 }
 
 // onDialog runs on the browser's event goroutine: ask the phone and wait for its reply (60 s, then dismiss).
 func (s *session) onDialog(view int, d browser.Dialog) browser.Answer {
+	gone := s.browserCtx(context.Background()).Done()
 	s.dmu.Lock()
 	s.dnext++
 	id := s.dnext
@@ -637,7 +666,7 @@ func (s *session) onDialog(view int, d browser.Dialog) browser.Answer {
 	s.dialogs[id] = ch
 	s.dmu.Unlock()
 	defer func() { s.dmu.Lock(); delete(s.dialogs, id); s.dmu.Unlock() }()
-	if err := s.c.send(proto.Dialog{T: proto.TDialog, V: view, ID: id, Kind: d.Kind, Message: d.Message, Default: d.Default, URL: d.URL}); err != nil {
+	if err := s.view(proto.Dialog{T: proto.TDialog, V: view, ID: id, Kind: d.Kind, Message: d.Message, Default: d.Default, URL: d.URL}); err != nil {
 		return browser.Answer{}
 	}
 	select {
@@ -645,6 +674,7 @@ func (s *session) onDialog(view int, d browser.Dialog) browser.Answer {
 		return browser.Answer{OK: a.ok, Text: a.text, Pass: a.pass}
 	case <-time.After(60 * time.Second):
 	case <-s.done:
+	case <-gone:
 	}
 	return browser.Answer{}
 }
@@ -667,5 +697,5 @@ func (s *session) dialogReply(raw []byte) {
 
 func (s *session) onDownload(view int, d browser.Download) {
 	s.log.Info("download refused", "url", d.URL, "name", d.Name)
-	s.c.send(proto.Download{T: proto.TDownload, V: view, URL: d.URL, Name: d.Name, Refused: true})
+	s.view(proto.Download{T: proto.TDownload, V: view, URL: d.URL, Name: d.Name, Refused: true})
 }

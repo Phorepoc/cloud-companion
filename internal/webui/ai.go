@@ -165,8 +165,8 @@ func hashKey(k string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// caller checks a gateway request: a paired device's signature, or an API key (the owner's, or the board Open WebUI's).
-func (ai *aiAPI) caller(r *http.Request) bool {
+// keyOK checks the API key of a gateway request (the owner's keys, or the board Open WebUI's).
+func (ai *aiAPI) keyOK(r *http.Request) bool {
 	if k, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && k != "" {
 		h := hashKey(k)
 		if g := ai.env("PHECLOUD_AI_GATEWAY_KEY"); g != "" && subtle.ConstantTimeCompare([]byte(h), []byte(hashKey(g))) == 1 {
@@ -177,10 +177,8 @@ func (ai *aiAPI) caller(r *http.Request) bool {
 				return true
 			}
 		}
-		return false
 	}
-	_, _, ok := ai.a.signedDevice(r)
-	return ok
+	return false
 }
 
 // gatewayInfo is what /phe/ai says of the gateway: where it is, and which services it reaches (names only).
@@ -215,19 +213,9 @@ func connView(c aigw.Conn) map[string]any {
 		"hasKey": c.Key != "", "fixed": c.Fixed}
 }
 
-func (ai *aiAPI) routes(mux *http.ServeMux) {
-	owner := func(w http.ResponseWriter, r *http.Request) bool {
-		if !ai.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return false
-		}
-		return true
-	}
+func (ai *aiAPI) routes(mux *router) {
+	ai.a.apiKey = ai.keyOK // the gateway's routes take a key as well as a device (gate.go)
 	mux.HandleFunc("GET /phe/ai", func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := ai.a.signedDevice(r); !ok {
-			bad(w, 403, "this device is not signed in")
-			return
-		}
 		out := map[string]any{"configured": false}
 		k := ai.kind()
 		if _, known := aiHealth[k]; known && (ai.env("PHECLOUD_AI_URL") != "" || ai.env("PHECLOUD_AI_PUBLIC_URL") != "") {
@@ -242,10 +230,6 @@ func (ai *aiAPI) routes(mux *http.ServeMux) {
 
 	// the gateway
 	mux.HandleFunc("GET /phe/ai/v1/models", func(w http.ResponseWriter, r *http.Request) {
-		if !ai.caller(r) {
-			aigw.Fail(w, 401, "authentication_error", "sign in with a paired device or a Cloud Companion API key")
-			return
-		}
 		ms, _ := ai.gw.Models(r.Context())
 		if ms == nil {
 			ms = []aigw.Model{}
@@ -253,10 +237,6 @@ func (ai *aiAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"object": "list", "data": ms})
 	})
 	mux.HandleFunc("POST /phe/ai/v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
-		if !ai.caller(r) {
-			aigw.Fail(w, 401, "authentication_error", "sign in with a paired device or a Cloud Companion API key")
-			return
-		}
 		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, aiMaxBody))
 		if err != nil {
 			aigw.Fail(w, 413, "invalid_request_error", "the request is too large")
@@ -267,9 +247,6 @@ func (ai *aiAPI) routes(mux *http.ServeMux) {
 
 	// the owner's connections
 	mux.HandleFunc("GET /phe/ai/connections", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		_, st := ai.gw.Models(r.Context())
 		vs := []map[string]any{}
 		for _, c := range ai.conns() {
@@ -285,9 +262,6 @@ func (ai *aiAPI) routes(mux *http.ServeMux) {
 			"keys": len(ai.apiKeys()), "openWebUI": ai.env("PHECLOUD_AI_GATEWAY_KEY") != ""})
 	})
 	mux.HandleFunc("POST /phe/ai/connections", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		var in struct {
 			ID      string    `json:"id"` // empty: a new one
 			Kind    aigw.Kind `json:"kind"`
@@ -373,9 +347,6 @@ func (ai *aiAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, connView(c))
 	})
 	mux.HandleFunc("DELETE /phe/ai/connections/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		ai.mu.Lock()
 		defer ai.mu.Unlock()
 		id := r.PathValue("id")
@@ -393,9 +364,6 @@ func (ai *aiAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("POST /phe/ai/connections/{id}/test", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		id := r.PathValue("id")
 		all := ai.conns()
 		i := slices.IndexFunc(all, func(x aigw.Conn) bool { return x.ID == id })
@@ -413,9 +381,6 @@ func (ai *aiAPI) routes(mux *http.ServeMux) {
 
 	// API keys for other clients (a desktop app, a script); phones paired with the server need none
 	mux.HandleFunc("GET /phe/ai/keys", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		out := []aiAPIKey{}
 		for _, k := range ai.apiKeys() {
 			k.Hash = ""
@@ -424,9 +389,6 @@ func (ai *aiAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"keys": out})
 	})
 	mux.HandleFunc("POST /phe/ai/keys", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		var in struct {
 			Name string `json:"name"`
 		}
@@ -450,9 +412,6 @@ func (ai *aiAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"id": k.ID, "name": k.Name, "key": secret}) // shown once: only its hash is kept
 	})
 	mux.HandleFunc("DELETE /phe/ai/keys/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		ai.mu.Lock()
 		defer ai.mu.Unlock()
 		ks := ai.apiKeys()

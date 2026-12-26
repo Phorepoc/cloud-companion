@@ -14,16 +14,20 @@ import (
 func TestTicketAndMessages(t *testing.T) {
 	secret = "testsecret"
 	// the same vector as internal/webui/android_test.go (the minting side), expiry in 2100
-	if !ticketOK("4102444800.6f7556a99bf59d268dc8fd61eafb859495275d0209bd9228857115aa9d5a4027") {
+	const good = "4102444800.dev1.4a679a441ad63770d91fec16a1c93348e41c7bcd854ddd57271aac26012c2ce1"
+	if dev, exp, ok := ticketOK("android", good); !ok || dev != "dev1" || exp.Unix() != 4102444800 {
 		t.Fatal("a ticket minted by phecloud must verify")
 	}
-	for _, bad := range []string{"", "4102444800", "4102444800.00", "1.6f7556a99bf59d268dc8fd61eafb859495275d0209bd9228857115aa9d5a4027", "4102444801.6f7556a99bf59d268dc8fd61eafb859495275d0209bd9228857115aa9d5a4027"} {
-		if ticketOK(bad) {
+	for _, bad := range []string{"", "4102444800", "4102444800.dev1", "4102444800.dev1.00", "4102444800.dev2.4a679a441ad63770d91fec16a1c93348e41c7bcd854ddd57271aac26012c2ce1", "1.dev1.4a679a441ad63770d91fec16a1c93348e41c7bcd854ddd57271aac26012c2ce1", "4102444801.dev1.4a679a441ad63770d91fec16a1c93348e41c7bcd854ddd57271aac26012c2ce1", "4102444800..4a679a441ad63770d91fec16a1c93348e41c7bcd854ddd57271aac26012c2ce1"} {
+		if _, _, ok := ticketOK("android", bad); ok {
 			t.Fatalf("ticket %q must not verify", bad)
 		}
 	}
+	if _, _, ok := ticketOK("androidcut", good); ok {
+		t.Fatal("a ticket for the stream is not an order to end one")
+	}
 	secret = ""
-	if ticketOK("4102444800.6f7556a99bf59d268dc8fd61eafb859495275d0209bd9228857115aa9d5a4027") {
+	if _, _, ok := ticketOK("android", good); ok {
 		t.Fatal("without a secret nothing verifies")
 	}
 	// scrcpy control messages, byte layouts from scrcpy's own serialization tests

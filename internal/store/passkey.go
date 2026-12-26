@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+
+	"github.com/phorepoc/cloud-companion/internal/access"
 )
 
 // The single owner of the server: a WebAuthn user handle, any number of passkeys, and one recovery code (stored as a SHA-256 hash;
@@ -73,9 +75,10 @@ func recHash(code string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// ConsumeAdminCode uses up an unexpired admin pairing code (the proof that the person at the server console allows a new owner passkey).
-func (s *Store) ConsumeAdminCode(code string) error {
-	res, err := s.db.Exec(`UPDATE pair_codes SET used=1 WHERE code=? AND used=0 AND expires>? AND admin=1`, code, time.Now().Unix())
+// ConsumeManageCode uses up an unexpired pairing code for a device that can manage (the proof that the person at the server console
+// allows a new owner passkey).
+func (s *Store) ConsumeManageCode(code string) error {
+	res, err := s.db.Exec(`UPDATE pair_codes SET used=1 WHERE code=? AND used<>1 AND expires>? AND manage=1`, code, time.Now().Unix())
 	if err != nil {
 		return err
 	}
@@ -85,10 +88,10 @@ func (s *Store) ConsumeAdminCode(code string) error {
 	return nil
 }
 
-// CheckAdminCode reports whether a code could be consumed (without consuming it).
-func (s *Store) CheckAdminCode(code string) bool {
+// CheckManageCode reports whether a code could be consumed (without consuming it).
+func (s *Store) CheckManageCode(code string) bool {
 	var n int
-	s.db.QueryRow(`SELECT COUNT(*) FROM pair_codes WHERE code=? AND used=0 AND expires>? AND admin=1`, code, time.Now().Unix()).Scan(&n)
+	s.db.QueryRow(`SELECT COUNT(*) FROM pair_codes WHERE code=? AND used<>1 AND expires>? AND manage=1`, code, time.Now().Unix()).Scan(&n)
 	return n > 0
 }
 
@@ -160,18 +163,13 @@ func (s *Store) UseRecoveryCode(code string) (newCode string, err error) {
 }
 
 // NewDevice creates a device (a web browser that signed in) without a pairing code.
-func (s *Store) NewDevice(name string, admin bool) (id string, key []byte, err error) {
+func (s *Store) NewDevice(name string, l access.List) (id string, key []byte, err error) {
 	ib := make([]byte, 8)
 	key = make([]byte, 32)
 	rand.Read(ib)
 	rand.Read(key)
 	id = hex.EncodeToString(ib)
-	a := 0
-	if admin {
-		a = 1
-	}
-	_, err = s.db.Exec(`INSERT INTO devices(id,name,key,created,admin) VALUES(?,?,?,?,?)`, id, name, key, time.Now().Unix(), a)
-	return id, key, err
+	return id, key, newDevice(s.db, id, name, key, l)
 }
 
 var ErrNoOwner = errors.New("no owner")

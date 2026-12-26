@@ -4,7 +4,8 @@
 // Command phecloud: the Cloud Companion server.
 //
 //	phecloud serve              run the phone-protocol server (and the cloud browser)
-//	phecloud paircode [--admin] print a single-use pairing code (valid 10 minutes); --admin: the new device may manage devices
+//	phecloud paircode [--manage] print a single-use pairing code (valid 10 minutes); --manage: the new device can manage Cloud
+//	                            Companion and use everything (docs/access.md)
 //	phecloud devices            list paired devices
 //	phecloud revoke <id>        revoke a device
 //	phecloud hub ...            personal hub: per-device app passwords (see hub.go)
@@ -29,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/browser"
 	"github.com/phorepoc/cloud-companion/internal/catalogue"
 	"github.com/phorepoc/cloud-companion/internal/chat"
@@ -78,7 +80,19 @@ func main() {
 	defer st.Close()
 	switch os.Args[1] {
 	case "paircode":
-		code, err := st.NewPairCode(10*time.Minute, len(os.Args) > 2 && os.Args[2] == "--admin")
+		l := access.Ordinary()
+		switch {
+		case len(os.Args) == 2:
+		case len(os.Args) == 3 && os.Args[2] == "--manage":
+			l = access.Everything()
+		case len(os.Args) == 3 && os.Args[2] == "--admin":
+			fmt.Fprintln(os.Stderr, "--admin is now called --manage; both do the same")
+			l = access.Everything()
+		default: // never a code that does something else than was asked for
+			fmt.Fprintln(os.Stderr, "usage: phecloud paircode [--manage]")
+			os.Exit(2)
+		}
+		code, err := st.NewPairCode(10*time.Minute, l)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -119,7 +133,7 @@ func main() {
 	case "devices":
 		ds, _ := st.List()
 		for _, d := range ds {
-			fmt.Printf("%s  %-20s created %s  revoked=%v\n", d.ID, d.Name, time.Unix(d.Created, 0).Format(time.RFC3339), d.Revoked)
+			fmt.Printf("%s  %-20s created %s  revoked=%v  manage=%v  access=%s\n", d.ID, d.Name, time.Unix(d.Created, 0).Format(time.RFC3339), d.Revoked, d.Access.Manage, d.Access)
 		}
 	case "revoke":
 		if len(os.Args) < 3 {

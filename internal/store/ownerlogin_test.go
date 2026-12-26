@@ -6,6 +6,8 @@ package store
 import (
 	"strings"
 	"testing"
+
+	"github.com/phorepoc/cloud-companion/internal/access"
 )
 
 func TestPasswordHash(t *testing.T) {
@@ -26,10 +28,10 @@ func TestPasswordHash(t *testing.T) {
 	}
 }
 
-// An install from before passwords: the owner exists (a passkey, an admin device) with no password, and nothing changes for it.
+// An install from before passwords: the owner exists (a passkey, a managing device) with no password, and nothing changes for it.
 func TestOwnerLoginMigration(t *testing.T) {
 	st := OpenTest(t)
-	id, _, _ := st.NewDevice("old browser", true)
+	id, _, _ := st.NewDevice("old browser", access.Everything())
 	if o := st.OwnerLogin(); o.HasPassword || o.HasTOTP || o.Username != "" {
 		t.Fatalf("an owner without a password: %+v", o)
 	}

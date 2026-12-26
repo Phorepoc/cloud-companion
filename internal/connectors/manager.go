@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/davhub"
 	"github.com/phorepoc/cloud-companion/internal/irc"
 	"github.com/phorepoc/cloud-companion/internal/matrix"
@@ -356,6 +357,9 @@ func (m *Manager) Send(accountID string, to []string, subject, body string) erro
 	if !ok || a.Kind != "imap" {
 		return errors.New("no such mail account")
 	}
+	if a.Access == access.Read {
+		return errReadOnly
+	}
 	var c MailCfg
 	if err := json.Unmarshal([]byte(a.Config), &c); err != nil {
 		return err
@@ -370,11 +374,32 @@ func (m *Manager) Send(accountID string, to []string, subject, body string) erro
 	return Relay(c, pass, c.From, to, BuildMessage(c.From, to, subject, body))
 }
 
+var errReadOnly = &access.Refusal{Msg: "This account is read only. You can change that in Settings, Connections."}
+
+// Writes says whether anything goes out through an account of this kind: only those can be set to read only. A calendar or a
+// folder of another service is only ever read.
+func Writes(kind string) bool {
+	switch kind {
+	case "imap", "carddav", "sip", "matrix", "xmpp", "irc", "nctalk", "telegram", "signal":
+		return true
+	}
+	return false
+}
+
+// SetAccess sets an account to read only, or back.
+func (m *Manager) SetAccess(id string, l access.Level) error {
+	a, ok := m.St.Account(id)
+	if ok && !Writes(a.Kind) {
+		return errors.New("nothing is changed through this account")
+	}
+	return m.St.SetAccountAccess(id, l)
+}
+
 // MailAccounts lists the accounts that can send (an IMAP account with an SMTP server and a sender address).
 func (m *Manager) MailAccounts() []proto.MailAccount {
 	var out []proto.MailAccount
 	for _, a := range m.St.Accounts() {
-		if a.Kind != "imap" {
+		if a.Kind != "imap" || a.Access == access.Read {
 			continue
 		}
 		var c MailCfg
@@ -395,6 +420,9 @@ func (m *Manager) SendAsWith(accountID string, to []string, subject, body string
 	a, ok := m.St.Account(accountID)
 	if !ok || a.Kind != "imap" {
 		return errors.New("no such mail account")
+	}
+	if a.Access == access.Read {
+		return errReadOnly
 	}
 	var c MailCfg
 	if err := json.Unmarshal([]byte(a.Config), &c); err != nil {

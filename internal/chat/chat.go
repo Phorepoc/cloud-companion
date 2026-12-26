@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
@@ -168,11 +169,16 @@ func (h *Hub) Route(addr string) (Conn, string, string, error) {
 	return nil, "", "", ErrNoRoute
 }
 
-// Send routes a message from one of your logins to an address.
+// Send routes a message from one of your logins to an address, if the login may write there (package access).
 func (h *Hub) Send(ctx context.Context, from, addr, body string) error {
 	c, peer, opt, err := h.Route(addr)
 	if err != nil {
 		return err
+	}
+	if c != nil && c.ID() != "sip" { // between your own devices is always open
+		if no := h.St.LoginAccess(from).CheckLogin(access.ConnKind(c.ID()), access.Change); no != nil {
+			return no
+		}
 	}
 	return h.send(ctx, c, from, peer, body, opt)
 }
@@ -186,7 +192,49 @@ func (h *Hub) SendTo(ctx context.Context, from, conn, peer, body string) error {
 	return h.send(ctx, c, from, peer, body, "")
 }
 
+// ErrReadOnly is why nothing goes out over a connected account that was set to read only.
+var ErrReadOnly = &access.Refusal{Msg: "This account is read only. You can change that in Settings, Connections."}
+
+// ReadOnly says whether a connection's account was set to read only. A connection is named "<kind>:<account id>".
+func (h *Hub) ReadOnly(conn string) bool {
+	_, id, ok := strings.Cut(conn, ":")
+	if !ok {
+		return false
+	}
+	a, ok := h.St.Account(id)
+	return ok && a.Access == access.Read
+}
+
+// Waiting is what a login hasn't taken yet and may read, oldest first. What came over a connection it may not read is passed
+// over: it doesn't arrive later either.
+func (h *Hub) Waiting(login string) []store.ChatMessage {
+	l := h.St.LoginAccess(login)
+	out := []store.ChatMessage{}
+	for _, m := range h.St.ChatFor(login) {
+		if !mayRead(l, m) {
+			if len(out) == 0 { // what was taken is a mark in the order of the inbox: only from its start
+				h.St.ChatTaken(login, m.ID)
+			}
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// MayTake says whether a login may (still) read a message of its inbox.
+func (h *Hub) MayTake(login string, m store.ChatMessage) bool {
+	return mayRead(h.St.LoginAccess(login), m)
+}
+
+func mayRead(l access.List, m store.ChatMessage) bool {
+	return m.Conn == "sip" || l.Allows(access.ConnKind(m.Conn), access.Read)
+}
+
 func (h *Hub) send(ctx context.Context, c Conn, from, peer, body, opt string) error {
+	if h.ReadOnly(c.ID()) {
+		return ErrReadOnly
+	}
 	if err := c.Send(ctx, from, peer, body, opt); err != nil {
 		return err
 	}
@@ -311,6 +359,9 @@ func (*SMS) Label() string { return "SMS through your phones" }
 func (s *SMS) Options() []Option {
 	out := []Option{{Value: "", Label: "The phone that has the conversation"}}
 	for _, d := range s.St.SMSDevices() {
+		if d.Off {
+			continue
+		}
 		l := d.Name
 		if l == "" {
 			l = d.Device
@@ -325,7 +376,7 @@ func (s *SMS) Send(_ context.Context, _, peer, body, opt string) error {
 	if dev == "" {
 		dev = s.St.SMSRoute(peer)
 	}
-	if dev == "" {
+	if dev == "" || !s.St.SMSOpen(dev) {
 		return ErrUnavailable
 	}
 	_, err := s.St.SMSQueue(dev, peer, body)

@@ -17,6 +17,7 @@ import (
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -357,4 +358,48 @@ func TestWhereALongTextIsCut(t *testing.T) {
 			t.Errorf("cut(%q, %d) = %q, %q", c.s, c.n, piece, c.s[next:])
 		}
 	}
+}
+
+// What a login may do holds for messages both ways: a kind that is off isn't delivered (nor later, when it is on again), one that
+// is read only arrives and can't be answered. Messages between the owner's own devices always go.
+func TestAccessOfALogin(t *testing.T) {
+	st, g, addr, ctx := startGateway(t)
+	pw, _ := st.AddLogin("n9", access.List{Kinds: map[access.Kind]access.Level{access.Chat: access.Read}})
+	st.AddSIPUser("e7")
+	net := &quiet{}
+	g.Hub.Add(net)
+	if err := st.SetChatRoutes([]store.ChatRoute{{Kind: "prefix", Value: "net.", Conn: "net"}}); err != nil {
+		t.Fatal(err)
+	}
+	p := newPhone(t, ctx, addr, "n9", pw)
+	if r := p.register(600); r.StatusCode != 200 {
+		t.Fatal(r)
+	}
+	g.Hub.In(store.ChatMessage{Conn: "sms", Peer: "+491711234567", Body: "a text"})
+	g.Hub.In(store.ChatMessage{Conn: "net", Peer: "ann", Body: "a chat"})
+	if r := p.wait("the chat"); string(r.Body()) != "a chat" {
+		t.Fatalf("arrived: %q", r.Body())
+	}
+	for to, want := range map[string]int{"net.ann": 403, "+491711234567": 403, "e7": 202} {
+		if r := p.message(to, "hi"); int(r.StatusCode) != want {
+			t.Errorf("to %s: %d %s", to, r.StatusCode, r.Reason)
+		}
+	}
+	if net.n.Load() != 0 || len(st.ChatFor("e7")) == 0 {
+		t.Errorf("sent on the network: %d; to the own device: %v", net.n.Load(), st.ChatFor("e7"))
+	}
+	st.SetLoginAccess("n9", access.NewLogin())
+	if r := p.message("net.ann", "hi"); r.StatusCode != 202 || net.n.Load() != 1 {
+		t.Errorf("switched on: %d", r.StatusCode)
+	}
+	p.none("the text that came while texts were off")
+}
+
+type quiet struct{ n atomic.Int32 }
+
+func (*quiet) ID() string    { return "net" }
+func (*quiet) Label() string { return "Net" }
+func (q *quiet) Send(context.Context, string, string, string, string) error {
+	q.n.Add(1)
+	return nil
 }

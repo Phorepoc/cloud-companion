@@ -4,7 +4,6 @@
 package webui
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -14,12 +13,12 @@ import (
 
 func TestRoutingAPI(t *testing.T) {
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	(&chatAPI{a: newAuth(st), st: st, hub: chat.NewHub(st)}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	mk := func(name string, admin bool) *fakeDevice {
-		id, key, err := st.NewDevice(name, admin)
+	mk := func(name string, manage bool) *fakeDevice {
+		id, key, err := st.NewDevice(name, listOf(manage))
 		if err != nil {
 			t.Fatal(err)
 		}

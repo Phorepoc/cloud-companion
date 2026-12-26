@@ -143,26 +143,13 @@ func failed(w http.ResponseWriter, err error) {
 	}
 }
 
-func (sa *servicesAPI) routes(mux *http.ServeMux) {
-	owner := func(w http.ResponseWriter, r *http.Request) bool {
-		if !sa.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return false
-		}
-		return true
-	}
+func (sa *servicesAPI) routes(mux *router) {
 	mux.HandleFunc("GET /phe/services/config", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		cfg, env := sa.config()
 		reply(w, 200, map[string]any{"configured": cfg.Check() == nil, "fromEnv": env, "url": cfg.URL, "insecure": cfg.Insecure,
 			"hasToken": cfg.Token != "" || cfg.Password != "", "canKeepKeys": sa.v != nil})
 	})
 	mux.HandleFunc("POST /phe/services/config", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		if _, env := sa.fromEnv(); env {
 			bad(w, 409, "Portainer is set by the server's configuration (PHECLOUD_PORTAINER_URL)")
 			return
@@ -210,9 +197,6 @@ func (sa *servicesAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"configured": true, "url": cfg.URL, "insecure": cfg.Insecure, "hasToken": true})
 	})
 	mux.HandleFunc("GET /phe/services", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
-			return
-		}
 		c := sa.client()
 		if c == nil {
 			reply(w, 200, map[string]any{"configured": false})
@@ -254,9 +238,6 @@ func (sa *servicesAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, out)
 	})
 	target := func(w http.ResponseWriter, r *http.Request) (*portainer.Client, int, string, bool) {
-		if !owner(w, r) {
-			return nil, 0, "", false
-		}
 		ep, err := strconv.Atoi(r.PathValue("endpoint"))
 		id := r.PathValue("id")
 		if err != nil || !portainer.ValidID(id) {

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/store"
 	"github.com/phorepoc/cloud-companion/internal/tlsutil"
@@ -259,6 +260,60 @@ func TestEscaping(t *testing.T) {
 		}
 		if Unescape(e) != a {
 			t.Fatalf("%q came back as %q", a, Unescape(e))
+		}
+	}
+}
+
+// As over SIP: a kind that is off isn't delivered, one that is read only can't be answered, and a change holds at once.
+func TestAccessOfALogin(t *testing.T) {
+	st, hub, fc, addr := start(t)
+	pw, _ := st.AddLogin("n9", access.List{Kinds: map[access.Kind]access.Level{access.Chat: access.Read}})
+	p, err := dial(addr, "n9", pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies := func() (out []string) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, g := range p.got {
+			out = append(out, g.body+g.err)
+		}
+		return
+	}
+	wait := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: %q", what, bodies())
+			}
+		}
+	}
+	hub.In(store.ChatMessage{Conn: "sms", Peer: "+491711234567", Body: "a text"})
+	hub.In(store.ChatMessage{Conn: "far", Peer: "ann", Body: "a chat"})
+	wait("the chat", func() bool { return len(bodies()) == 1 && bodies()[0] == "a chat" })
+	say := func(body string) {
+		m := stanza.Message{To: jid.MustParse(Escape("far.ann") + "@cloud-companion"), Type: stanza.ChatMessage, ID: body}
+		if err := p.s.Send(context.Background(), m.Wrap(xmlstream.Wrap(xmlstream.Token(xml.CharData(body)), xml.StartElement{Name: xml.Name{Local: "body"}}))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	say("not allowed")
+	wait("the refusal", func() bool {
+		l := bodies()
+		return strings.Contains(l[len(l)-1], "This login can only read chats.")
+	})
+	st.SetLoginAccess("n9", access.NewLogin())
+	say("allowed")
+	wait("the answer", func() bool { return fc.has("n9>ann: allowed") })
+	if fc.has("n9>ann: not allowed") {
+		t.Error("a login that only reads sent a message")
+	}
+	st.SetLoginAccess("n9", access.List{})
+	hub.In(store.ChatMessage{Conn: "far", Peer: "ann", Body: "while off"})
+	wait("passed over", func() bool { return len(st.ChatFor("n9")) == 0 })
+	for _, b := range bodies() {
+		if strings.Contains(b, "while off") || strings.Contains(b, "a text") {
+			t.Errorf("delivered: %q", b)
 		}
 	}
 }

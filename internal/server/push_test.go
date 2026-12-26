@@ -112,7 +112,7 @@ func TestMailThatArrivesOrIsReadIsToldToDevicesThatSyncMail(t *testing.T) {
 		t.Helper()
 		h.T = proto.THub
 		raw, _ := proto.Marshal(h)
-		if err := s.hubRequest(raw); err != nil {
+		if err := s.dispatchNow(proto.THub, raw); err != nil {
 			t.Fatal(err)
 		}
 		res := last[proto.HubRes](t, f)

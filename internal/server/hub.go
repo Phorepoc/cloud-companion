@@ -17,8 +17,8 @@ import (
 // pictures gets the remote pictures of a message its reader asked to see (the rules are internal/mailpics').
 var pictures = mailpics.NewFetcher()
 
-// hubRequest answers one contacts/calendar request from the signed-in device. The owner of the hub is the person using the
-// device, so any paired device may use it; the hub account's credentials never leave the server.
+// hubRequest answers one contacts, calendar or mail request from the signed-in device; its access list was asked before. The hub
+// account's credentials never leave the server.
 func (s *session) hubRequest(raw []byte) error {
 	var h proto.Hub
 	if err := proto.Decode(raw, &h); err != nil {
@@ -28,7 +28,7 @@ func (s *session) hubRequest(raw []byte) error {
 	fail := func(err error) error {
 		s.log.Warn("hub request failed", "op", h.Op, "err", err)
 		res.Err, res.Code = err.Error(), davhub.Code(err)
-		return s.c.send(res)
+		return s.reply(res)
 	}
 	hub := s.srv.Hub
 	if hub == nil {
@@ -61,18 +61,15 @@ func (s *session) hubRequest(raw []byte) error {
 	case "events.delete":
 		err = hub.Delete("cal", h.Href, h.ETag)
 	case "apppw.list", "apppw.add", "apppw.revoke":
-		if !s.admin {
-			return fail(errors.New("only an admin device can manage app passwords"))
-		}
 		res.Owner, res.Domain = hub.Owner, os.Getenv("PHECLOUD_HUB_DOMAIN")
 		switch h.Op {
 		case "apppw.list":
 			res.AppPws, err = hub.AppPasswords()
 		case "apppw.add":
 			var id, secret string
-			if id, secret, err = hub.AddAppPassword(h.Name, h.Days); err == nil {
+			if id, secret, err = hub.AddAppPassword(h.Name, h.Days, h.Access); err == nil {
 				res.Secret = secret
-				res.AppPws = []proto.AppPw{{ID: id, Name: h.Name}}
+				res.AppPws = []proto.AppPw{{ID: id, Name: h.Name, Access: h.Access}}
 			}
 		case "apppw.revoke":
 			err = hub.RevokeAppPassword(h.ID2)
@@ -139,7 +136,7 @@ func (s *session) hubRequest(raw []byte) error {
 		return fail(err)
 	}
 	res.OK = true
-	if err := s.c.send(res); err != nil {
+	if err := s.reply(res); err != nil {
 		return err
 	}
 	// the other devices that keep the address book or the calendar in step (a phone) fetch the change now

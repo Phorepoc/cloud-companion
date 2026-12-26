@@ -4,7 +4,6 @@
 package webui
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -14,12 +13,12 @@ import (
 
 func TestPrefsAPI(t *testing.T) {
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	(&prefsAPI{a: newAuth(st), st: st}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	mk := func(admin bool) *fakeDevice {
-		id, key, err := st.NewDevice("d", admin)
+	mk := func(manage bool) *fakeDevice {
+		id, key, err := st.NewDevice("d", listOf(manage))
 		if err != nil {
 			t.Fatal(err)
 		}

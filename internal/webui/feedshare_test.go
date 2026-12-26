@@ -22,12 +22,12 @@ func TestFeedsShare(t *testing.T) {
 	}))
 	defer up.Close()
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	(&feedsAPI{a: newAuth(st), st: st, f: feeds.New()}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	mk := func(admin bool) *fakeDevice {
-		id, key, err := st.NewDevice("d", admin)
+	mk := func(manage bool) *fakeDevice {
+		id, key, err := st.NewDevice("d", listOf(manage))
 		if err != nil {
 			t.Fatal(err)
 		}

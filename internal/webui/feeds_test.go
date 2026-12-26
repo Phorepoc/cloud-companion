@@ -23,12 +23,12 @@ func TestFeedsAPI(t *testing.T) {
 	}))
 	defer up.Close()
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	(&feedsAPI{a: newAuth(st), st: st, f: feeds.New()}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	mk := func(admin bool) *fakeDevice {
-		id, key, err := st.NewDevice("d", admin)
+	mk := func(manage bool) *fakeDevice {
+		id, key, err := st.NewDevice("d", listOf(manage))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -62,21 +62,21 @@ func TestFeedsAPI(t *testing.T) {
 }
 
 // A paired phone keeps read and starred marks in step with the web app (the same feeds.read pref), and adds and removes
-// single feeds; only the owner's admin devices may add a feed on this network.
+// single feeds; only a device that can manage may add a feed on this network.
 func TestFeedsSyncForDevices(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`<rss version="2.0"><channel><title>News</title><item><title>Hello</title><link>https://n.test/1</link></item></channel></rss>`))
 	}))
 	defer up.Close()
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	pushed := &fakePush{}
 	(&feedsAPI{a: newAuth(st), st: st, f: feeds.New(), live: pushed}).routes(mux)
 	(&prefsAPI{a: newAuth(st), st: st, live: pushed}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	mk := func(admin bool) *fakeDevice {
-		id, key, err := st.NewDevice("d", admin)
+	mk := func(manage bool) *fakeDevice {
+		id, key, err := st.NewDevice("d", listOf(manage))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -263,6 +264,7 @@ func TestAMessageForAnAppReachesThePhoneAsItWasSentOnceAndIsNotRead(t *testing.T
 func (r *nodeRig) session(dev string) (*session, *syncIO) {
 	fio := &syncIO{}
 	ses := &session{srv: r.srv, c: &conn{io: fio}, log: slog.Default(), dev: dev}
+	ses.with(access.Ordinary())
 	r.srv.register(ses)
 	r.t.Cleanup(func() { r.srv.unregister(ses) })
 	return ses, fio

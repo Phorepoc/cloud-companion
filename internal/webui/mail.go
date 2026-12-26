@@ -3,8 +3,8 @@
 
 package webui
 
-// The files of mail messages (the messages themselves go over the websocket: internal/server/hub.go). For any paired device,
-// as the mail is the owner's.
+// The files of mail messages (the messages themselves go over the websocket: internal/server/hub.go). For devices with
+// access to mail (gate.go).
 //
 //	GET  /phe/mail/file?id=<message>&part=<file>  -> the file, always as a download: never a type a browser shows in place
 //	POST /phe/mail/upload  multipart, parts "file" -> {files: [{id, name, size}]}: ids for mail.send's files, kept two hours
@@ -29,11 +29,7 @@ type mailAPI struct {
 	hub *davhub.Client
 }
 
-func (m *mailAPI) dev(w http.ResponseWriter, r *http.Request) bool {
-	if _, _, ok := m.a.signedDevice(r); !ok {
-		bad(w, 403, "pair this device first")
-		return false
-	}
+func (m *mailAPI) ready(w http.ResponseWriter) bool {
 	if m.hub == nil {
 		bad(w, 404, "the hub is not set up on this server")
 		return false
@@ -41,9 +37,9 @@ func (m *mailAPI) dev(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func (m *mailAPI) routes(mux *http.ServeMux) {
+func (m *mailAPI) routes(mux *router) {
 	mux.HandleFunc("GET /phe/mail/file", func(w http.ResponseWriter, r *http.Request) {
-		if !m.dev(w, r) {
+		if !m.ready(w) {
 			return
 		}
 		q := r.URL.Query()
@@ -66,7 +62,7 @@ func (m *mailAPI) routes(mux *http.ServeMux) {
 		io.Copy(w, io.LimitReader(body, davhub.MaxFile))
 	})
 	mux.HandleFunc("POST /phe/mail/upload", func(w http.ResponseWriter, r *http.Request) {
-		if !m.dev(w, r) {
+		if !m.ready(w) {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, davhub.MaxFilesTotal+1<<20)

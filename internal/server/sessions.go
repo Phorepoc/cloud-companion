@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -20,7 +21,7 @@ type registry struct {
 	mu   sync.Mutex
 	next int
 	live map[int]*session
-	on   bool // watchRevoked runs
+	on   bool // watchAccess runs (access.go)
 }
 
 func (s *Server) register(ses *session) {
@@ -37,15 +38,7 @@ func (s *Server) register(ses *session) {
 // kick disconnects every live session of a device that was just revoked: a signed-in phone that was lost must not keep working
 // until it happens to reconnect. It is told why first, so the app can say so and forget its key.
 func (s *Server) kick(dev string) {
-	s.reg.mu.Lock()
-	var out []*session
-	for _, ses := range s.reg.live {
-		if ses.dev == dev {
-			out = append(out, ses)
-		}
-	}
-	s.reg.mu.Unlock()
-	for _, ses := range out {
+	for _, ses := range s.sessionsOf(dev) {
 		late := time.AfterFunc(kickWait, func() { ses.c.io.Close() }) // one that takes nothing any more is cut off all the same
 		ses.c.send(proto.Error{T: proto.TError, Msg: proto.ErrRevoked})
 		late.Stop()
@@ -54,39 +47,6 @@ func (s *Server) kick(dev string) {
 }
 
 const kickWait = 2 * time.Second
-
-// watchRevoked disconnects devices that were revoked by another process (`phecloud revoke`), which can only write it in the database.
-// It looks while somebody is connected.
-func (s *Server) watchRevoked(every time.Duration) {
-	s.reg.mu.Lock()
-	defer s.reg.mu.Unlock()
-	if s.reg.on {
-		return
-	}
-	s.reg.on = true
-	go func() {
-		for {
-			time.Sleep(every)
-			live := map[string]bool{}
-			s.reg.mu.Lock()
-			for _, ses := range s.reg.live {
-				live[ses.dev] = true
-			}
-			if len(live) == 0 {
-				s.reg.on = false
-				s.reg.mu.Unlock()
-				return
-			}
-			s.reg.mu.Unlock()
-			ds, _ := s.Store.List()
-			for _, d := range ds {
-				if d.Revoked && live[d.ID] {
-					s.kick(d.ID)
-				}
-			}
-		}
-	}()
-}
 
 func (s *Server) unregister(ses *session) {
 	s.reg.mu.Lock()
@@ -99,12 +59,15 @@ func (s *Server) sessionList(self *session) []proto.SessionInfo {
 	defer s.reg.mu.Unlock()
 	var out []proto.SessionInfo
 	for sid, ses := range s.reg.live {
-		if !mayReach(self, ses) {
+		if self.may().Reach(self.dev, ses.dev) != nil {
 			continue
 		}
-		ses.pubMu.Lock()
-		tabs := append([]proto.TabInfo(nil), ses.pub...)
-		ses.pubMu.Unlock()
+		var tabs []proto.TabInfo
+		if self.may().Allows(access.Browser, access.On) {
+			ses.pubMu.Lock()
+			tabs = append(tabs, ses.pub...)
+			ses.pubMu.Unlock()
+		}
 		name := ses.devName
 		if name == "" {
 			name = ses.dev
@@ -115,12 +78,8 @@ func (s *Server) sessionList(self *session) []proto.SessionInfo {
 	return out
 }
 
-// mayReach says whether a device may see and drive another session's tabs: an admin device may reach every device (they are all
-// its owner's), any other device only its own other windows. A guest's phone must not see, nor open pages in, the owner's
-// browser, which carries the owner's signed-in sites.
-func mayReach(from, to *session) bool { return from.admin || from.dev == to.dev }
-
-// remote runs an action on another session's tabs: close a view, or open a new tab with a URL.
+// remote runs an action on another session: close a view, open a new tab with a URL (both need the cloud browser, here and there),
+// or show it a page.
 func (s *session) remote(raw []byte) error {
 	var r proto.Remote
 	if err := proto.Decode(raw, &r); err != nil {
@@ -129,8 +88,11 @@ func (s *session) remote(raw []byte) error {
 	s.srv.reg.mu.Lock()
 	target := s.srv.reg.live[r.SID]
 	s.srv.reg.mu.Unlock()
-	if target == nil || !mayReach(s, target) {
+	if target == nil {
 		return errors.New("that device is no longer connected")
+	}
+	if no := s.may().Reach(s.dev, target.dev); no != nil {
+		return no
 	}
 	if r.Action == "send" {
 		if r.URL == "" {
@@ -142,11 +104,17 @@ func (s *session) remote(raw []byte) error {
 		}
 		return target.c.send(proto.Sent{T: proto.TSent, URL: r.URL, Title: r.Title, From: from})
 	}
+	if no := s.may().Check(access.Browser, access.On); no != nil {
+		return no
+	}
+	if !target.may().Allows(access.Browser, access.On) {
+		return errors.New("that device has no cloud browser")
+	}
 	var op func(ctx context.Context) error
 	switch r.Action {
 	case "close":
 		tr, _ := proto.Marshal(proto.Tab{T: proto.TTab, Action: "close", V: r.V})
-		op = func(ctx context.Context) error { return target.tabAction(ctx, tr) }
+		op = func(ctx context.Context) error { return target.dispatch(ctx, proto.TTab, tr) }
 	case "open":
 		if r.URL == "" {
 			return errors.New("enter a web address")
@@ -156,7 +124,7 @@ func (s *session) remote(raw []byte) error {
 			// a new tab, unless the device shows a blank one (after its last tab was closed, say): that one is used, not left behind
 			if t := target.tab; t == nil || (t.url != "" && t.url != "about:blank") {
 				nt, _ := proto.Marshal(proto.Tab{T: proto.TTab, Action: "new"})
-				if err := target.tabAction(ctx, nt); err != nil {
+				if err := target.dispatch(ctx, proto.TTab, nt); err != nil {
 					return err
 				}
 			}

@@ -17,10 +17,12 @@ package webui
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/signal"
 	"github.com/phorepoc/cloud-companion/internal/store"
@@ -42,19 +44,8 @@ type tgLogin struct {
 	started time.Time
 }
 
-func (c *chatAPI) owner(w http.ResponseWriter, r *http.Request) bool {
-	if !c.a.adminDevice(r) {
-		bad(w, 403, "sign in as the owner")
-		return false
-	}
-	return true
-}
-
-func (c *chatAPI) routes(mux *http.ServeMux) {
+func (c *chatAPI) routes(mux *router) {
 	mux.HandleFunc("/phe/routing", func(w http.ResponseWriter, r *http.Request) {
-		if !c.owner(w, r) {
-			return
-		}
 		switch r.Method {
 		case http.MethodGet:
 			reply(w, 200, map[string]any{"connections": c.hub.Conns(), "routes": c.st.ChatRoutes(), "deliver": c.st.ChatDeliver(), "logins": c.st.SIPUsers()})
@@ -96,31 +87,65 @@ func (c *chatAPI) routes(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("/phe/sip/logins", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Name string }
-		if !c.owner(w, r) || r.Method != http.MethodPost || !readJSON(w, r, &in) {
+		var in struct {
+			Name   string
+			Access map[string]string // not there: everything a login can reach
+		}
+		if r.Method != http.MethodPost || !readJSON(w, r, &in) {
 			return
 		}
-		pw, err := c.st.AddSIPUser(in.Name)
+		l := access.NewLogin()
+		if in.Access != nil {
+			ks, err := access.FromMap(in.Access, access.LoginKinds)
+			if err != nil {
+				bad(w, 400, err.Error())
+				return
+			}
+			l = access.List{Kinds: ks}
+		}
+		pw, err := c.st.AddLogin(in.Name, l)
 		if err != nil {
 			bad(w, 400, err.Error())
 			return
 		}
 		reply(w, 200, map[string]any{"name": in.Name, "password": pw, "realm": store.SIPRealm})
 	})
+	mux.HandleFunc("PUT /phe/sip/logins/{name}/access", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Access map[string]string }
+		if !readJSON(w, r, &in) {
+			return
+		}
+		ks, err := access.FromMap(in.Access, access.LoginKinds)
+		if err == nil && in.Access == nil {
+			err = errors.New("say what the login may do")
+		}
+		if err != nil {
+			bad(w, 400, err.Error())
+			return
+		}
+		name, l := r.PathValue("name"), access.List{Kinds: ks}
+		if err := c.st.SetLoginAccess(name, l); err != nil {
+			bad(w, 404, err.Error())
+			return
+		}
+		c.a.live.Apply(access.LoginPrefix+name, l) // a file on its way stops; messages look at each one
+		reply(w, 200, map[string]any{"access": l.Map()})
+	})
 	mux.HandleFunc("/phe/sip/logins/remove", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Name string }
-		if !c.owner(w, r) || r.Method != http.MethodPost || !readJSON(w, r, &in) {
+		if r.Method != http.MethodPost || !readJSON(w, r, &in) {
 			return
 		}
 		if err := c.st.RemoveSIPUser(in.Name); err != nil {
 			bad(w, 404, err.Error())
 			return
 		}
+		c.a.live.End(access.LoginPrefix + in.Name)
 		reply(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/phe/signal/link", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ API string }
-		if !c.owner(w, r) || r.Method != http.MethodPost || !readJSON(w, r, &in) {
+		if r.Method != http.MethodPost || !readJSON(w, r, &in) {
 			return
 		}
 		png, err := signal.LinkQR(r.Context(), in.API)
@@ -131,9 +156,6 @@ func (c *chatAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"png": base64.StdEncoding.EncodeToString(png)})
 	})
 	mux.HandleFunc("/phe/telegram/login", func(w http.ResponseWriter, r *http.Request) {
-		if !c.owner(w, r) {
-			return
-		}
 		switch r.Method {
 		case http.MethodPost:
 			var in struct {
@@ -178,7 +200,7 @@ func (c *chatAPI) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/telegram/login/password", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ ID, Password string }
-		if !c.owner(w, r) || r.Method != http.MethodPost || !readJSON(w, r, &in) {
+		if r.Method != http.MethodPost || !readJSON(w, r, &in) {
 			return
 		}
 		l := c.login(in.ID)

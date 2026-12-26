@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
@@ -77,14 +78,14 @@ func TestPhotosAPI(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "Camera", "notes.txt"), []byte("x"), 0o644)
 	os.WriteFile(filepath.Join(dir, "secret.jpg"), []byte("JPEG-secret"), 0o644)
 	os.Chtimes(filepath.Join(dir, "Camera", "2023", "hill.jpg"), time.Now(), time.Date(2023, 5, 1, 0, 0, 0, 0, time.UTC))
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	fa := newFilesAPI(newAuth(st), st, dir)
 	fa.secret = func(store.Account) (string, error) { return "key-1", nil }
 	fa.routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	oid, okey, _ := st.NewDevice("owner", true)
-	id, key, _ := st.NewDevice("phone", false)
+	oid, okey, _ := st.NewDevice("owner", access.Everything())
+	id, key, _ := st.NewDevice("phone", access.Ordinary())
 	owner, phone := &fakeDevice{oid, okey, srv}, &fakeDevice{id, key, srv}
 
 	if code, _ := phone.call(t, "POST", "/phe/photos/folders", map[string]any{"folders": []string{"Camera"}}); code != 403 {

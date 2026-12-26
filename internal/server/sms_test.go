@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -16,9 +17,10 @@ func TestSMSFrame(t *testing.T) {
 	sync := func(dev string, in proto.SMSSync) proto.SMSSyncRes {
 		fio := &fakeIO{}
 		s := &session{srv: &Server{Store: st}, c: &conn{io: fio}, log: slog.Default(), dev: dev}
+		s.with(access.Ordinary())
 		in.T, in.ID = proto.TSMS, 3
 		raw, _ := proto.Marshal(in)
-		if err := s.smsSync(raw); err != nil {
+		if err := s.dispatchNow(proto.TSMS, raw); err != nil {
 			t.Fatal(err)
 		}
 		return fio.sent[len(fio.sent)-1].(proto.SMSSyncRes)

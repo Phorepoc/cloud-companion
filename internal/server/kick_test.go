@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -48,15 +49,15 @@ func (c *stuckIO) Close() error    { c.once.Do(func() { close(c.end) }); return 
 // `phecloud revoke` is another process: it writes in the database, and the server cuts the device off, also one that is stuck.
 func TestRevokedByTheCommandLine(t *testing.T) {
 	st := store.OpenTest(t)
-	lost, _, _ := st.NewDevice("lost", false)
-	kept, _, _ := st.NewDevice("kept", false)
+	lost, _, _ := st.NewDevice("lost", access.Ordinary())
+	kept, _, _ := st.NewDevice("kept", access.Ordinary())
 	s := &Server{Store: st}
 	a, b := &stuckIO{end: make(chan struct{})}, &stuckIO{end: make(chan struct{})}
 	s.register(&session{dev: lost, c: &conn{io: a}})
 	other := &session{dev: kept, c: &conn{io: b}}
 	s.register(other)
-	s.watchRevoked(10 * time.Millisecond)
-	s.watchRevoked(10 * time.Millisecond) // once is enough
+	s.watchAccess(10 * time.Millisecond)
+	s.watchAccess(10 * time.Millisecond) // once is enough
 	if err := st.Revoke(lost); err != nil {
 		t.Fatal(err)
 	}
@@ -87,13 +88,13 @@ func TestRevokedByTheCommandLine(t *testing.T) {
 	}
 }
 
-// A device that is not an admin sees and drives only its own windows; an admin device reaches every device.
-func TestOtherDevicesNeedAdmin(t *testing.T) {
-	s := &Server{}
-	owner := &session{srv: s, dev: "owner", admin: true, c: &conn{io: &closeIO{}}, ops: make(chan func(ctx context.Context) error, 4)}
-	guest := &session{srv: s, dev: "guest", c: &conn{io: &closeIO{}}, ops: make(chan func(ctx context.Context) error, 4)}
-	guest2 := &session{srv: s, dev: "guest", c: &conn{io: &closeIO{}}, ops: make(chan func(ctx context.Context) error, 4)}
-	for _, x := range []*session{owner, guest, guest2} {
+// A device without access to the other devices sees and drives only its own windows.
+func TestOtherDevicesNeedAccess(t *testing.T) {
+	s := &Server{Store: store.OpenTest(t)}
+	laptop := (&session{srv: s, dev: "laptop", c: &conn{io: &closeIO{}}, ops: make(chan func(ctx context.Context) error, 4)}).with(access.Everything())
+	phone := (&session{srv: s, dev: "phone", c: &conn{io: &closeIO{}}, ops: make(chan func(ctx context.Context) error, 4)}).with(access.Ordinary())
+	second := (&session{srv: s, dev: "phone", c: &conn{io: &closeIO{}}, ops: make(chan func(ctx context.Context) error, 4)}).with(access.Ordinary())
+	for _, x := range []*session{laptop, phone, second} {
 		s.register(x)
 	}
 	devs := func(l []proto.SessionInfo) (out []string) {
@@ -102,23 +103,23 @@ func TestOtherDevicesNeedAdmin(t *testing.T) {
 		}
 		return out
 	}
-	if got := devs(s.sessionList(guest)); len(got) != 2 || got[0] != "guest" || got[1] != "guest" {
-		t.Errorf("the guest sees %v", got)
+	if got := devs(s.sessionList(phone)); len(got) != 2 || got[0] != "phone" || got[1] != "phone" {
+		t.Errorf("the phone sees %v", got)
 	}
-	if got := devs(s.sessionList(owner)); len(got) != 3 {
-		t.Errorf("the owner sees %v", got)
+	if got := devs(s.sessionList(laptop)); len(got) != 3 {
+		t.Errorf("the laptop sees %v", got)
 	}
 	open := func(from, to *session) error {
 		raw, _ := proto.Marshal(proto.Remote{T: proto.TRemote, SID: to.sid, Action: "open", URL: "https://example.com"})
-		return from.remote(raw)
+		return from.dispatchNow(proto.TRemote, raw)
 	}
-	if err := open(guest, owner); err == nil {
-		t.Error("the guest opened a page in the owner's browser")
+	if err := open(phone, laptop); err == nil {
+		t.Error("the phone opened a page in the laptop's browser")
 	}
-	if err := open(guest, guest2); err != nil {
-		t.Errorf("the guest could not reach its own other window: %v", err)
+	if err := open(phone, second); err != nil {
+		t.Errorf("the phone could not reach its own other window: %v", err)
 	}
-	if err := open(owner, guest); err != nil {
-		t.Errorf("the owner could not reach the guest: %v", err)
+	if err := open(laptop, phone); err != nil {
+		t.Errorf("the laptop could not reach the phone: %v", err)
 	}
 }

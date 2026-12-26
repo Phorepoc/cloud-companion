@@ -6,8 +6,10 @@ package server
 import (
 	"cmp"
 	"context"
+	"errors"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -40,9 +42,13 @@ func (s *session) chat(raw []byte) error {
 			labels[c.ID] = c.Label
 		}
 		res.Convs = []proto.ChatConv{}
+		ro := map[string]bool{}
+		for c := range labels {
+			ro[c] = h.ReadOnly(c)
+		}
 		for _, c := range s.srv.Store.ChatConvs("sip", "sms") {
 			res.Convs = append(res.Convs, proto.ChatConv{Conn: c.Conn, Label: labels[c.Conn], Peer: c.Peer, Name: c.PeerName,
-				Address: h.Address(c.Conn, c.Peer), Last: c.Last, LastDir: c.LastDir, TS: c.LastTS, Seq: c.LastID, Unread: c.Unread})
+				Address: h.Address(c.Conn, c.Peer), Last: c.Last, LastDir: c.LastDir, TS: c.LastTS, Seq: c.LastID, Unread: c.Unread, ReadOnly: ro[c.Conn]})
 		}
 	case in.Op == "thread":
 		if in.Limit <= 0 || in.Limit > 500 {
@@ -62,15 +68,15 @@ func (s *session) chat(raw []byte) error {
 			res.Err = "a conversation and a text are needed"
 			break
 		}
-		if in.Conn == "sms" && !s.admin { // as /sms/send: it goes out from the owner's phone, under their number
-			res.Err = "only an admin device can send text messages"
-			break
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		err := h.SendTo(ctx, cmp.Or(s.devName, s.dev), in.Conn, in.Peer, in.Body)
 		cancel()
 		if err != nil {
 			res.Err = err.Error()
+			var no *access.Refusal
+			if errors.As(err, &no) {
+				res.Code = access.Code
+			}
 		} else {
 			res.Peer = h.Filed(in.Conn, in.Peer)
 		}
@@ -78,7 +84,7 @@ func (s *session) chat(raw []byte) error {
 		// where a conversation can be started: text messages have their own way, and your own devices are not chats
 		res.Conns = []proto.ChatConn{}
 		for _, c := range h.Conns() {
-			if c.ID != "sms" && c.ID != "sip" {
+			if c.ID != "sms" && c.ID != "sip" && !h.ReadOnly(c.ID) {
 				res.Conns = append(res.Conns, proto.ChatConn{Conn: c.ID, Label: c.Label})
 			}
 		}
@@ -89,5 +95,5 @@ func (s *session) chat(raw []byte) error {
 	default:
 		res.Err = "unknown op"
 	}
-	return s.c.send(res)
+	return s.reply(res)
 }

@@ -43,9 +43,10 @@ const (
 	TDialogReply = "dialogreply" // C->S
 	TDownload    = "download"    // S->C  a download was refused
 	TSettings    = "settings"    // C->S  per-device byte budget: JPEG quality, grayscale
-	TDevices     = "devices"     // C->S  (admin) list devices
+	TDevices     = "devices"     // C->S  list devices (from a device that can manage Cloud Companion)
 	TDeviceList  = "devicelist"  // S->C
-	TRevoke      = "revoke"      // C->S  (admin) revoke a device
+	TRevoke      = "revoke"      // C->S  sign a device out (likewise)
+	TAccess      = "access"      // S->C  what this device may do changed (Access)
 	TSessions    = "sessions"    // C->S  the connected devices and their tabs
 	TSessionList = "sessionlist" // S->C
 	TRemote      = "remote"      // C->S  close a tab on / open a tab on / send a page to another connected device
@@ -91,17 +92,34 @@ type Hello struct {
 }
 
 type Welcome struct {
-	T        string   `cbor:"t"`
-	Dev      string   `cbor:"dev"`
-	Key      []byte   `cbor:"key,omitempty"` // only in reply to pair
-	Server   string   `cbor:"server"`
-	Admin    bool     `cbor:"admin,omitempty"`    // this device may list and revoke devices
-	Features []string `cbor:"features,omitempty"` // optional capabilities of this server (none yet; "zoom" = renders at a requested scale)
+	T      string `cbor:"t"`
+	Dev    string `cbor:"dev"`
+	Key    []byte `cbor:"key,omitempty"` // only in reply to pair
+	Server string `cbor:"server"`
+	// what this device may do (package access): whether it can manage Cloud Companion, and the level of each kind ("read",
+	// "change" or "on"); a kind that is off isn't there. An Access frame follows when it changes.
+	Manage   bool              `cbor:"manage,omitempty"`
+	Access   map[string]string `cbor:"access,omitempty"`
+	Admin    bool              `cbor:"admin,omitempty"`    // deprecated: the same as manage, for apps that don't know it
+	Features []string          `cbor:"features,omitempty"` // optional capabilities of this server (none yet; "zoom" = renders at a requested scale)
 }
 
+// Access tells a device what it may do now, after its list was changed (or its owner changed what it may manage). It replaces
+// what Welcome said.
+type Access struct {
+	T      string            `cbor:"t"`
+	Manage bool              `cbor:"manage,omitempty"`
+	Access map[string]string `cbor:"access"`
+}
+
+// ErrAccess is the code of a refusal: the device's access list doesn't allow what it asked for. The message says what is missing
+// and where to change it. Every answer that can carry an error has it as its code.
+const ErrAccess = "access"
+
 type Error struct {
-	T   string `cbor:"t"`
-	Msg string `cbor:"msg"`
+	T    string `cbor:"t"`
+	Msg  string `cbor:"msg"`
+	Code string `cbor:"code,omitempty"`
 }
 
 type Open struct {
@@ -341,12 +359,14 @@ type Settings struct {
 }
 
 type DeviceInfo struct {
-	ID      string `cbor:"id"`
-	Name    string `cbor:"name"`
-	Created int64  `cbor:"created"`
-	Seen    int64  `cbor:"seen"`
-	Revoked bool   `cbor:"revoked,omitempty"`
-	Admin   bool   `cbor:"admin,omitempty"`
+	ID      string            `cbor:"id"`
+	Name    string            `cbor:"name"`
+	Created int64             `cbor:"created"`
+	Seen    int64             `cbor:"seen"`
+	Revoked bool              `cbor:"revoked,omitempty"`
+	Manage  bool              `cbor:"manage,omitempty"`
+	Access  map[string]string `cbor:"access,omitempty"`
+	Admin   bool              `cbor:"admin,omitempty"` // deprecated: the same as manage
 }
 
 type DeviceList struct {
@@ -471,33 +491,34 @@ type Event struct {
 // Hub: Op = contacts.list | contacts.save | contacts.delete | events.list | events.save | events.delete.
 // list: From/To (events, ISO dates). save: Contact/Event (Href empty = create). delete: Href + ETag.
 type Hub struct {
-	T        string   `cbor:"t"`
-	ID       int      `cbor:"id"`
-	Op       string   `cbor:"op"`
-	Contact  *Contact `cbor:"contact,omitempty"`
-	Event    *Event   `cbor:"event,omitempty"`
-	Href     string   `cbor:"href,omitempty"`
-	ETag     string   `cbor:"etag,omitempty"`
-	From     string   `cbor:"from,omitempty"`
-	To       string   `cbor:"to,omitempty"`
-	Name     string   `cbor:"name,omitempty"`   // apppw.add: a label for the device
-	Days     int      `cbor:"days,omitempty"`   // apppw.add: optional expiry in days
-	ID2      string   `cbor:"id2,omitempty"`    // apppw.revoke / mail.read: the object id
-	Folder   string   `cbor:"folder,omitempty"` // mail.list: folder id
-	Pos      int      `cbor:"pos,omitempty"`    // mail.list: offset
-	Search   string   `cbor:"search,omitempty"` // mail.list: only the folder's messages with these words
-	Flag     string   `cbor:"flag,omitempty"`   // mail.mark: read | unread
-	Role     string   `cbor:"role,omitempty"`   // mail.move: inbox | archive | junk | trash
-	Rcpt     string   `cbor:"rcpt,omitempty"`   // mail.send: recipients, comma separated
-	Subject  string   `cbor:"subject,omitempty"`
-	Body     string   `cbor:"body,omitempty"`
-	HTMLBody string   `cbor:"htmlbody,omitempty"` // mail.send: an HTML alternative (used by tests to deliver an HTML message locally)
-	Account  string   `cbor:"acct,omitempty"`     // mail.send: send through this connected mail account (its own SMTP server, copy in its Sent)
-	ReplyTo  string   `cbor:"replyto,omitempty"`  // mail.send: the Message-ID being answered
-	Pics     bool     `cbor:"pics,omitempty"`     // mail.read: with the message's pictures in its formatted view (internal/mailpics), this once
-	Files    []string `cbor:"files,omitempty"`    // mail.send: files to attach, by the ids POST /phe/mail/upload gave
-	FwdID    string   `cbor:"fwdid,omitempty"`    // mail.send: attach files of this message (a forward),
-	FwdParts []string `cbor:"fwdparts,omitempty"` // these of its MailBody.Files, by id
+	T        string            `cbor:"t"`
+	ID       int               `cbor:"id"`
+	Op       string            `cbor:"op"`
+	Contact  *Contact          `cbor:"contact,omitempty"`
+	Event    *Event            `cbor:"event,omitempty"`
+	Href     string            `cbor:"href,omitempty"`
+	ETag     string            `cbor:"etag,omitempty"`
+	From     string            `cbor:"from,omitempty"`
+	To       string            `cbor:"to,omitempty"`
+	Name     string            `cbor:"name,omitempty"`   // apppw.add: a label for the device
+	Access   map[string]string `cbor:"access,omitempty"` // apppw.add: mail, contacts and calendar, by level
+	Days     int               `cbor:"days,omitempty"`   // apppw.add: optional expiry in days
+	ID2      string            `cbor:"id2,omitempty"`    // apppw.revoke / mail.read: the object id
+	Folder   string            `cbor:"folder,omitempty"` // mail.list: folder id
+	Pos      int               `cbor:"pos,omitempty"`    // mail.list: offset
+	Search   string            `cbor:"search,omitempty"` // mail.list: only the folder's messages with these words
+	Flag     string            `cbor:"flag,omitempty"`   // mail.mark: read | unread
+	Role     string            `cbor:"role,omitempty"`   // mail.move: inbox | archive | junk | trash
+	Rcpt     string            `cbor:"rcpt,omitempty"`   // mail.send: recipients, comma separated
+	Subject  string            `cbor:"subject,omitempty"`
+	Body     string            `cbor:"body,omitempty"`
+	HTMLBody string            `cbor:"htmlbody,omitempty"` // mail.send: an HTML alternative (used by tests to deliver an HTML message locally)
+	Account  string            `cbor:"acct,omitempty"`     // mail.send: send through this connected mail account (its own SMTP server, copy in its Sent)
+	ReplyTo  string            `cbor:"replyto,omitempty"`  // mail.send: the Message-ID being answered
+	Pics     bool              `cbor:"pics,omitempty"`     // mail.read: with the message's pictures in its formatted view (internal/mailpics), this once
+	Files    []string          `cbor:"files,omitempty"`    // mail.send: files to attach, by the ids POST /phe/mail/upload gave
+	FwdID    string            `cbor:"fwdid,omitempty"`    // mail.send: attach files of this message (a forward),
+	FwdParts []string          `cbor:"fwdparts,omitempty"` // these of its MailBody.Files, by id
 }
 
 // MailAccount is a connected account that can send (shown in the composer's "From").
@@ -513,7 +534,7 @@ type HubRes struct {
 	ID       int           `cbor:"id"`
 	OK       bool          `cbor:"ok"`
 	Err      string        `cbor:"err,omitempty"`
-	Code     string        `cbor:"code,omitempty"` // with Err, its kind for an app to act on: "conflict", "gone" or "away" (davhub.Problem)
+	Code     string        `cbor:"code,omitempty"` // with Err, its kind for an app to act on: "conflict", "gone" or "away" (davhub.Problem), or ErrAccess
 	Contacts []Contact     `cbor:"contacts,omitempty"`
 	Events   []Event       `cbor:"events,omitempty"`
 	Contact  *Contact      `cbor:"contact,omitempty"`
@@ -528,13 +549,14 @@ type HubRes struct {
 	Mail     *MailBody     `cbor:"mail,omitempty"`
 }
 
-// ---- hub: app passwords (admin devices) and mail (read-only) ----
+// ---- hub: app passwords (for devices that can manage) and mail ----
 
 type AppPw struct {
-	ID      string `cbor:"id"`
-	Name    string `cbor:"name"`
-	Created string `cbor:"created,omitempty"`
-	Expires string `cbor:"expires,omitempty"`
+	ID      string            `cbor:"id"`
+	Name    string            `cbor:"name"`
+	Created string            `cbor:"created,omitempty"`
+	Expires string            `cbor:"expires,omitempty"`
+	Access  map[string]string `cbor:"access,omitempty"` // mail, contacts and calendar, by level; one that is off isn't there
 }
 
 type MailFolder struct {
@@ -664,6 +686,7 @@ type SMSSyncRes struct {
 	Accepted int          `cbor:"accepted"`
 	Pending  []SMSPending `cbor:"pending,omitempty"`
 	Err      string       `cbor:"err,omitempty"`
+	Code     string       `cbor:"code,omitempty"`
 }
 
 // Nodes and events (2026-11-25, the Etesian phone): a device is a client that syncs data AND a node others may use. After
@@ -726,6 +749,7 @@ type CmdRes struct {
 	ID   int            `cbor:"id"`
 	OK   bool           `cbor:"ok"`
 	Err  string         `cbor:"err,omitempty"`
+	Code string         `cbor:"code,omitempty"`
 	Data map[string]any `cbor:"data,omitempty"`
 }
 
@@ -762,6 +786,7 @@ type SMSHistoryRes struct {
 	Next     int64       `cbor:"next"`
 	Last     int64       `cbor:"last"` // the newest stored message's seq, whatever was asked for
 	Err      string      `cbor:"err,omitempty"`
+	Code     string      `cbor:"code,omitempty"`
 }
 
 // Chat history (2026-11-26): a device that syncs "chat" reads and writes the conversations of every chat connection
@@ -792,16 +817,17 @@ type ChatConn struct {
 }
 
 type ChatConv struct {
-	Conn    string `cbor:"conn"`
-	Label   string `cbor:"label"`   // the connection, as the web app names it ("Signal", "Matrix: work")
-	Peer    string `cbor:"peer"`    // the conversation on that connection
-	Name    string `cbor:"name"`    // who, as the network names them ("" = the peer)
-	Address string `cbor:"address"` // how a device writes to them through the rules
-	Last    string `cbor:"last"`
-	LastDir string `cbor:"last_dir"`
-	TS      int64  `cbor:"ts"`
-	Seq     int64  `cbor:"seq"` // the newest message's id
-	Unread  int    `cbor:"unread"`
+	Conn     string `cbor:"conn"`
+	Label    string `cbor:"label"`   // the connection, as the web app names it ("Signal", "Matrix: work")
+	Peer     string `cbor:"peer"`    // the conversation on that connection
+	Name     string `cbor:"name"`    // who, as the network names them ("" = the peer)
+	Address  string `cbor:"address"` // how a device writes to them through the rules
+	Last     string `cbor:"last"`
+	LastDir  string `cbor:"last_dir"`
+	TS       int64  `cbor:"ts"`
+	Seq      int64  `cbor:"seq"` // the newest message's id
+	Unread   int    `cbor:"unread"`
+	ReadOnly bool   `cbor:"ro,omitempty"` // its account is set to read only: nothing can be sent
 }
 
 type ChatMsg struct {
@@ -821,6 +847,7 @@ type ChatRes struct {
 	Conns    []ChatConn `cbor:"conns,omitempty"`
 	Peer     string     `cbor:"peer,omitempty"` // send: the conversation the message was filed under
 	Err      string     `cbor:"err,omitempty"`
+	Code     string     `cbor:"code,omitempty"`
 }
 
 // Push for other apps (UnifiedPush): the phone's app hands the messages of other apps' servers to those apps. A registration

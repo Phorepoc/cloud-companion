@@ -18,17 +18,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/catalogue"
 	"github.com/phorepoc/cloud-companion/internal/pkginfo"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
 type catEnv struct {
-	t     *testing.T
-	st    *store.Store
-	m     *catalogue.Manager
-	srv   *httptest.Server
-	admin *fakeDevice
+	t      *testing.T
+	st     *store.Store
+	m      *catalogue.Manager
+	srv    *httptest.Server
+	laptop *fakeDevice
 }
 
 func newCatEnv(t *testing.T) *catEnv {
@@ -36,11 +37,11 @@ func newCatEnv(t *testing.T) *catEnv {
 	m := catalogue.New(st, t.TempDir())
 	m.Library = t.TempDir()
 	a := newAuth(st)
-	mux := http.NewServeMux()
+	mux := newRouter(a)
 	(&catAPI{a: a, st: st, m: m}).routes(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	id, key, err := st.NewDevice("web", true)
+	id, key, err := st.NewDevice("web", access.Everything())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +60,7 @@ func (e *catEnv) upload(cat string, fields map[string]string, name string, data 
 	fw.Write(data)
 	mw.Close()
 	req, _ := http.NewRequest("POST", e.srv.URL+"/phe/catalogue/upload", &buf)
-	req.Header.Set("X-Phe-Auth", signV2Hash(e.admin.id, e.admin.key, "POST", req.URL, "u"))
+	req.Header.Set("X-Phe-Auth", signV2Hash(e.laptop.id, e.laptop.key, "POST", req.URL, "u"))
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -103,7 +104,7 @@ func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:
 
 func (e *catEnv) create(id string, public bool) map[string]any {
 	e.t.Helper()
-	code, r := e.admin.call(e.t, "POST", "/phe/catalogues", map[string]any{"id": id, "name": id, "public": public})
+	code, r := e.laptop.call(e.t, "POST", "/phe/catalogues", map[string]any{"id": id, "name": id, "public": public})
 	if code != 200 {
 		e.t.Fatalf("create %s: %d %v", id, code, r)
 	}
@@ -213,7 +214,7 @@ func TestCatalogueHostedPublicAndPrivate(t *testing.T) {
 		t.Fatalf("private file without token: %d", code)
 	}
 	// rotating the token kills the old address
-	if code, r = e.admin.call(t, "POST", "/phe/catalogues/update", map[string]any{"id": "closed", "rotate_token": true}); code != 200 || r["catalogue"].(map[string]any)["token"] == tok {
+	if code, r = e.laptop.call(t, "POST", "/phe/catalogues/update", map[string]any{"id": "closed", "rotate_token": true}); code != 200 || r["catalogue"].(map[string]any)["token"] == tok {
 		t.Fatalf("rotate: %d %v", code, r)
 	}
 	if code, _, _ = e.get("/catalogue/closed/"+tok+"/index.json", ""); code != 404 {
@@ -230,7 +231,7 @@ func TestCatalogueHostedPublicAndPrivate(t *testing.T) {
 		t.Fatalf("two releases: %v", hi)
 	}
 	// removing a release removes its file from the library
-	if code, _ = e.admin.call(t, "POST", "/phe/catalogue/release/remove", map[string]any{"catalogue": "open", "app_id": "hello", "version": "1.1"}); code != 200 {
+	if code, _ = e.laptop.call(t, "POST", "/phe/catalogue/release/remove", map[string]any{"catalogue": "open", "app_id": "hello", "version": "1.1"}); code != 200 {
 		t.Fatalf("remove: %d", code)
 	}
 	if _, err := os.Stat(filepath.Join(e.m.Library, "uploads", "Hello_1.1.sisx")); err == nil {
@@ -309,7 +310,7 @@ func listing(id, name, tag, published, asset, url, sha string, size int) map[str
 
 func (e *catEnv) addSource(cat, name, url, token string, prio int, mirror bool) string {
 	e.t.Helper()
-	code, r := e.admin.call(e.t, "POST", "/phe/catalogue/sources", map[string]any{"catalogue": cat, "name": name, "url": url, "token": token, "priority": prio, "mirror": mirror})
+	code, r := e.laptop.call(e.t, "POST", "/phe/catalogue/sources", map[string]any{"catalogue": cat, "name": name, "url": url, "token": token, "priority": prio, "mirror": mirror})
 	if code != 200 {
 		e.t.Fatalf("add source: %d %v", code, r)
 	}
@@ -318,7 +319,7 @@ func (e *catEnv) addSource(cat, name, url, token string, prio int, mirror bool) 
 
 func (e *catEnv) sync(id string) map[string]any {
 	e.t.Helper()
-	code, r := e.admin.call(e.t, "POST", "/phe/catalogue/sources/sync", map[string]any{"id": id})
+	code, r := e.laptop.call(e.t, "POST", "/phe/catalogue/sources/sync", map[string]any{"id": id})
 	if code != 200 {
 		e.t.Fatalf("sync: %d %v", code, r)
 	}
@@ -348,7 +349,7 @@ func TestCatalogueFederation(t *testing.T) {
 
 	s1 := e.addSource("hub", "official", officialSrc.srv.URL+"/index.json", "", 10, false)
 	s2 := e.addSource("hub", "friend", privSrc.srv.URL+"/index.json", "s3cret", 20, true)
-	if code, _ := e.admin.call(t, "POST", "/phe/catalogue/sources", map[string]any{"catalogue": "hub", "url": "ftp://x/y"}); code != 400 {
+	if code, _ := e.laptop.call(t, "POST", "/phe/catalogue/sources", map[string]any{"catalogue": "hub", "url": "ftp://x/y"}); code != 400 {
 		t.Fatalf("a non-http source: %d", code)
 	}
 
@@ -361,11 +362,11 @@ func TestCatalogueFederation(t *testing.T) {
 		t.Fatalf("sync friend (token + mirror): %v", r2)
 	}
 	// a wrong token is an error that is recorded, and the old listing stays
-	e.admin.call(t, "POST", "/phe/catalogue/sources/update", map[string]any{"id": s2, "token": "wrong"})
+	e.laptop.call(t, "POST", "/phe/catalogue/sources/update", map[string]any{"id": s2, "token": "wrong"})
 	if r := e.sync(s2); r["ok"] != false {
 		t.Fatalf("wrong token synced: %v", r)
 	}
-	e.admin.call(t, "POST", "/phe/catalogue/sources/update", map[string]any{"id": s2, "token": "s3cret"})
+	e.laptop.call(t, "POST", "/phe/catalogue/sources/update", map[string]any{"id": s2, "token": "s3cret"})
 
 	items := e.index("/catalogue/hub/index.json", "")["items"].([]any)
 	if len(items) != 2 {
@@ -394,7 +395,7 @@ func TestCatalogueFederation(t *testing.T) {
 	}
 
 	// the owner sees who won and who lost
-	_, ar := e.admin.call(t, "GET", "/phe/catalogue/apps?catalogue=hub", nil)
+	_, ar := e.laptop.call(t, "GET", "/phe/catalogue/apps?catalogue=hub", nil)
 	for _, a := range ar["apps"].([]any) {
 		a := a.(map[string]any)
 		if a["id"] == "calc" {
@@ -405,7 +406,7 @@ func TestCatalogueFederation(t *testing.T) {
 		}
 	}
 	// the owner turns the priorities around: the official one wins now, the friend's stays visible
-	e.admin.call(t, "POST", "/phe/catalogue/sources/update", map[string]any{"id": s1, "priority": 99})
+	e.laptop.call(t, "POST", "/phe/catalogue/sources/update", map[string]any{"id": s1, "priority": 99})
 	if n := e.index("/catalogue/hub/index.json", "")["items"].([]any)[0].(map[string]any)["name"]; n != "Calc (official)" {
 		t.Fatalf("after re-prioritising: %v", n)
 	}
@@ -414,7 +415,7 @@ func TestCatalogueFederation(t *testing.T) {
 	if n := e.index("/catalogue/hub/index.json", "")["items"].([]any)[0].(map[string]any)["name"]; n != "Calc (mine)" {
 		t.Fatalf("hosted vs sources: %v", n)
 	}
-	_, ar = e.admin.call(t, "GET", "/phe/catalogue/apps?catalogue=hub", nil)
+	_, ar = e.laptop.call(t, "GET", "/phe/catalogue/apps?catalogue=hub", nil)
 	for _, a := range ar["apps"].([]any) {
 		if a := a.(map[string]any); a["id"] == "calc" && len(a["others"].([]any)) != 2 {
 			t.Fatalf("both sources stay visible: %v", a)
@@ -452,11 +453,11 @@ func TestCatalogueMirrorRejectsHashMismatch(t *testing.T) {
 	}
 	// per-app override: the source mirrors nothing, but one app is set to mirror -> still the hash check; fixing the source makes it work
 	src.files["app.sis"] = real
-	e.admin.call(t, "POST", "/phe/catalogue/sources/update", map[string]any{"id": id, "mirror": false})
+	e.laptop.call(t, "POST", "/phe/catalogue/sources/update", map[string]any{"id": id, "mirror": false})
 	if r := e.sync(id); r["summary"].(map[string]any)["mirrored"].(float64) != 0 {
 		t.Fatalf("mirror off: %v", r)
 	}
-	if code, _ := e.admin.call(t, "POST", "/phe/catalogue/sources/mirror", map[string]any{"source": id, "app_id": "app1", "mirror": 1}); code != 200 {
+	if code, _ := e.laptop.call(t, "POST", "/phe/catalogue/sources/mirror", map[string]any{"source": id, "app_id": "app1", "mirror": 1}); code != 200 {
 		t.Fatalf("override: %d", code)
 	}
 	if r := e.sync(id); r["summary"].(map[string]any)["mirrored"].(float64) != 1 {
@@ -477,8 +478,8 @@ func TestCatalogueSyncDue(t *testing.T) {
 	src.items = func(base string) []map[string]any { return []map[string]any{} }
 	e.addSource("auto", "a", src.srv.URL+"/index.json", "", 50, false)
 	e.addSource("manual", "m", src.srv.URL+"/index.json", "", 50, false)
-	e.admin.call(t, "POST", "/phe/catalogues/update", map[string]any{"id": "auto", "sync_interval": 3600})
-	e.admin.call(t, "POST", "/phe/catalogues/update", map[string]any{"id": "manual", "sync_interval": 0})
+	e.laptop.call(t, "POST", "/phe/catalogues/update", map[string]any{"id": "auto", "sync_interval": 3600})
+	e.laptop.call(t, "POST", "/phe/catalogues/update", map[string]any{"id": "manual", "sync_interval": 0})
 	now := time.Now()
 	if n := e.m.SyncDue(t.Context(), now); n != 1 {
 		t.Fatalf("first pass synced %d, want 1", n)
@@ -513,43 +514,43 @@ func TestCatalogueLibraryFlow(t *testing.T) {
 	if err := os.WriteFile(p, pkginfo.ExampleAPK(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	code, r := e.admin.call(t, "POST", "/phe/catalogue/library/scan", map[string]any{})
+	code, r := e.laptop.call(t, "POST", "/phe/catalogue/library/scan", map[string]any{})
 	if code != 200 || len(r["result"].(map[string]any)["added"].([]any)) != 1 {
 		t.Fatalf("%d %v", code, r)
 	}
-	_, r = e.admin.call(t, "GET", "/phe/catalogue/library?catalogue=lib", nil)
+	_, r = e.laptop.call(t, "GET", "/phe/catalogue/library?catalogue=lib", nil)
 	ent := r["entries"].([]any)[0].(map[string]any)
 	if ent["name"] != "Test App" || ent["app_id"] != "com.example.app" || ent["published"] != false || ent["icon_data"] == nil || ent["status"] != "ok" {
 		t.Fatalf("%v", ent)
 	}
 	id := ent["id"].(string)
-	if code, r = e.admin.call(t, "POST", "/phe/catalogue/library/publish", map[string]any{"catalogue": "lib", "ids": []string{id}, "publish": true}); code != 200 || r["changed"].(float64) != 1 {
+	if code, r = e.laptop.call(t, "POST", "/phe/catalogue/library/publish", map[string]any{"catalogue": "lib", "ids": []string{id}, "publish": true}); code != 200 || r["changed"].(float64) != 1 {
 		t.Fatalf("%d %v", code, r)
 	}
 	it := e.index("/catalogue/lib/index.json", "")["items"].([]any)
 	if len(it) != 1 || it[0].(map[string]any)["platform"] != "android" || it[0].(map[string]any)["icon_url"] == nil {
 		t.Fatalf("%v", it)
 	}
-	if code, r = e.admin.call(t, "POST", "/phe/catalogue/library/edit", map[string]any{"id": id, "edits": map[string]any{"name": "Nicer Name", "description": "Hi"}}); code != 200 {
+	if code, r = e.laptop.call(t, "POST", "/phe/catalogue/library/edit", map[string]any{"id": id, "edits": map[string]any{"name": "Nicer Name", "description": "Hi"}}); code != 200 {
 		t.Fatalf("%d %v", code, r)
 	}
 	if it = e.index("/catalogue/lib/index.json", "")["items"].([]any); it[0].(map[string]any)["name"] != "Nicer Name" {
 		t.Fatalf("%v", it)
 	}
 	os.Remove(p)
-	_, r = e.admin.call(t, "POST", "/phe/catalogue/library/scan", map[string]any{})
+	_, r = e.laptop.call(t, "POST", "/phe/catalogue/library/scan", map[string]any{})
 	if len(r["result"].(map[string]any)["removed"].([]any)) != 1 {
 		t.Fatalf("%v", r)
 	}
 	if it = e.index("/catalogue/lib/index.json", "")["items"].([]any); len(it) != 0 {
 		t.Fatalf("%v", it)
 	}
-	_, r = e.admin.call(t, "GET", "/phe/catalogue/library?catalogue=lib", nil)
+	_, r = e.laptop.call(t, "GET", "/phe/catalogue/library?catalogue=lib", nil)
 	ent = r["entries"].([]any)[0].(map[string]any)
 	if ent["status"] != "missing" || ent["published"] != false || ent["error"] == "" {
 		t.Fatalf("%v", ent)
 	}
-	if code, _ = e.admin.call(t, "POST", "/phe/catalogue/library/remove", map[string]any{"id": id}); code != 200 {
+	if code, _ = e.laptop.call(t, "POST", "/phe/catalogue/library/remove", map[string]any{"id": id}); code != 200 {
 		t.Fatal(code)
 	}
 }

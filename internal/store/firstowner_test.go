@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+
+	"github.com/phorepoc/cloud-companion/internal/access"
 )
 
 var codeRe = regexp.MustCompile(`\b([2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4})\b`)
@@ -105,22 +107,22 @@ func TestFirstCodeStoredHashed(t *testing.T) {
 	}
 }
 
-func TestFirstCodePairsFirstDeviceAsAdmin(t *testing.T) {
+func TestFirstCodePairsFirstDeviceToManage(t *testing.T) {
 	st := OpenTest(t)
 	out, _ := start(t, st, "")
 	code := firstCode(t, out)
-	if _, _, admin, err := st.Pair("AAAA-BBBB-CCCC", "x"); err == nil || admin {
+	if _, _, l, err := st.Pair("AAAA-BBBB-CCCC", "x"); err == nil || l.Manage {
 		t.Fatal("wrong code paired")
 	}
-	_, _, admin, err := st.Pair(code, "phone")
-	if err != nil || !admin {
-		t.Fatalf("first device with the first code: admin=%v err=%v", admin, err)
+	_, _, l, err := st.Pair(code, "phone")
+	if err != nil || !l.Same(access.Everything()) {
+		t.Fatalf("first device with the first code: %+v err=%v", l, err)
 	}
 	if _, _, _, err := st.Pair(code, "again"); err == nil {
 		t.Fatal("the code works once")
 	}
 	if st.Uninitialised() {
-		t.Fatal("an admin device initialises the server")
+		t.Fatal("a device that can manage initialises the server")
 	}
 }
 
@@ -158,8 +160,8 @@ func TestFirstCodeEnv(t *testing.T) {
 	if st.CheckFirstCode("wrong-wrong-wrong") || !st.CheckFirstCode(strings.ToUpper(env)) {
 		t.Fatal("env code check")
 	}
-	if _, _, admin, err := st.Pair(env, "p"); err != nil || !admin {
-		t.Fatalf("pair with env code: %v %v", admin, err)
+	if _, _, l, err := st.Pair(env, "p"); err != nil || !l.Manage {
+		t.Fatalf("pair with env code: %v %v", l, err)
 	}
 	if st.CheckFirstCode(env) {
 		t.Fatal("env code works once")

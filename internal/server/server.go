@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/browser"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/davhub"
@@ -29,8 +30,9 @@ import (
 // "mailpics": mail.read puts a message's pictures in its formatted view when asked (Hub.Pics).
 // "beat": the server keeps an idle connection alive at the pace its device asks for (beat.go).
 // "push": the server takes other apps' messages for a phone at addresses of their own (unifiedpush.go).
+// "access": Welcome says what the device may do (manage, access), an access frame when that changes (docs/access.md).
 // "chatpage": a chat is read from its end and further back, and the chat connections are listed (chat.go).
-var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage"}
+var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage", "access"}
 
 type Server struct {
 	Store   *store.Store
@@ -39,8 +41,14 @@ type Server struct {
 	Hub     *davhub.Client // the personal hub (contacts, calendar); nil when not configured
 	Sender  MailSender     // connected mail accounts that can relay outgoing mail; nil when there are none
 	Chat    *chat.Hub      // the chat connections and their routing (docs/messaging.md)
-	reg     registry
-	mailMu  sync.Mutex
+	// WayBack says whether the owner can sign in without a device that can manage (a passkey, a password): package webui sets it
+	WayBack func() bool
+	// OnAccess hears of every change of what a device may do, the empty list when it was signed out (package webui)
+	OnAccess func(dev string, l access.List)
+	Live     access.Live // what devices have running outside their connection here: downloads, uploads, the browser's stream
+	accessMu sync.Mutex  // one change of the lists at a time
+	reg      registry
+	mailMu   sync.Mutex
 	// push for other apps: messages per address, and requests to addresses that do not exist, in the last minute
 	pushRate, pushMiss window
 	mailNow            chan struct{} // a nudge for WatchMail: look now (mail.go)
@@ -115,7 +123,7 @@ func (s *Server) ServeConn(fio FrameIO, remote string) {
 		return
 	}
 	authTimer := time.AfterFunc(20*time.Second, func() { fio.Close() })
-	dev, admin, err := s.auth(c, fio, nonce)
+	dev, list, err := s.auth(c, fio, nonce)
 	authTimer.Stop()
 	if err != nil {
 		log.Warn("auth failed", "err", err)
@@ -124,16 +132,18 @@ func (s *Server) ServeConn(fio FrameIO, remote string) {
 		return
 	}
 	log = log.With("dev", dev)
-	log.Info("device connected", "admin", admin)
+	log.Info("device connected", "manage", list.Manage)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ses := &session{srv: s, c: c, log: log, dev: dev, admin: admin, done: make(chan struct{}), dialogs: map[int]chan dialogAnswer{}, ops: make(chan func(ctx context.Context) error, 4),
-		pace: make(chan int, 1)}
+	ses := &session{srv: s, c: c, log: log, dev: dev, done: make(chan struct{}), dialogs: map[int]chan dialogAnswer{}, ops: make(chan func(ctx context.Context) error, 4),
+		pace: make(chan int, 1), drop: make(chan struct{}, 1)}
+	ses.list.Store(&list)
 	ses.devName = s.Store.DeviceName(dev)
 	s.register(ses)
 	defer s.unregister(ses)
-	s.watchRevoked(5 * time.Second)
+	s.look(dev) // a change since the sign-in, before the session was there to be told
+	s.Watch()
 	defer func() { ses.close(); log.Info("device views closed") }()
 
 	reqs := make(chan frameMsg, reqQueue)
@@ -157,8 +167,10 @@ func (s *Server) ServeConn(fio FrameIO, remote string) {
 					return
 				}
 				log.Warn("request failed", "type", m.t, "err", err)
-				c.send(proto.Error{T: proto.TError, Msg: err.Error()})
+				c.send(errorFrame(err))
 			}
+		case <-ses.drop: // the cloud browser was switched off for this device
+			ses.closeTabs()
 		case op := <-ses.ops: // another device asked this one to close a tab or open a page
 			if err := op(ctx); err != nil {
 				log.Warn("remote action failed", "err", err)
@@ -227,34 +239,34 @@ func readFrames(ctx context.Context, fio FrameIO, c *conn, ses *session, reqs ch
 	}
 }
 
-func (s *Server) auth(c *conn, fio FrameIO, nonce []byte) (string, bool, error) {
+func (s *Server) auth(c *conn, fio FrameIO, nonce []byte) (string, access.List, error) {
 	t, raw, err := fio.Read()
 	if err != nil {
-		return "", false, err
+		return "", access.List{}, err
 	}
 	switch t {
 	case proto.TPair:
 		var p proto.Pair
 		if err := proto.Decode(raw, &p); err != nil {
-			return "", false, err
+			return "", access.List{}, err
 		}
-		id, key, admin, err := s.Store.Pair(p.Code, p.Name)
+		id, key, l, err := s.Store.Pair(p.Code, p.Name)
 		if err != nil {
 			time.Sleep(time.Second) // slow down guessing
-			return "", false, err
+			return "", access.List{}, err
 		}
-		return id, admin, c.send(proto.Welcome{T: proto.TWelcome, Dev: id, Key: key, Server: "phecloud", Admin: admin, Features: Features})
+		return id, l, c.send(proto.Welcome{T: proto.TWelcome, Dev: id, Key: key, Server: "phecloud", Manage: l.Manage, Admin: l.Manage, Access: l.Map(), Features: Features})
 	case proto.THello:
 		var h proto.Hello
 		if err := proto.Decode(raw, &h); err != nil {
-			return "", false, err
+			return "", access.List{}, err
 		}
-		key, admin, err := s.Store.Key(h.Dev)
+		key, l, err := s.Store.Key(h.Dev)
 		if err != nil || !hmac.Equal(h.Mac, MAC(key, nonce)) {
 			time.Sleep(time.Second)
-			return "", false, store.ErrUnknown
+			return "", access.List{}, store.ErrUnknown
 		}
-		return h.Dev, admin, c.send(proto.Welcome{T: proto.TWelcome, Dev: h.Dev, Server: "phecloud", Admin: admin, Features: Features})
+		return h.Dev, l, c.send(proto.Welcome{T: proto.TWelcome, Dev: h.Dev, Server: "phecloud", Manage: l.Manage, Admin: l.Manage, Access: l.Map(), Features: Features})
 	}
-	return "", false, store.ErrUnknown
+	return "", access.List{}, store.ErrUnknown
 }

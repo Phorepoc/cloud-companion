@@ -5,14 +5,14 @@ package webui
 
 // The Browser page's engine: Firefox in its own container (deploy/browser), shown through Neko's stream.
 //
-//	GET /phe/browser/ticket     (signed device) -> {configured, token, bridge}
-//	/phe/browser/neko/...       the stream's API and socket; Neko checks the token
+//	GET /phe/browser/ticket     -> {configured, token, bridge}: both are the device's, and end with its access
+//	/phe/browser/neko/...       the stream's API and socket, with a token a ticket gave; Neko checks it too
 //	/phe/browser/bridge?t=...   the page's socket for tabs, navigation and downloads
 //	/phe/browser/ext?s=...      the socket of the extension inside Firefox (shared secret)
-//	POST /phe/browser/upload?id=  (signed device) files picked on the device for a page's file input -> handed to the extension
+//	POST /phe/browser/upload?id=  files picked on the device for a page's file input -> handed to the extension
 //	GET /phe/browser/file/{tok}?s= (the extension) one of those files, once, within two minutes
-//	GET /phe/browser/settings   (admin) -> {configured, override, memory: the extension's last report (memoryMB, auto, budget, open, loaded)}
-//	PUT /phe/browser/settings   (admin) {override}: how many tabs Firefox keeps loaded, 0 = from its memory
+//	GET /phe/browser/settings   -> {configured, override, memory: the extension's last report (memoryMB, auto, budget, open, loaded)}
+//	PUT /phe/browser/settings   {override}: how many tabs Firefox keeps loaded, 0 = from its memory
 //	POST /phe/browser/ask?s=&tab=&kind=&url= (the extension, for a phone link's view) {msg, def}: a page's alert, confirm or prompt,
 //	                            answered on the phone -> {ok, text}
 //
@@ -27,6 +27,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -38,6 +39,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/browser"
 )
 
@@ -49,11 +51,22 @@ type browserHub struct {
 	tabs  []byte // the last tab list, for a page that connects later
 	mem   []byte // the extension's last memory report
 	files map[string]*heldFile
+	token map[string]*streamToken // the stream's tokens, by the device each was made for
 	st    interface {
 		Setting(string) string
 		SetSetting(string, string) error
 	}
 }
+
+// streamToken is a sign-in to the stream made for a device.
+type streamToken struct {
+	dev  string
+	used time.Time
+	open int // requests and sockets running with it
+}
+
+// streamTokenIdle is how long a token nothing runs with is kept: a page that sleeps longer asks for a new one.
+const streamTokenIdle = 24 * time.Hour
 
 const browserOverrideKey = "browser.loaded-tabs"
 
@@ -66,15 +79,11 @@ type heldFile struct {
 
 const browserUploadMax = 200 << 20
 
-func (a *auth) browserRoutes(mux *http.ServeMux, ff *browser.Firefox) {
+func (a *auth) browserRoutes(mux *router, ff *browser.Firefox) {
 	base, pass, secret := os.Getenv("PHECLOUD_BROWSER_URL"), os.Getenv("PHECLOUD_BROWSER_PASSWORD"), os.Getenv("PHECLOUD_BROWSER_SECRET")
 	on := base != "" && pass != "" && secret != ""
-	h := &browserHub{ff: ff, pages: map[*websocket.Conn]bool{}, st: a.st, files: map[string]*heldFile{}}
+	h := &browserHub{ff: ff, pages: map[*websocket.Conn]bool{}, st: a.st, files: map[string]*heldFile{}, token: map[string]*streamToken{}}
 	mux.HandleFunc("GET /phe/browser/settings", func(w http.ResponseWriter, r *http.Request) {
-		if !a.adminDevice(r) {
-			bad(w, 403, "admin only")
-			return
-		}
 		h.mu.Lock()
 		mem := h.mem
 		h.mu.Unlock()
@@ -86,10 +95,6 @@ func (a *auth) browserRoutes(mux *http.ServeMux, ff *browser.Firefox) {
 		reply(w, 200, map[string]any{"configured": on, "override": n, "memory": m})
 	})
 	mux.HandleFunc("PUT /phe/browser/settings", func(w http.ResponseWriter, r *http.Request) {
-		if !a.adminDevice(r) {
-			bad(w, 403, "admin only")
-			return
-		}
 		var in struct{ Override int }
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil || in.Override < 0 || in.Override > 500 {
 			bad(w, 400, "enter a number from 0 to 500")
@@ -103,11 +108,7 @@ func (a *auth) browserRoutes(mux *http.ServeMux, ff *browser.Firefox) {
 		reply(w, 200, map[string]any{"override": in.Override})
 	})
 	mux.HandleFunc("/phe/browser/ticket", func(w http.ResponseWriter, r *http.Request) {
-		id, _, ok := a.signedDevice(r)
-		if !ok {
-			bad(w, 403, "this device is not signed in")
-			return
-		}
+		id := callerOf(r).dev
 		if !on {
 			reply(w, 200, map[string]any{"configured": false})
 			return
@@ -117,7 +118,13 @@ func (a *auth) browserRoutes(mux *http.ServeMux, ff *browser.Firefox) {
 			bad(w, 502, "the browser is starting or not reachable")
 			return
 		}
-		reply(w, 200, map[string]any{"configured": true, "token": tok, "bridge": browserTicket(secret, time.Now().Add(2*time.Minute))})
+		h.keep(tok, id)
+		if l, err := a.st.Access(id); err != nil || !l.Allows(access.Browser, access.On) { // switched off meanwhile
+			h.logout(base, id)
+			bad(w, 403, "the browser is off for this device")
+			return
+		}
+		reply(w, 200, map[string]any{"configured": true, "token": tok, "bridge": browserTicket(secret, id, time.Now().Add(2*time.Minute))})
 	})
 	if !on {
 		return
@@ -126,12 +133,38 @@ func (a *auth) browserRoutes(mux *http.ServeMux, ff *browser.Firefox) {
 	if err != nil {
 		return
 	}
-	mux.Handle("/phe/browser/neko/", http.StripPrefix("/phe/browser/neko", httputil.NewSingleHostReverseProxy(target)))
-	mux.HandleFunc("POST /phe/browser/upload", func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := a.signedDevice(r); !ok {
-			bad(w, 403, "this device is not signed in")
+	a.lost = append(a.lost, func(dev string, l access.List) {
+		if !l.Allows(access.Browser, access.On) {
+			go h.logout(base, dev) // the picture goes past this server (WebRTC): Neko has to end it
+		}
+	})
+	browsing := func(l access.List) *access.Refusal { return l.Check(access.Browser, access.On) }
+	stream := http.StripPrefix("/phe/browser/neko", httputil.NewSingleHostReverseProxy(target))
+	mux.HandleFunc("/phe/browser/neko/", func(w http.ResponseWriter, r *http.Request) {
+		tok := r.URL.Query().Get("token")
+		if t, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+			if tok != "" && tok != t {
+				bad(w, 403, "two different tokens")
+				return
+			}
+			tok = t
+		}
+		dev, over := h.use(tok)
+		if dev == "" {
+			bad(w, 403, "no valid token")
 			return
 		}
+		defer over()
+		w, r, done, no := a.hold(w, r, dev, browsing)
+		defer done()
+		if no != nil {
+			refused(w, no)
+			return
+		}
+		r.Header.Del("Cookie") // the token counts, not a cookie of another sign-in in the same browser
+		stream.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("POST /phe/browser/upload", func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("id")
 		r.Body = http.MaxBytesReader(w, r.Body, browserUploadMax)
 		if err := r.ParseMultipartForm(32 << 20); err != nil {
@@ -216,8 +249,15 @@ func (a *auth) browserRoutes(mux *http.ServeMux, ff *browser.Firefox) {
 		reply(w, 200, map[string]any{"ok": ans.OK, "text": ans.Text})
 	})
 	mux.HandleFunc("/phe/browser/bridge", func(w http.ResponseWriter, r *http.Request) {
-		if !browserTicketOK(secret, r.URL.Query().Get("t"), time.Now()) {
+		dev := browserTicketDev(secret, r.URL.Query().Get("t"), time.Now())
+		if dev == "" {
 			bad(w, 403, "no valid ticket")
+			return
+		}
+		w, r, done, no := a.hold(w, r, dev, browsing)
+		defer done()
+		if no != nil {
+			refused(w, no)
 			return
 		}
 		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{infoOf(r).Host}})
@@ -238,6 +278,60 @@ func (a *auth) browserRoutes(mux *http.ServeMux, ff *browser.Firefox) {
 		}
 		h.serveExt(r.Context(), c)
 	})
+}
+
+// keep notes which device a stream token is for.
+func (h *browserHub) keep(tok, dev string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := time.Now()
+	for t, s := range h.token {
+		if s.open == 0 && now.Sub(s.used) > streamTokenIdle {
+			delete(h.token, t)
+		}
+	}
+	h.token[tok] = &streamToken{dev: dev, used: now}
+}
+
+// use is the device a stream token is for ("" for none); over is called when what runs with it has ended.
+func (h *browserHub) use(tok string) (dev string, over func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := h.token[tok]
+	if s == nil {
+		return "", nil
+	}
+	s.open++
+	s.used = time.Now()
+	return s.dev, func() { h.mu.Lock(); s.open--; s.used = time.Now(); h.mu.Unlock() }
+}
+
+// logout ends a device's sign-ins to the stream, there and here.
+func (h *browserHub) logout(base, dev string) {
+	h.mu.Lock()
+	var toks []string
+	for t, s := range h.token {
+		if s.dev == dev {
+			toks = append(toks, t)
+			delete(h.token, t)
+		}
+	}
+	h.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, t := range toks {
+		req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(base, "/")+"/api/logout", nil)
+		if err != nil {
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+t)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			slog.Warn("the cloud browser did not take a sign-out", "err", err)
+			continue
+		}
+		res.Body.Close()
+	}
 }
 
 func (h *browserHub) servePage(ctx context.Context, c *websocket.Conn) {
@@ -363,21 +457,32 @@ func browserLogin(ctx context.Context, base, device, pass string) (string, error
 	return v.Token, nil
 }
 
-func browserTicket(secret string, exp time.Time) string {
-	e := strconv.FormatInt(exp.Unix(), 10)
+// browserTicket opens the bridge for a device: "<expiry>.<device>.<hex HMAC>".
+func browserTicket(secret, dev string, exp time.Time) string {
+	return deviceTicket(secret, "browser", dev, exp)
+}
+
+func browserTicketDev(secret, t string, now time.Time) string {
+	return deviceTicketDev(secret, "browser", t, now)
+}
+
+// deviceTicket is a proof for a device that needs nothing kept: "<expiry unix>.<device>.<hex HMAC-SHA256(secret, use.expiry.device)>".
+func deviceTicket(secret, use, dev string, exp time.Time) string {
+	e := strconv.FormatInt(exp.Unix(), 10) + "." + dev
 	m := hmac.New(sha256.New, []byte(secret))
-	m.Write([]byte("browser." + e))
+	m.Write([]byte(use + "." + e))
 	return e + "." + hex.EncodeToString(m.Sum(nil))
 }
 
-func browserTicketOK(secret, t string, now time.Time) bool {
-	e, _, ok := strings.Cut(t, ".")
-	if !ok {
-		return false
+// deviceTicketDev is the device a ticket is for, "" when it is not good (any more).
+func deviceTicketDev(secret, use, t string, now time.Time) string {
+	p := strings.Split(t, ".")
+	if len(p) != 3 || p[1] == "" {
+		return ""
 	}
-	n, err := strconv.ParseInt(e, 10, 64)
-	if err != nil || now.Unix() > n {
-		return false
+	n, err := strconv.ParseInt(p[0], 10, 64)
+	if err != nil || now.Unix() > n || !hmac.Equal([]byte(t), []byte(deviceTicket(secret, use, p[1], time.Unix(n, 0)))) {
+		return ""
 	}
-	return hmac.Equal([]byte(t), []byte(browserTicket(secret, time.Unix(n, 0))))
+	return p[1]
 }

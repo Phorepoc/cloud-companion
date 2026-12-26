@@ -75,8 +75,8 @@ func newNodeRig(t *testing.T) *nodeRig {
 }
 
 // device pairs a device and connects it (a live session in the registry).
-func (r *nodeRig) device(name string, admin bool) (*session, *syncIO) {
-	code, err := r.st.NewPairCode(10*time.Minute, admin)
+func (r *nodeRig) device(name string, manage bool) (*session, *syncIO) {
+	code, err := r.st.NewPairCode(10*time.Minute, listOf(manage))
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -85,7 +85,8 @@ func (r *nodeRig) device(name string, admin bool) (*session, *syncIO) {
 		r.t.Fatal(err)
 	}
 	fio := &syncIO{}
-	ses := &session{srv: r.srv, c: &conn{io: fio}, log: slog.Default(), dev: id, admin: admin, devName: name}
+	ses := &session{srv: r.srv, c: &conn{io: fio}, log: slog.Default(), dev: id, devName: name}
+	ses.with(listOf(manage))
 	r.srv.register(ses)
 	r.t.Cleanup(func() { r.srv.unregister(ses) })
 	return ses, fio
@@ -94,33 +95,9 @@ func (r *nodeRig) device(name string, admin bool) (*session, *syncIO) {
 func send(t *testing.T, s *session, typ string, v any) {
 	t.Helper()
 	raw, _ := proto.Marshal(v)
-	if err := s.dispatchNode(typ, raw); err != nil {
+	if err := s.dispatchNow(typ, raw); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func (s *session) dispatchNode(typ string, raw []byte) error {
-	switch typ {
-	case proto.TNode:
-		return s.node(raw)
-	case proto.TNodes:
-		return s.nodes()
-	case proto.TCmd:
-		return s.cmd(raw)
-	case proto.TCmdRes:
-		return s.cmdRes(raw)
-	case proto.TSMS:
-		return s.smsSync(raw)
-	case proto.TSMSHistory:
-		return s.smsHistory(raw)
-	case proto.TChat:
-		return s.chat(raw)
-	case proto.TAppPush:
-		return s.push(raw)
-	case proto.TAppPushAck:
-		return s.pushAck(raw)
-	}
-	return nil
 }
 
 func TestNodeAnnounceAndList(t *testing.T) {
@@ -161,7 +138,7 @@ func TestNodeAnnounceAndList(t *testing.T) {
 		t.Log("malformed frames are refused by the decoder")
 	}
 	raw, _ := proto.Marshal(proto.Node{T: proto.TNode, Caps: []string{"Bad Name!"}})
-	if phone.node(raw) == nil {
+	if phone.dispatchNow(proto.TNode, raw) == nil {
 		t.Fatal("names are checked")
 	}
 }
@@ -198,7 +175,7 @@ func TestCommandRouting(t *testing.T) {
 	// A device that is not the owner's may not control another.
 	send(t, phone, proto.TCmd, proto.Cmd{T: proto.TCmd, ID: 1, To: web.dev, Cap: "media.play"})
 	if res := last[proto.CmdRes](t, phoneIO); res.OK || res.Err == "" {
-		t.Fatalf("a guest controls nothing: %+v", res)
+		t.Fatalf("a device without access to others controls nothing: %+v", res)
 	}
 
 	// No answer: the asker hears so.
@@ -405,25 +382,25 @@ func TestChatHistoryForNodes(t *testing.T) {
 
 // A contact or event saved or deleted on one device is pushed to the devices that sync the address book or the calendar
 // (the phone fetches it), not to the one that made the change, and not to devices that do not sync it.
-// Text messages go out from the owner's phone: a device that is not an admin's can't send them as a chat either.
-func TestTextMessagesAreSentByAdminDevicesOnly(t *testing.T) {
+// Text messages go out from the owner's phone: a device that may only read them can't send one as a chat either.
+func TestTextMessagesNeedChange(t *testing.T) {
 	r := newNodeRig(t)
 	r.srv.Chat = chat.NewHub(r.srv.Store)
 	r.srv.Chat.Add(&chat.SMS{St: r.st})
 	phone, _ := r.device("Phone", false)
 	send(t, phone, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"sms"}, Caps: []string{"sms.send"}})
 	send(t, phone, proto.TSMS, proto.SMSSync{T: proto.TSMS, Messages: []proto.SMSMsg{{ID: "a", Number: "+491711234567", Dir: "in", Body: "hello", TS: 1}}})
-	text := func(name string, admin bool) (string, int) {
-		d, dIO := r.device(name, admin)
+	text := func(name string, manage bool) (string, int) {
+		d, dIO := r.device(name, manage)
 		send(t, d, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"chat"}})
 		send(t, d, proto.TChat, proto.Chat{T: proto.TChat, ID: 1, Op: "send", Conn: "sms", Peer: "+491711234567", Body: "hi"})
 		return last[proto.ChatRes](t, dIO).Err, len(r.st.SMSPending(phone.dev))
 	}
 	if err, queued := text("Tablet", false); err == "" || queued != 0 {
-		t.Fatalf("an ordinary device sent a text message: err %q, queued %d", err, queued)
+		t.Fatalf("a device that may only read them sent a text message: err %q, queued %d", err, queued)
 	}
 	if err, queued := text("Web", true); err != "" || queued != 1 {
-		t.Fatalf("an admin device: err %q, queued %d", err, queued)
+		t.Fatalf("a device that may: err %q, queued %d", err, queued)
 	}
 }
 
@@ -451,7 +428,7 @@ func TestHubChangesArePushed(t *testing.T) {
 		t.Helper()
 		h.T = proto.THub
 		raw, _ := proto.Marshal(h)
-		if err := s.hubRequest(raw); err != nil {
+		if err := s.dispatchNow(proto.THub, raw); err != nil {
 			t.Fatal(err)
 		}
 	}

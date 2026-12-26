@@ -17,7 +17,8 @@ type migration struct {
 	version int
 	name    string
 	stmts   map[Dialect][]string
-	// tolerate lists SQLite statements whose failure is fine (ALTER TABLE ADD COLUMN on a database that has the column)
+	// tolerate skips an ALTER TABLE ADD COLUMN whose column is there already: on SQLite in a database from before migrations, on MySQL
+	// after a start that was interrupted in the middle (it commits each ALTER by itself; the others undo the whole migration)
 	tolerate bool
 	// after runs in the same transaction once the statements have run (data moves SQL alone cannot do)
 	after func(*Tx) error
@@ -180,6 +181,33 @@ var migrations = []migration{
 			`CREATE TABLE IF NOT EXISTS push_msgs(id BIGINT AUTO_INCREMENT PRIMARY KEY, reg VARCHAR(64) NOT NULL, body BLOB NOT NULL, topic VARCHAR(32), urgency INT, expires BIGINT)`,
 			`CREATE INDEX push_msgs_reg ON push_msgs(reg, id)`},
 	}},
+	// Only adds columns, so that the version before still runs on this database; settleAccess fills them (legacy.go).
+	{version: 12, name: "access lists: what each device, phone login and connected account may do, in place of admin devices", tolerate: true, stmts: map[Dialect][]string{
+		SQLite: {
+			`ALTER TABLE devices ADD COLUMN manage BIGINT NOT NULL DEFAULT 0`,
+			`ALTER TABLE devices ADD COLUMN access VARCHAR(1000)`,
+			`ALTER TABLE pair_codes ADD COLUMN manage BIGINT NOT NULL DEFAULT 0`,
+			`ALTER TABLE pair_codes ADD COLUMN access VARCHAR(1000)`,
+			`ALTER TABLE sip_users ADD COLUMN access VARCHAR(1000)`,
+			`ALTER TABLE accounts ADD COLUMN access VARCHAR(16) NOT NULL DEFAULT 'change'`,
+		},
+		Postgres: {
+			`ALTER TABLE devices ADD COLUMN manage BIGINT NOT NULL DEFAULT 0`,
+			`ALTER TABLE devices ADD COLUMN access VARCHAR(1000)`,
+			`ALTER TABLE pair_codes ADD COLUMN manage BIGINT NOT NULL DEFAULT 0`,
+			`ALTER TABLE pair_codes ADD COLUMN access VARCHAR(1000)`,
+			`ALTER TABLE sip_users ADD COLUMN access VARCHAR(1000)`,
+			`ALTER TABLE accounts ADD COLUMN access VARCHAR(16) NOT NULL DEFAULT 'change'`,
+		},
+		MySQL: {
+			`ALTER TABLE devices ADD COLUMN manage BIGINT NOT NULL DEFAULT 0`,
+			`ALTER TABLE devices ADD COLUMN access VARCHAR(1000)`,
+			`ALTER TABLE pair_codes ADD COLUMN manage BIGINT NOT NULL DEFAULT 0`,
+			`ALTER TABLE pair_codes ADD COLUMN access VARCHAR(1000)`,
+			`ALTER TABLE sip_users ADD COLUMN access VARCHAR(1000)`,
+			`ALTER TABLE accounts ADD COLUMN access VARCHAR(16) NOT NULL DEFAULT 'change'`,
+		},
+	}},
 }
 
 // SchemaVersion is the newest migration this build knows.
@@ -204,8 +232,8 @@ func (s *Store) migrate() error {
 		}
 		for _, q := range m.stmts[s.d] {
 			if _, err := tx.Tx.Exec(q); err != nil { // DDL is already written for the dialect: no rewriting
-				if s.d == SQLite && m.tolerate && strings.HasPrefix(q, "ALTER TABLE") {
-					continue // the column is already there (a database from before migrations)
+				if m.tolerate && strings.HasPrefix(q, "ALTER TABLE") && strings.Contains(strings.ToLower(err.Error()), "duplicate column") && s.d != Postgres {
+					continue // the column is already there
 				}
 				tx.Rollback()
 				return fmt.Errorf("migration %d (%s): %w", m.version, m.name, err)
@@ -225,5 +253,8 @@ func (s *Store) migrate() error {
 			return err
 		}
 	}
-	return nil
+	if SchemaVersion() < 12 { // a test's older schema
+		return nil
+	}
+	return s.settleAccess()
 }

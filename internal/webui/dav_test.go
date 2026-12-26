@@ -38,7 +38,7 @@ func TestDAVServer(t *testing.T) {
 	outside := t.TempDir()
 	os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0o644)
 	os.Symlink(outside, filepath.Join(dir, "away"))
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	fa := newFilesAPI(newAuth(st), st, dir)
 	fa.secret = func(store.Account) (string, error) { return "", nil }
 	fa.routes(mux)

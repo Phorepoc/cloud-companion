@@ -44,11 +44,11 @@ func TestStore(t *testing.T) {
 	if err := s.Move("Docs/a.txt", "Docs/Work/b.txt"); err != nil {
 		t.Fatal(err)
 	}
-	tk, err := s.Ticket("Docs/Work/b.txt")
-	if p, ok := s.Redeem(tk); err != nil || !ok || p != "Docs/Work/b.txt" {
+	tk, err := s.Ticket("Docs/Work/b.txt", "dev")
+	if p, dev, ok := s.Redeem(tk); err != nil || !ok || dev != "dev" || p != "Docs/Work/b.txt" {
 		t.Errorf("ticket: %v %q", err, p)
 	}
-	if _, ok := s.Redeem("nope"); ok {
+	if _, _, ok := s.Redeem("nope"); ok {
 		t.Error("unknown ticket")
 	}
 	if err := s.Delete(""); err == nil {

@@ -27,6 +27,7 @@ import (
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -280,7 +281,11 @@ func (g *Gateway) onMessage(req *sip.Request, tx sip.ServerTransaction) {
 	if to == "" && req.To() != nil {
 		to = req.To().Address.User
 	}
+	var no *access.Refusal
 	switch err := g.Hub.Send(context.Background(), user, to, body); {
+	case errors.As(err, &no):
+		tx.Respond(sip.NewResponseFromRequest(req, 403, no.Msg, nil))
+		return
 	case errors.Is(err, chat.ErrNoRoute):
 		tx.Respond(sip.NewResponseFromRequest(req, 404, "No connection for that address", nil))
 		return
@@ -313,7 +318,10 @@ func (g *Gateway) bound() map[string]binding {
 
 func (g *Gateway) deliverAll(ctx context.Context) {
 	for user, b := range g.bound() {
-		for _, m := range g.St.ChatFor(user) {
+		for _, m := range g.Hub.Waiting(user) {
+			if !g.Hub.MayTake(user, m) { // switched off since
+				break
+			}
 			from := "sip:" + g.Hub.Address(m.Conn, m.Peer) + "@" + store.SIPRealm
 			if g.deliver(ctx, user, b, from, m) != nil {
 				break // keep the order: the rest waits for the next round

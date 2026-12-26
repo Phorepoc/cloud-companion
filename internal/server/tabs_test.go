@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -16,6 +17,7 @@ import (
 // never a session without a view (which answered every later action with "no view 1").
 func TestTabsNewAndClose(t *testing.T) {
 	s := &session{srv: &Server{}, c: &conn{io: &fakeIO{}}, log: slog.Default()}
+	s.with(access.Everything())
 	act := func(action string, v int) {
 		t.Helper()
 		raw, _ := proto.Marshal(proto.Tab{T: proto.TTab, Action: action, V: v})

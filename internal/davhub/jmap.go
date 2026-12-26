@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/phorepoc/cloud-companion/internal/mailpics"
 	"github.com/phorepoc/cloud-companion/internal/proto"
@@ -69,60 +68,7 @@ func result(raw json.RawMessage, into any) error {
 	return json.Unmarshal(t[1], into)
 }
 
-// ---- app passwords (the owner account's own; each device gets a revocable one) ----
-
-func (c *Client) AppPasswords() ([]proto.AppPw, error) {
-	rs, err := c.call([]string{capCore, capSW}, []any{"x:AppPassword/get", map[string]any{"ids": nil}, "c1"})
-	if err != nil {
-		return nil, err
-	}
-	var g struct {
-		List []struct {
-			ID, Description, CreatedAt string
-			ExpiresAt                  *string
-		} `json:"list"`
-	}
-	if err := result(rs[0], &g); err != nil {
-		return nil, err
-	}
-	var out []proto.AppPw
-	for _, p := range g.List {
-		a := proto.AppPw{ID: p.ID, Name: p.Description, Created: p.CreatedAt}
-		if p.ExpiresAt != nil {
-			a.Expires = *p.ExpiresAt
-		}
-		out = append(out, a)
-	}
-	return out, nil
-}
-
-// AddAppPassword creates one; the secret is returned once and never again.
-func (c *Client) AddAppPassword(name string, days int) (id, secret string, err error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return "", "", errors.New("give the device a name")
-	}
-	create := map[string]any{"description": name}
-	if days > 0 {
-		create["expiresAt"] = time.Now().UTC().AddDate(0, 0, days).Format("2006-01-02T15:04:05Z")
-	}
-	rs, err := c.call([]string{capCore, capSW}, []any{"x:AppPassword/set", map[string]any{"create": map[string]any{"a": create}}, "c1"})
-	if err != nil {
-		return "", "", err
-	}
-	var set struct {
-		Created    map[string]struct{ ID, Secret string } `json:"created"`
-		NotCreated map[string]json.RawMessage             `json:"notCreated"`
-	}
-	if err := result(rs[0], &set); err != nil {
-		return "", "", err
-	}
-	if nc, bad := set.NotCreated["a"]; bad {
-		return "", "", fmt.Errorf("not created: %.160s", nc)
-	}
-	cr := set.Created["a"]
-	return cr.ID, cr.Secret, nil
-}
+// ---- app passwords: apppw.go ----
 
 func (c *Client) RevokeAppPassword(id string) error {
 	rs, err := c.call([]string{capCore, capSW}, []any{"x:AppPassword/set", map[string]any{"destroy": []string{id}}, "c1"})

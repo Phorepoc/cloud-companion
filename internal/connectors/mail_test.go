@@ -19,6 +19,9 @@ import (
 	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
+
+	"github.com/phorepoc/cloud-companion/internal/access"
+	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
 type lit struct{ *bytes.Reader }
@@ -204,4 +207,37 @@ func TestRelay(t *testing.T) {
 		t.Fatalf("Sent holds %v messages (%v)", st, err)
 	}
 	_ = u
+}
+
+// A mail account set to read only sends nothing, whoever asks, and isn't offered to send from.
+func TestAReadOnlyMailAccount(t *testing.T) {
+	st := store.OpenTest(t)
+	v, err := OpenVault(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(st, nil, v)
+	mail, err := m.Add("imap", "generic", "Mail", `{"smtp":{"host":"127.0.0.1","port":1,"tls":"plain"},"from":"me@example.org"}`, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, _ := m.Add("webdav", "generic", "Folder", `{}`, "x")
+	if l := m.MailAccounts(); len(l) != 1 {
+		t.Fatalf("accounts to send from: %+v", l)
+	}
+	if err := m.SetAccess(mail.ID, access.Read); err != nil {
+		t.Fatal(err)
+	}
+	for _, err := range []error{m.Send(mail.ID, []string{"a@example.org"}, "s", "b"), m.SendAs(mail.ID, []string{"a@example.org"}, "s", "b"),
+		m.SendAsWith(mail.ID, []string{"a@example.org"}, "s", "b", nil)} {
+		if err != errReadOnly {
+			t.Errorf("sent: %v", err)
+		}
+	}
+	if l := m.MailAccounts(); len(l) != 0 {
+		t.Errorf("still offered: %+v", l)
+	}
+	if m.SetAccess(folder.ID, access.Read) == nil || m.SetAccess(mail.ID, "on") == nil || m.SetAccess("nobody", access.Read) == nil {
+		t.Error("a setting that means nothing was taken")
+	}
 }

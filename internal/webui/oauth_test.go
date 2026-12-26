@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/connectors"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -39,17 +40,17 @@ func TestOAuthFlow(t *testing.T) {
 	v, _ := connectors.OpenVault(t.TempDir())
 	m := connectors.NewManager(st, nil, v)
 	a := newAuth(st)
-	mux := http.NewServeMux()
+	mux := newRouter(a)
 	(&oauthAPI{a: a, m: m, st: map[string]*oauthState{}}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	id, key, _ := st.NewDevice("web", true)
-	admin := &fakeDevice{id, key, srv}
-	pid, pkey, _ := st.NewDevice("phone", false)
+	id, key, _ := st.NewDevice("web", access.Everything())
+	laptop := &fakeDevice{id, key, srv}
+	pid, pkey, _ := st.NewDevice("phone", access.Ordinary())
 	phone := &fakeDevice{pid, pkey, srv}
 	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-	code, r := admin.call(t, "GET", "/phe/oauth/providers", nil)
+	code, r := laptop.call(t, "GET", "/phe/oauth/providers", nil)
 	provs, _ := r["providers"].([]any)
 	if code != 200 || len(provs) != 1 || provs[0].(map[string]any)["id"] != "google" || r["redirect"] != "https://cloud.example.org/phe/oauth/callback" {
 		t.Fatalf("providers (only the configured one, the public redirect): %d %v", code, r)
@@ -57,10 +58,10 @@ func TestOAuthFlow(t *testing.T) {
 	if code, _ := phone.call(t, "POST", "/phe/oauth/start", map[string]any{"provider": "google", "kinds": []string{"mail"}}); code != 403 {
 		t.Fatalf("a phone must not start a sign-in: %d", code)
 	}
-	if code, _ := admin.call(t, "POST", "/phe/oauth/start", map[string]any{"provider": "microsoft", "kinds": []string{"mail"}}); code != 404 {
+	if code, _ := laptop.call(t, "POST", "/phe/oauth/start", map[string]any{"provider": "microsoft", "kinds": []string{"mail"}}); code != 404 {
 		t.Fatalf("an unconfigured provider: %d", code)
 	}
-	_, r = admin.call(t, "POST", "/phe/oauth/start", map[string]any{"provider": "google", "kinds": []string{"mail", "contacts"}, "name": "Gmail"})
+	_, r = laptop.call(t, "POST", "/phe/oauth/start", map[string]any{"provider": "google", "kinds": []string{"mail", "contacts"}, "name": "Gmail"})
 	u, err := url.Parse(r["url"].(string))
 	if err != nil || u.Host != "accounts.example" {
 		t.Fatalf("authorization URL: %v %v", r, err)
@@ -97,13 +98,13 @@ func TestOAuthFlow(t *testing.T) {
 		t.Fatalf("a state is good once: %s", loc)
 	}
 	// the provider reports an error (the user pressed Cancel)
-	_, r = admin.call(t, "POST", "/phe/oauth/start", map[string]any{"provider": "google", "kinds": []string{"mail"}})
+	_, r = laptop.call(t, "POST", "/phe/oauth/start", map[string]any{"provider": "google", "kinds": []string{"mail"}})
 	u, _ = url.Parse(r["url"].(string))
 	if loc := call("error=access_denied&state=" + u.Query().Get("state")).Header.Get("Location"); !strings.Contains(loc, "access_denied") {
 		t.Fatalf("provider error: %s", loc)
 	}
 	// a refused code is explained on the page, and creates nothing
-	_, r = admin.call(t, "POST", "/phe/oauth/start", map[string]any{"provider": "google", "kinds": []string{"mail"}})
+	_, r = laptop.call(t, "POST", "/phe/oauth/start", map[string]any{"provider": "google", "kinds": []string{"mail"}})
 	u, _ = url.Parse(r["url"].(string))
 	loc := call("code=bad&state=" + u.Query().Get("state")).Header.Get("Location")
 	if !strings.Contains(loc, "oauth=error") || !strings.Contains(loc, "bad+code+or+redirect") || len(st.Accounts()) != 2 {

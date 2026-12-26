@@ -10,7 +10,7 @@
 //	phecloud-node -url ws://host:8080/ws send '{"t":"sms","messages":[]}' -reply smsres
 //	phecloud-node -url ws://host:8080/ws rest POST /sms/send '{"device":"<dev>","number":"+491711234567","body":"hi"}'
 //
-// rest signs a REST call as this device (v2, as the web app does): with an admin pairing code it reaches the owner's routes.
+// rest signs a REST call as this device (v2, as the web app does): with a code from `paircode --manage` it reaches the routes that manage the server.
 package main
 
 import (

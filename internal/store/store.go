@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -64,8 +65,15 @@ func (s *Store) Dialect() Dialect { return s.d }
 
 func (s *Store) Close() error { return s.db.Close() }
 
-// NewPairCode makes a single-use short code (8 chars, 10 minutes).
-func (s *Store) NewPairCode(ttl time.Duration, admin bool) (string, error) {
+func flag(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// NewPairCode makes a single-use short code (8 chars). The device that pairs with it gets the access it carries.
+func (s *Store) NewPairCode(ttl time.Duration, l access.List) (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -75,65 +83,103 @@ func (s *Store) NewPairCode(ttl time.Duration, admin bool) (string, error) {
 		c[i] = alphabet[int(b[i])%len(alphabet)]
 	}
 	code := string(c[:4]) + "-" + string(c[4:])
-	a := 0
-	if admin {
-		a = 1
-	}
-	_, err := s.db.Exec(`INSERT INTO pair_codes(code,expires,admin) VALUES(?,?,?)`, code, time.Now().Add(ttl).Unix(), a)
+	_, err := s.db.Exec(`INSERT INTO pair_codes(code,expires,used,admin,manage,access) VALUES(?,?,?,?,?,?)`, code, time.Now().Add(ttl).Unix(), state(l), flag(l.Manage), flag(l.Manage), l.String())
 	return code, err
 }
 
 var ErrBadCode = errors.New("invalid or expired pairing code")
 
-// Pair consumes a code and creates a device with a fresh 32-byte key.
-func (s *Store) Pair(code, name string) (id string, key []byte, admin bool, err error) {
+// Pair consumes a code and creates a device with a fresh 32-byte key and the access the code carries.
+func (s *Store) Pair(code, name string) (id string, key []byte, l access.List, err error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return "", nil, false, err
+		return "", nil, l, err
 	}
 	defer tx.Rollback()
-	var codeAdmin int
-	if err := tx.QueryRow(`SELECT admin FROM pair_codes WHERE code=? AND used=0 AND expires>?`, code, time.Now().Unix()).Scan(&codeAdmin); err != nil {
-		// not a pairing code: maybe the first-owner code of an uninitialised server; that device is the admin
+	var manage int
+	var kinds string
+	if err := tx.QueryRow(`SELECT manage,COALESCE(access,'{}') FROM pair_codes WHERE code=? AND used<>1 AND expires>?`, code, time.Now().Unix()).Scan(&manage, &kinds); err != nil {
+		// not a pairing code: maybe the first-owner code of an uninitialised server; that device manages it
 		if consumeFirst(tx, code) != nil {
-			return "", nil, false, ErrBadCode
+			return "", nil, access.List{}, ErrBadCode
 		}
-		codeAdmin = 1
-	} else if res, err := tx.Exec(`UPDATE pair_codes SET used=1 WHERE code=? AND used=0`, code); err != nil {
-		return "", nil, false, err
+		l = access.Everything()
+	} else if res, err := tx.Exec(`UPDATE pair_codes SET used=1 WHERE code=? AND used<>1`, code); err != nil {
+		return "", nil, access.List{}, err
 	} else if n, _ := res.RowsAffected(); n == 0 {
-		return "", nil, false, ErrBadCode
+		return "", nil, access.List{}, ErrBadCode
+	} else {
+		l = access.Parse(manage != 0, kinds)
 	}
 	var n int
 	tx.QueryRow(`SELECT COUNT(*) FROM devices`).Scan(&n)
-	admin = codeAdmin != 0 || n == 0 // the first paired device is the admin
+	if n == 0 {
+		l = access.Everything() // the first paired device manages the server
+	}
 	ib := make([]byte, 8)
 	key = make([]byte, 32)
 	rand.Read(ib)
 	rand.Read(key)
 	id = hex.EncodeToString(ib)
-	a := 0
-	if admin {
-		a = 1
+	if err = newDevice(tx, id, name, key, l); err != nil {
+		return "", nil, access.List{}, err
 	}
-	if _, err = tx.Exec(`INSERT INTO devices(id,name,key,created,admin) VALUES(?,?,?,?,?)`, id, name, key, time.Now().Unix(), a); err != nil {
-		return "", nil, false, err
-	}
-	return id, key, admin, tx.Commit()
+	return id, key, l, tx.Commit()
 }
 
 var ErrUnknown = errors.New(proto.ErrRevoked)
 
-// Key returns the device key and whether the device is an admin (may list and revoke devices).
-func (s *Store) Key(id string) ([]byte, bool, error) {
+func newDevice(q queryer, id, name string, key []byte, l access.List) error {
+	_, err := q.Exec(`INSERT INTO devices(id,name,key,created,revoked,admin,manage,access) VALUES(?,?,?,?,?,?,?,?)`, id, name, key, time.Now().Unix(), state(l), flag(l.Manage), flag(l.Manage), l.String())
+	return err
+}
+
+// Key returns the device's key and what it may do (package access).
+func (s *Store) Key(id string) ([]byte, access.List, error) {
 	var key []byte
-	var revoked, admin int
-	err := s.db.QueryRow(`SELECT key,revoked,admin FROM devices WHERE id=?`, id).Scan(&key, &revoked, &admin)
-	if err != nil || revoked != 0 {
-		return nil, false, ErrUnknown
+	var revoked, manage int
+	var kinds string
+	err := s.db.QueryRow(`SELECT key,revoked,manage,COALESCE(access,'{}') FROM devices WHERE id=?`, id).Scan(&key, &revoked, &manage, &kinds)
+	if err != nil || revoked == done {
+		return nil, access.List{}, ErrUnknown
 	}
 	s.db.Exec(`UPDATE devices SET last_seen=? WHERE id=?`, time.Now().Unix(), id)
-	return key, admin != 0, nil
+	return key, access.Parse(manage != 0, kinds), nil
+}
+
+// Access returns what a device may do: nothing (and ErrUnknown) for one that is not paired any more.
+func (s *Store) Access(id string) (access.List, error) {
+	var revoked, manage int
+	var kinds string
+	if err := s.db.QueryRow(`SELECT revoked,manage,COALESCE(access,'{}') FROM devices WHERE id=?`, id).Scan(&revoked, &manage, &kinds); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			err = ErrUnknown
+		}
+		return access.List{}, err
+	}
+	if revoked == done {
+		return access.List{}, ErrUnknown
+	}
+	return access.Parse(manage != 0, kinds), nil
+}
+
+// SetAccess sets what a paired device may do.
+func (s *Store) SetAccess(id string, l access.List) error {
+	if _, err := s.Access(id); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`UPDATE devices SET revoked=?,admin=?,manage=?,access=? WHERE id=? AND revoked<>1`, state(l), flag(l.Manage), flag(l.Manage), l.String(), id)
+	return err
+}
+
+// LastManager says whether a device is the only one left that can manage Cloud Companion.
+func (s *Store) LastManager(id string) bool {
+	l, err := s.Access(id)
+	if err != nil || !l.Manage {
+		return false
+	}
+	var n int
+	return s.db.QueryRow(`SELECT COUNT(*) FROM devices WHERE manage=1 AND revoked<>1 AND id<>?`, id).Scan(&n) != nil || n == 0
 }
 
 func (s *Store) Revoke(id string) error {
@@ -148,11 +194,11 @@ type Device struct {
 	ID, Name      string
 	Created, Seen int64
 	Revoked       bool
-	Admin         bool
+	Access        access.List
 }
 
 func (s *Store) List() ([]Device, error) {
-	rows, err := s.db.Query(`SELECT id,COALESCE(name,''),created,COALESCE(last_seen,0),revoked,admin FROM devices ORDER BY created`)
+	rows, err := s.db.Query(`SELECT id,COALESCE(name,''),created,COALESCE(last_seen,0),revoked,manage,COALESCE(access,'{}') FROM devices ORDER BY created`)
 	if err != nil {
 		return nil, err
 	}
@@ -160,11 +206,12 @@ func (s *Store) List() ([]Device, error) {
 	var out []Device
 	for rows.Next() {
 		var d Device
-		var r, a int
-		if err := rows.Scan(&d.ID, &d.Name, &d.Created, &d.Seen, &r, &a); err != nil {
+		var r, m int
+		var kinds string
+		if err := rows.Scan(&d.ID, &d.Name, &d.Created, &d.Seen, &r, &m, &kinds); err != nil {
 			return nil, err
 		}
-		d.Revoked, d.Admin = r != 0, a != 0
+		d.Revoked, d.Access = r == done, access.Parse(m != 0, kinds)
 		out = append(out, d)
 	}
 	return out, rows.Err()

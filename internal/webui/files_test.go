@@ -23,12 +23,12 @@ import (
 
 func TestFilesAPI(t *testing.T) {
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	newFilesAPI(newAuth(st), st, t.TempDir()).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	mk := func() *fakeDevice {
-		id, key, err := st.NewDevice("d", false)
+		id, key, err := st.NewDevice("d", withDevices())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +148,7 @@ func (f *fakeLive) Publish(dev, topic, kind string, data map[string]any) {
 // here; a device that is not connected picks it up later, and cannot be controlled.
 func TestMusicLiveCastAndControl(t *testing.T) {
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	fa := newFilesAPI(newAuth(st), st, t.TempDir())
 	live := &fakeLive{online: map[string]bool{}}
 	fa.live = live
@@ -156,7 +156,7 @@ func TestMusicLiveCastAndControl(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	mk := func() *fakeDevice {
-		id, key, err := st.NewDevice("d", false)
+		id, key, err := st.NewDevice("d", withDevices())
 		if err != nil {
 			t.Fatal(err)
 		}

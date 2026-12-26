@@ -33,6 +33,37 @@ var audioExt = map[string]bool{".mp3": true, ".m4a": true, ".aac": true, ".flac"
 // IsAudio tells whether a name is a song the library reads.
 func IsAudio(name string) bool { return audioExt[strings.ToLower(path.Ext(name))] }
 
+var coverName = map[string]bool{"cover.jpg": true, "folder.jpg": true, "cover.png": true, "front.jpg": true}
+
+// IsMusic tells whether a path is a song Music lists, or a cover next to one.
+func (s *Store) IsMusic(p string) bool {
+	c, abs, err := s.abs(p)
+	if err != nil || c == "" {
+		return false
+	}
+	for _, seg := range strings.Split(c, "/") {
+		if strings.HasPrefix(seg, ".") {
+			return false
+		}
+	}
+	if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
+		return false
+	}
+	if IsAudio(c) {
+		return true
+	}
+	if !coverName[strings.ToLower(path.Base(c))] {
+		return false
+	}
+	l, _ := os.ReadDir(filepath.Dir(abs))
+	for _, e := range l {
+		if !e.IsDir() && IsAudio(e.Name()) {
+			return true
+		}
+	}
+	return false
+}
+
 // Music walks every folder and returns the songs, by artist, album, number and title (at most 20 000).
 func (s *Store) Music() ([]Track, error) {
 	root := s.Dir
@@ -55,7 +86,7 @@ func (s *Store) Music() ([]Track, error) {
 			return nil
 		}
 		low := strings.ToLower(d.Name())
-		if low == "cover.jpg" || low == "folder.jpg" || low == "cover.png" || low == "front.jpg" {
+		if coverName[low] {
 			if _, ok := covers[path.Dir(rel)]; !ok || low == "cover.jpg" {
 				covers[path.Dir(rel)] = rel
 			}

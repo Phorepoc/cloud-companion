@@ -3,13 +3,13 @@
 
 package webui
 
-// The Feeds API (internal/feeds). Any paired device reads the posts; only the owner changes the list, so a device cannot make
-// the server fetch addresses of its choosing.
+// The Feeds API (internal/feeds). Devices with access to feeds read the posts, those that may change them add
+// and remove feeds. Only a device that can manage Cloud Companion may add an address on this network: another one must not make the
+// server fetch internal hosts.
 //
 //	GET  /phe/feeds          {feeds, posts, errors}: the owner's feeds and their posts merged, newest first
-//	POST /phe/feeds          (owner) {feeds: [{url, title}]}: replaces the list; each new address is read first
-//	POST /phe/feeds/add      {url, title?}: adds one feed (read first); any paired device, but only the owner's admin devices
-//	                         may add an address on this network (a phone must not make the server fetch internal hosts)
+//	POST /phe/feeds          {feeds: [{url, title}]}: replaces the list; each new address is read first
+//	POST /phe/feeds/add      {url, title?}: adds one feed (read first)
 //	POST /phe/feeds/remove   {url}: removes one feed
 //	GET  /phe/feeds/state    {read, starred}: post ids, the same marks the web app keeps (prefs feeds.read)
 //	POST /phe/feeds/mark     {op: read | unread | star | unstar, ids}
@@ -69,7 +69,7 @@ func (fa *feedsAPI) ids(setting string) []string {
 	return out
 }
 
-// publicAddress refuses feeds on this network (loopback, private, link-local) for devices that are not the owner's admins.
+// publicAddress refuses feeds on this network (loopback, private, link-local) for devices that can't manage Cloud Companion.
 // PHECLOUD_FEEDS_ALLOW_PRIVATE=1 lets them, for test servers whose feeds run on localhost.
 func publicAddress(ctx context.Context, u string) error {
 	if os.Getenv("PHECLOUD_FEEDS_ALLOW_PRIVATE") == "1" {
@@ -85,7 +85,7 @@ func publicAddress(ctx context.Context, u string) error {
 	}
 	for _, ip := range ips {
 		if ip.IP.IsLoopback() || ip.IP.IsPrivate() || ip.IP.IsLinkLocalUnicast() || ip.IP.IsUnspecified() {
-			return errors.New("only the owner can add a feed on this network")
+			return errors.New("Only a device that can manage Cloud Companion can add a feed on this network.")
 		}
 	}
 	return nil
@@ -99,13 +99,9 @@ func (fa *feedsAPI) list() []feeds.Feed {
 	return out
 }
 
-func (fa *feedsAPI) routes(mux *http.ServeMux) {
+func (fa *feedsAPI) routes(mux *router) {
 	fa.shareRoutes(mux) // feedshare.go: the feeds for readers, public or with a token
 	mux.HandleFunc("GET /phe/feeds", func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := fa.a.signedDevice(r); !ok {
-			bad(w, 403, "pair this device first")
-			return
-		}
 		list := fa.list()
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
@@ -113,11 +109,7 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"feeds": list, "posts": res.Posts, "errors": res.Errors})
 	})
 	mux.HandleFunc("POST /phe/feeds", func(w http.ResponseWriter, r *http.Request) {
-		dev, admin, v2, ok := fa.a.signed(r) // once: a v2 signature is good once
-		if !ok || !admin || !v2 {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
+		dev := callerOf(r).dev
 		var in struct {
 			Feeds []feeds.Feed `json:"feeds"`
 		}
@@ -145,6 +137,12 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 			}
 			seen[f.URL] = true
 			if !old[f.URL] { // tried before it is kept
+				if !callerOf(r).list.Manage {
+					if err := publicAddress(r.Context(), f.URL); err != nil {
+						bad(w, 403, err.Error())
+						return
+					}
+				}
 				ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 				title, _, err := fa.f.Read(ctx, f.URL)
 				cancel()
@@ -167,11 +165,7 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"feeds": out})
 	})
 	mux.HandleFunc("POST /phe/feeds/add", func(w http.ResponseWriter, r *http.Request) {
-		dev, admin, ok := fa.a.signedDevice(r)
-		if !ok {
-			bad(w, 403, "pair this device first")
-			return
-		}
+		dev := callerOf(r).dev
 		var in feeds.Feed
 		if !readJSON(w, r, &in) {
 			return
@@ -181,7 +175,7 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 			bad(w, 400, err.Error())
 			return
 		}
-		if !admin {
+		if !callerOf(r).list.Manage {
 			if err := publicAddress(r.Context(), in.URL); err != nil {
 				bad(w, 403, err.Error())
 				return
@@ -218,11 +212,7 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"feeds": list})
 	})
 	mux.HandleFunc("POST /phe/feeds/remove", func(w http.ResponseWriter, r *http.Request) {
-		dev, _, ok := fa.a.signedDevice(r)
-		if !ok {
-			bad(w, 403, "pair this device first")
-			return
-		}
+		dev := callerOf(r).dev
 		var in struct{ URL string }
 		if !readJSON(w, r, &in) {
 			return
@@ -239,20 +229,12 @@ func (fa *feedsAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"feeds": list})
 	})
 	mux.HandleFunc("GET /phe/feeds/state", func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := fa.a.signedDevice(r); !ok {
-			bad(w, 403, "pair this device first")
-			return
-		}
 		marksMu.Lock()
 		defer marksMu.Unlock()
 		reply(w, 200, map[string]any{"read": fa.ids(readSetting), "starred": fa.ids(starredSetting)})
 	})
 	mux.HandleFunc("POST /phe/feeds/mark", func(w http.ResponseWriter, r *http.Request) {
-		dev, _, ok := fa.a.signedDevice(r)
-		if !ok {
-			bad(w, 403, "pair this device first")
-			return
-		}
+		dev := callerOf(r).dev
 		var in struct {
 			Op  string
 			IDs []string

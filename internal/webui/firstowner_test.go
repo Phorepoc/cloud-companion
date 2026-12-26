@@ -4,7 +4,6 @@
 package webui
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -19,7 +18,7 @@ func TestFirstOwnerCodeBeginsRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	newAuth(st).routes(mux)
 	var last string
 	post := func(c string) int {

@@ -11,7 +11,7 @@ package webui
 //	GET /catalogue/{id}/{token}/index.json               a private one's (the token in the path, for clients that cannot send headers)
 //	GET /catalogue/{id}/files/{sha256}/{name}            an installation file or picture the catalogue serves itself (with the token segment too when private)
 //
-// Owner API (admin devices, requests signed like the Connections calls, see auth.go):
+// Owner API (devices that can manage Cloud Companion, requests signed like the Connections calls, see auth.go):
 //
 //	GET  /phe/catalogues                                 the catalogues with their addresses
 //	POST /phe/catalogues                                 {id, name, public, priority, sync_interval}
@@ -48,14 +48,6 @@ type catAPI struct {
 	a  *auth
 	st *store.Store
 	m  *catalogue.Manager
-}
-
-func (c *catAPI) admin(w http.ResponseWriter, r *http.Request) bool {
-	if !c.a.adminDevice(r) {
-		bad(w, 403, "sign in as the owner")
-		return false
-	}
-	return true
 }
 
 func publicBase(r *http.Request) string {
@@ -149,16 +141,13 @@ func (c *catAPI) serveFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", fi.ModTime(), f)
 }
 
-func (c *catAPI) routes(mux *http.ServeMux) {
+func (c *catAPI) routes(mux *router) {
 	mux.HandleFunc("GET /catalogue/{id}/index.json", c.serveIndex)
 	mux.HandleFunc("GET /catalogue/{id}/{token}/index.json", c.serveIndex)
 	mux.HandleFunc("GET /catalogue/{id}/files/{sha}/{name}", c.serveFile)
 	mux.HandleFunc("GET /catalogue/{id}/{token}/files/{sha}/{name}", c.serveFile)
 
 	mux.HandleFunc("/phe/catalogues", func(w http.ResponseWriter, r *http.Request) {
-		if !c.admin(w, r) {
-			return
-		}
 		base := publicBase(r)
 		if r.Method == http.MethodGet {
 			out := []map[string]any{}
@@ -199,7 +188,7 @@ func (c *catAPI) routes(mux *http.ServeMux) {
 			SyncInterval *int `json:"sync_interval"`
 			RotateToken  bool `json:"rotate_token"`
 		}
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		cat, ok := c.st.Catalogue(in.ID)
@@ -234,7 +223,7 @@ func (c *catAPI) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/catalogues/remove", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ ID string }
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		if err := c.st.CatalogueRemove(in.ID); err != nil {
@@ -245,9 +234,6 @@ func (c *catAPI) routes(mux *http.ServeMux) {
 	})
 	c.libraryRoutes(mux)
 	mux.HandleFunc("/phe/catalogue/apps", func(w http.ResponseWriter, r *http.Request) {
-		if !c.admin(w, r) {
-			return
-		}
 		cat, ok := c.st.Catalogue(r.URL.Query().Get("catalogue"))
 		if !ok {
 			bad(w, 404, "unknown catalogue")
@@ -264,9 +250,6 @@ func (c *catAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"apps": rep, "releases": rels})
 	})
 	mux.HandleFunc("/phe/catalogue/sources", func(w http.ResponseWriter, r *http.Request) {
-		if !c.admin(w, r) {
-			return
-		}
 		if r.Method == http.MethodGet {
 			reply(w, 200, map[string]any{"sources": c.sources(r.URL.Query().Get("catalogue"))})
 			return
@@ -311,7 +294,7 @@ func (c *catAPI) routes(mux *http.ServeMux) {
 			Enabled       *bool
 			Mirror        *bool
 		}
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		src, ok := c.st.CatSource(in.ID)
@@ -349,7 +332,7 @@ func (c *catAPI) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/catalogue/sources/remove", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ ID string }
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		src, ok := c.st.CatSource(in.ID)
@@ -369,7 +352,7 @@ func (c *catAPI) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/catalogue/sources/sync", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ ID, Catalogue string }
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		var srcs []store.CatSource
@@ -406,7 +389,7 @@ func (c *catAPI) routes(mux *http.ServeMux) {
 			AppID  string `json:"app_id"`
 			Mirror int    `json:"mirror"`
 		}
-		if !c.admin(w, r) || !readJSON(w, r, &raw) {
+		if !readJSON(w, r, &raw) {
 			return
 		}
 		if raw.Mirror < -1 || raw.Mirror > 1 {

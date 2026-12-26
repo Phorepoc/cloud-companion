@@ -12,7 +12,7 @@ package webui
 //	GET /feeds/atom.xml               the posts as one Atom feed
 //	GET /feeds/{token}/...            the same, when private (the token in the path, for readers that cannot send headers)
 //
-// Owner API (admin devices, signed like the other /phe calls, see auth.go):
+// For devices that can manage (signed like the other /phe calls, see auth.go):
 //
 //	GET  /phe/feeds/share             {mode, addresses}
 //	POST /phe/feeds/share             {mode?: "off" | "public" | "private", rotate_token?}
@@ -196,24 +196,16 @@ func (fa *feedsAPI) serveAtom(w http.ResponseWriter, r *http.Request) {
 	xml.NewEncoder(w).Encode(doc)
 }
 
-func (fa *feedsAPI) shareRoutes(mux *http.ServeMux) {
+func (fa *feedsAPI) shareRoutes(mux *router) {
 	for _, p := range []string{"/feeds", "/feeds/{token}"} {
 		mux.HandleFunc("GET "+p+"/index.json", fa.serveIndex)
 		mux.HandleFunc("GET "+p+"/opml", fa.serveOPML)
 		mux.HandleFunc("GET "+p+"/atom.xml", fa.serveAtom)
 	}
 	mux.HandleFunc("GET /phe/feeds/share", func(w http.ResponseWriter, r *http.Request) {
-		if !fa.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		reply(w, 200, fa.describeShare(r, fa.share()))
 	})
 	mux.HandleFunc("POST /phe/feeds/share", func(w http.ResponseWriter, r *http.Request) {
-		if !fa.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		var in struct {
 			Mode        *string `json:"mode"`
 			RotateToken bool    `json:"rotate_token"`

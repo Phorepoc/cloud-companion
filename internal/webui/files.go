@@ -3,9 +3,9 @@
 
 package webui
 
-// The Files and Music API (internal/files). Every paired device reads and changes the owner's files; the browser's media players
+// The Files and Music API (internal/files); what each route needs is in package access. The browser's media players
 // cannot sign their requests, so they read through a ticket (one file, 12 hours), and a public link (a share) lets anyone with it
-// download one file. "Play on" hands a queue to another of the owner's devices, which picks it up on its next check.
+// download one file. A ticket is the device's it was given to, and opens nothing the device may not open any more. "Play on" hands a queue to another of the owner's devices, which picks it up on its next check.
 //
 //	GET  /phe/files?path=        {path, entries}
 //	POST /phe/files/mkdir        {path}
@@ -40,6 +40,7 @@ import (
 
 	"encoding/json"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/files"
 	"github.com/phorepoc/cloud-companion/internal/remote"
 	"github.com/phorepoc/cloud-companion/internal/store"
@@ -188,12 +189,13 @@ func newFilesAPI(a *auth, st *store.Store, dir string) *filesAPI {
 		shares: files.NewShares(saved, func(l []files.Share) { b, _ := json.Marshal(l); st.SetSetting(sharesSetting, string(b)) })}
 }
 
-func (f *filesAPI) dev(w http.ResponseWriter, r *http.Request) (string, bool) {
-	id, _, ok := f.a.signedDevice(r)
-	if !ok {
-		bad(w, 403, "pair this device first")
+// mayOpen says why a device may not open a file, or nil: with access to files any one, with music alone its songs and covers.
+func (f *filesAPI) mayOpen(l access.List, p string) *access.Refusal {
+	no := l.Check(access.Files, access.Read)
+	if no != nil && l.Allows(access.Music, access.On) && f.fs.IsMusic(p) {
+		return nil
 	}
-	return id, ok
+	return no
 }
 
 func fileErr(w http.ResponseWriter, err error) {
@@ -225,13 +227,10 @@ func serveFile(w http.ResponseWriter, r *http.Request, fs *files.Store, p string
 	http.ServeContent(w, r, e.Name, e.Mod, fh)
 }
 
-func (f *filesAPI) routes(mux *http.ServeMux) {
+func (f *filesAPI) routes(mux *router) {
 	f.photoRoutes(mux)
 	f.davRoutes(mux)
 	mux.HandleFunc("GET /phe/files", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		p := r.URL.Query().Get("path")
 		if id, rest, ok := remotePath(p); ok {
 			src, err := f.source(r.Context(), id)
@@ -265,9 +264,6 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 	})
 	one := func(name string, do func(in struct{ Path, From, To string }) error) {
 		mux.HandleFunc("POST /phe/files/"+name, func(w http.ResponseWriter, r *http.Request) {
-			if _, ok := f.dev(w, r); !ok {
-				return
-			}
 			var in struct{ Path, From, To string }
 			if !readJSON(w, r, &in) {
 				return
@@ -289,9 +285,6 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 	one("move", func(in struct{ Path, From, To string }) error { return f.fs.Move(in.From, in.To) })
 	one("delete", func(in struct{ Path, From, To string }) error { return f.fs.Delete(in.Path) })
 	mux.HandleFunc("POST /phe/files/upload", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		dir := r.URL.Query().Get("path")
 		if _, _, ok := remotePath(dir); ok {
 			bad(w, 422, errReadOnly.Error())
@@ -343,11 +336,13 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"saved": saved})
 	})
 	mux.HandleFunc("POST /phe/files/ticket", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		var in struct{ Path string }
 		if !readJSON(w, r, &in) {
+			return
+		}
+		from := callerOf(r)
+		if no := f.mayOpen(from.list, in.Path); no != nil {
+			refused(w, no)
 			return
 		}
 		if id, rest, ok := remotePath(in.Path); ok {
@@ -364,10 +359,10 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 				return
 			}
 			c, _ := files.Clean(in.Path)
-			reply(w, 200, map[string]any{"url": "/phe/files/raw?t=" + f.fs.TicketFor(c)})
+			reply(w, 200, map[string]any{"url": "/phe/files/raw?t=" + f.fs.TicketFor(c, from.dev)})
 			return
 		}
-		t, err := f.fs.Ticket(in.Path)
+		t, err := f.fs.Ticket(in.Path, from.dev)
 		if err != nil {
 			fileErr(w, err)
 			return
@@ -375,9 +370,15 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"url": "/phe/files/raw?t=" + t})
 	})
 	mux.HandleFunc("GET /phe/files/raw", func(w http.ResponseWriter, r *http.Request) {
-		p, ok := f.fs.Redeem(r.URL.Query().Get("t"))
+		p, dev, ok := f.fs.Redeem(r.URL.Query().Get("t"))
 		if !ok {
 			http.Error(w, "this link has expired", http.StatusForbidden)
+			return
+		}
+		w, r, done, no := f.a.hold(w, r, dev, func(l access.List) *access.Refusal { return f.mayOpen(l, p) })
+		defer done()
+		if no != nil {
+			http.Error(w, no.Msg, http.StatusForbidden)
 			return
 		}
 		if id, rest, ok := remotePath(p); ok {
@@ -392,15 +393,9 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		serveFile(w, r, f.fs, p, r.URL.Query().Get("dl") == "1")
 	})
 	mux.HandleFunc("GET /phe/files/shares", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		reply(w, 200, map[string]any{"shares": f.shares.List()})
 	})
 	mux.HandleFunc("POST /phe/files/share", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		var in struct {
 			Path string
 			Days int
@@ -428,9 +423,6 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"share": s, "url": "/s/" + s.Token})
 	})
 	mux.HandleFunc("POST /phe/files/unshare", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		var in struct{ Token string }
 		if !readJSON(w, r, &in) {
 			return
@@ -448,10 +440,6 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 	})
 	// Nextcloud's sign-in from another app: the dialog opens login in a new tab and asks how it is going every 2 seconds
 	mux.HandleFunc("POST /phe/nextcloud/login", func(w http.ResponseWriter, r *http.Request) {
-		if !f.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		var in struct {
 			URL      string
 			Insecure bool
@@ -479,10 +467,6 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"id": id, "login": l.Login})
 	})
 	mux.HandleFunc("GET /phe/nextcloud/login", func(w http.ResponseWriter, r *http.Request) {
-		if !f.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		f.mu.Lock()
 		o := f.ncLogins[r.URL.Query().Get("id")]
 		f.mu.Unlock()
@@ -510,9 +494,6 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("GET /phe/music", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		l, err := f.fs.Music()
 		if err != nil {
 			bad(w, 500, "could not read the music")
@@ -521,10 +502,7 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"tracks": l})
 	})
 	mux.HandleFunc("POST /phe/music/cast", func(w http.ResponseWriter, r *http.Request) {
-		from, ok := f.dev(w, r)
-		if !ok {
-			return
-		}
+		from := callerOf(r).dev
 		var in struct {
 			Device string
 			Paths  []string
@@ -533,8 +511,17 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		if !readJSON(w, r, &in) {
 			return
 		}
-		if _, _, err := f.st.Key(in.Device); err != nil || in.Device == from {
+		to, err := f.st.Access(in.Device)
+		if err != nil || in.Device == from {
 			bad(w, 400, "pick another of your devices")
+			return
+		}
+		if no := callerOf(r).list.Reach(from, in.Device); no != nil {
+			refused(w, no)
+			return
+		}
+		if !to.Allows(access.Music, access.On) {
+			bad(w, 409, "Music is off for that device. You can change that in Settings, Devices.")
 			return
 		}
 		if len(in.Paths) == 0 || len(in.Paths) > 500 || in.Index < 0 || in.Index >= len(in.Paths) {
@@ -542,6 +529,10 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 			return
 		}
 		for _, p := range in.Paths {
+			if no := f.mayOpen(callerOf(r).list, p); no != nil {
+				refused(w, no)
+				return
+			}
 			if e, err := f.fs.Stat(p); err != nil || e.Dir {
 				bad(w, 422, "a song is missing: "+p)
 				return
@@ -560,16 +551,17 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("POST /phe/music/control", func(w http.ResponseWriter, r *http.Request) {
-		from, ok := f.dev(w, r)
-		if !ok {
-			return
-		}
+		from := callerOf(r).dev
 		var in struct{ Device, Op string }
 		if !readJSON(w, r, &in) {
 			return
 		}
 		if !mediaOps[in.Op] {
 			bad(w, 400, "pause, resume, next, prev or stop")
+			return
+		}
+		if no := callerOf(r).list.Reach(from, in.Device); no != nil {
+			refused(w, no)
 			return
 		}
 		if f.live == nil || !f.live.Online(in.Device, "media.play") {
@@ -580,10 +572,7 @@ func (f *filesAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("GET /phe/music/remote", func(w http.ResponseWriter, r *http.Request) {
-		id, ok := f.dev(w, r)
-		if !ok {
-			return
-		}
+		id := callerOf(r).dev
 		f.mu.Lock()
 		c, has := f.casts[id]
 		delete(f.casts, id)

@@ -6,7 +6,10 @@ package store
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"time"
+
+	"github.com/phorepoc/cloud-companion/internal/access"
 )
 
 // Connected outside accounts. Stalwart is only the local cache: these rows say what is pulled from where. The credentials are
@@ -23,6 +26,8 @@ type Account struct {
 	LastSync  int64  `json:"last_sync"`
 	LastError string `json:"last_error"`
 	Created   int64  `json:"created"`
+	// Access is "read" for a mail or chat account nothing is sent through, else "change"
+	Access access.Level `json:"access"`
 }
 
 func (s *Store) AddAccount(a Account) (Account, error) {
@@ -33,13 +38,16 @@ func (s *Store) AddAccount(a Account) (Account, error) {
 	if a.Status == "" {
 		a.Status = "new"
 	}
-	_, err := s.db.Exec(`INSERT INTO accounts(id,kind,provider,name,config,secret,status,last_sync,last_error,created) VALUES(?,?,?,?,?,?,?,0,'',?)`,
-		a.ID, a.Kind, a.Provider, a.Name, a.Config, a.Secret, a.Status, a.Created)
+	if a.Access != access.Read {
+		a.Access = access.Change
+	}
+	_, err := s.db.Exec(`INSERT INTO accounts(id,kind,provider,name,config,secret,status,last_sync,last_error,created,access) VALUES(?,?,?,?,?,?,?,0,'',?,?)`,
+		a.ID, a.Kind, a.Provider, a.Name, a.Config, a.Secret, a.Status, a.Created, string(a.Access))
 	return a, err
 }
 
 func (s *Store) Accounts() []Account {
-	rows, err := s.db.Query(`SELECT id,kind,COALESCE(provider,''),COALESCE(name,''),COALESCE(config,''),secret,COALESCE(status,''),COALESCE(last_sync,0),COALESCE(last_error,''),COALESCE(created,0) FROM accounts ORDER BY created`)
+	rows, err := s.db.Query(`SELECT id,kind,COALESCE(provider,''),COALESCE(name,''),COALESCE(config,''),secret,COALESCE(status,''),COALESCE(last_sync,0),COALESCE(last_error,''),COALESCE(created,0),access FROM accounts ORDER BY created`)
 	if err != nil {
 		return nil
 	}
@@ -47,7 +55,7 @@ func (s *Store) Accounts() []Account {
 	out := []Account{}
 	for rows.Next() {
 		var a Account
-		if rows.Scan(&a.ID, &a.Kind, &a.Provider, &a.Name, &a.Config, &a.Secret, &a.Status, &a.LastSync, &a.LastError, &a.Created) == nil {
+		if rows.Scan(&a.ID, &a.Kind, &a.Provider, &a.Name, &a.Config, &a.Secret, &a.Status, &a.LastSync, &a.LastError, &a.Created, &a.Access) == nil {
 			out = append(out, a)
 		}
 	}
@@ -61,6 +69,18 @@ func (s *Store) Account(id string) (Account, bool) {
 		}
 	}
 	return Account{}, false
+}
+
+// SetAccountAccess sets whether anything may be sent through an account (Change) or not (Read).
+func (s *Store) SetAccountAccess(id string, l access.Level) error {
+	if l != access.Read && l != access.Change {
+		return errors.New("choose read or change")
+	}
+	if _, ok := s.Account(id); !ok {
+		return errors.New("no such account")
+	}
+	_, err := s.db.Exec(`UPDATE accounts SET access=? WHERE id=?`, string(l), id)
+	return err
 }
 
 func (s *Store) SetAccountStatus(id, status, lastErr string, synced bool) {

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/host"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -24,12 +25,12 @@ func (okDocker) Run(ctx context.Context, dir string, args []string, out io.Write
 func TestHostAPI(t *testing.T) {
 	st := store.OpenTest(t)
 	sock := filepath.Join(t.TempDir(), "api.sock")
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	newHostAPI(newAuth(st), sock).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	mk := func(admin bool) *fakeDevice {
-		id, key, err := st.NewDevice("d", admin)
+	mk := func(manage bool) *fakeDevice {
+		id, key, err := st.NewDevice("d", listOf(manage))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,11 +66,11 @@ func TestHostAPI(t *testing.T) {
 
 	for _, path := range []string{"/phe/host", "/phe/host/features", "/phe/host/tailscale"} {
 		if code, _ := phone.call(t, "GET", path, nil); code != 403 {
-			t.Errorf("%s for a device that is not an admin: %d", path, code)
+			t.Errorf("%s for a device that can't manage: %d", path, code)
 		}
 	}
 	if code, _ := phone.call(t, "POST", "/phe/host/features/signal", map[string]any{}); code != 403 {
-		t.Errorf("a device that is not an admin switched a feature: %d", code)
+		t.Errorf("a device that can't manage switched a feature: %d", code)
 	}
 	code, j := owner.call(t, "GET", "/phe/host", nil)
 	if sys, _ := j["system"].(map[string]any); code != 200 || j["available"] != true || sys["board"].(map[string]any)["model"] != "Raspberry Pi 5" {
@@ -129,7 +130,7 @@ func TestMarkOwned(t *testing.T) {
 	if got := <-said; got != "DELETE /v1/owned" {
 		t.Fatalf("to a manager that was started again: %s", got)
 	}
-	if _, _, err := st.NewDevice("first", true); err != nil {
+	if _, _, err := st.NewDevice("first", access.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	for got := range said {

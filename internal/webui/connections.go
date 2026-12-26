@@ -3,7 +3,7 @@
 
 package webui
 
-// The Connections API of the web app (admin devices only, requests signed like the passkey calls, see auth.go):
+// The Connections API of the web app (devices that can manage Cloud Companion, requests signed like the passkey calls, see auth.go):
 //
 //	GET  /phe/connections                 the accounts (no secrets) with status and last sync
 //	POST /phe/connections/test            {kind, config, secret}              -> {ok, detail}
@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
+	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/connectors"
 	"github.com/phorepoc/cloud-companion/internal/davhub"
 	"github.com/phorepoc/cloud-companion/internal/store"
@@ -33,14 +35,6 @@ type conns struct {
 	m   *connectors.Manager
 }
 
-func (c *conns) admin(w http.ResponseWriter, r *http.Request) bool {
-	if !c.a.adminDevice(r) {
-		bad(w, 403, "sign in as the owner")
-		return false
-	}
-	return true
-}
-
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(v); err != nil {
 		bad(w, 400, "bad request")
@@ -49,13 +43,18 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-func (c *conns) routes(mux *http.ServeMux) {
+func (c *conns) routes(mux *router) {
 	mux.HandleFunc("/phe/connections", func(w http.ResponseWriter, r *http.Request) {
-		if !c.admin(w, r) {
-			return
-		}
 		if r.Method == http.MethodGet {
-			reply(w, 200, map[string]any{"accounts": c.st.Accounts(), "hub": c.hub != nil})
+			type account struct {
+				store.Account
+				Writes bool `json:"writes"` // it can be set to read only
+			}
+			out := []account{}
+			for _, a := range c.st.Accounts() {
+				out = append(out, account{a, connectors.Writes(a.Kind)})
+			}
+			reply(w, 200, map[string]any{"accounts": out, "hub": c.hub != nil})
 			return
 		}
 		var in struct{ Kind, Provider, Name, Config, Secret string }
@@ -82,7 +81,7 @@ func (c *conns) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/connections/test", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Kind, Config, Secret string }
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
@@ -96,7 +95,7 @@ func (c *conns) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/connections/sync", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ ID string }
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
@@ -110,16 +109,24 @@ func (c *conns) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/connections/remove", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ ID string }
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		c.m.Remove(in.ID)
 		reply(w, 200, map[string]any{"ok": true})
 	})
-	mux.HandleFunc("/phe/duplicates", func(w http.ResponseWriter, r *http.Request) {
-		if !c.admin(w, r) {
+	mux.HandleFunc("PUT /phe/connections/{id}/access", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Access access.Level }
+		if !readJSON(w, r, &in) {
 			return
 		}
+		if err := c.m.SetAccess(r.PathValue("id"), in.Access); err != nil {
+			bad(w, 400, err.Error())
+			return
+		}
+		reply(w, 200, map[string]any{"access": in.Access})
+	})
+	mux.HandleFunc("/phe/duplicates", func(w http.ResponseWriter, r *http.Request) {
 		if c.hub == nil {
 			bad(w, 503, "Mail, contacts and calendar isn't set up on this server")
 			return
@@ -150,7 +157,7 @@ func (c *conns) routes(mux *http.ServeMux) {
 			x := sug{Suggestion: s}
 			la, lb := c.st.Links(s.A), c.st.Links(s.B)
 			if len(la) == 1 && len(lb) == 1 && la[0].Source == lb[0].Source {
-				if a, ok := c.st.Account(la[0].Source); ok && a.Kind == "carddav" {
+				if a, ok := c.st.Account(la[0].Source); ok && a.Kind == "carddav" && a.Access == access.Change {
 					x.SameSource, x.SourceName = a.ID, a.Name
 				}
 			}
@@ -160,7 +167,7 @@ func (c *conns) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/duplicates/dismiss", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ A, B string }
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		c.st.SyncedSet("_dup", "no:"+in.A+"|"+in.B, "1")
@@ -168,7 +175,7 @@ func (c *conns) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/duplicates/merge", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Keep, Drop string }
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		if c.hub == nil || in.Keep == "" || in.Keep == in.Drop {
@@ -188,7 +195,7 @@ func (c *conns) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/devmerge/preview", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Account, A, B string }
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		dav, pass, err := c.m.DAV(in.Account)
@@ -221,9 +228,6 @@ func (c *conns) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/phe/devmerge/apply", func(w http.ResponseWriter, r *http.Request) { c.devMerge(w, r, false) })
 	mux.HandleFunc("/phe/devmerge/undo", func(w http.ResponseWriter, r *http.Request) { c.devMerge(w, r, true) })
 	mux.HandleFunc("/phe/links", func(w http.ResponseWriter, r *http.Request) {
-		if !c.admin(w, r) {
-			return
-		}
 		reply(w, 200, map[string]any{"links": c.st.Links(r.URL.Query().Get("hub"))})
 	})
 }
@@ -231,12 +235,16 @@ func (c *conns) routes(mux *http.ServeMux) {
 // devMerge applies or undoes a previewed merge on the device, then syncs that account so the hub copies follow.
 func (c *conns) devMerge(w http.ResponseWriter, r *http.Request, undo bool) {
 	var in struct{ ID string }
-	if !c.admin(w, r) || !readJSON(w, r, &in) {
+	if !readJSON(w, r, &in) {
 		return
 	}
 	m, ok := c.st.DevMergeGet(in.ID)
 	if !ok {
 		bad(w, 404, "unknown merge")
+		return
+	}
+	if a, ok := c.st.Account(m.Account); ok && a.Access == access.Read {
+		refused(w, chat.ErrReadOnly)
 		return
 	}
 	dav, pass, err := c.m.DAV(m.Account)

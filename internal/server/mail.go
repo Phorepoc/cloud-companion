@@ -63,12 +63,12 @@ func (s *Server) mailLook() {
 	}
 }
 
-// synced says whether a connected device syncs the topic.
+// synced says whether a connected device syncs the topic, and may.
 func (s *Server) synced(topic string) bool {
 	s.reg.mu.Lock()
 	defer s.reg.mu.Unlock()
 	for _, ses := range s.reg.live {
-		if ses.nd.has(syncOf, topic) {
+		if ses.nd.has(syncOf, topic) && ses.hears(topic, nil) {
 			return true
 		}
 	}

@@ -15,18 +15,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/files"
 	"github.com/phorepoc/cloud-companion/internal/remote"
 )
 
 // Photos: the timeline and albums of the owner's Immich accounts, and of the folders they marked as photo folders (their own, or
-// in another service's files), newest first. Every paired device can read them:
+// in another service's files), newest first:
 //
 //	GET  /phe/photos?before=<time>&n=        -> {items, ticket, more}   the timeline
 //	GET  /phe/photos/albums                  -> {albums, ticket}        Immich albums and the photo folders
 //	GET  /phe/photos/album?src=&id=&before=  -> {items, ticket, more}
 //	GET  /phe/photos/folders                 -> {folders}               the photo folders (paths as in Files)
-//	POST /phe/photos/folders {folders}                                  the owner sets them
+//	POST /phe/photos/folders {folders}                                  sets them (a device that can manage)
 //	GET  /phe/photos/img?t=&src=&id=&size=thumb|preview|  [&video=1]    a photo or video, for <img> and <video>
 //
 // An item's src is "im:<account id>" (Immich) or "f" (a photo folder; its id is the file's path). The ticket in each answer lets
@@ -39,7 +40,10 @@ type photo struct {
 	remote.Asset
 }
 
-type photoTicket struct{ exp time.Time }
+type photoTicket struct {
+	dev string // the device it was given to
+	exp time.Time
+}
 
 type photoAlbum struct {
 	Src string `json:"src"`
@@ -64,7 +68,7 @@ func (f *filesAPI) photoFolders() []string {
 	return l
 }
 
-func (f *filesAPI) photoTicket() string {
+func (f *filesAPI) photoTicket(dev string) string {
 	t := rand.Text()
 	f.ph.mu.Lock()
 	defer f.ph.mu.Unlock()
@@ -77,15 +81,18 @@ func (f *filesAPI) photoTicket() string {
 			delete(f.ph.tickets, k)
 		}
 	}
-	f.ph.tickets[t] = photoTicket{now.Add(12 * time.Hour)}
+	f.ph.tickets[t] = photoTicket{dev, now.Add(12 * time.Hour)}
 	return t
 }
 
-func (f *filesAPI) photoTicketOK(t string) bool {
+// photoTicketDev is the device a ticket was given to, "" when it is no good.
+func (f *filesAPI) photoTicketDev(t string) string {
 	f.ph.mu.Lock()
 	defer f.ph.mu.Unlock()
-	v, ok := f.ph.tickets[t]
-	return ok && time.Now().Before(v.exp)
+	if v, ok := f.ph.tickets[t]; ok && time.Now().Before(v.exp) {
+		return v.dev
+	}
+	return ""
 }
 
 func (f *filesAPI) immich(ctx context.Context, id string) (*remote.Immich, error) {
@@ -219,7 +226,7 @@ func (f *filesAPI) timeline(ctx context.Context, srcs []string, album string, fo
 	return all, more, nil
 }
 
-func (f *filesAPI) photoRoutes(mux *http.ServeMux) {
+func (f *filesAPI) photoRoutes(mux *router) {
 	page := func(r *http.Request) (time.Time, int) {
 		before, _ := time.Parse(time.RFC3339Nano, r.URL.Query().Get("before"))
 		n, _ := strconv.Atoi(r.URL.Query().Get("n"))
@@ -229,21 +236,15 @@ func (f *filesAPI) photoRoutes(mux *http.ServeMux) {
 		return before, n
 	}
 	mux.HandleFunc("GET /phe/photos", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		before, n := page(r)
 		items, more, err := f.timeline(r.Context(), f.immichAccounts(), "", f.photoFolders(), before, n)
 		if err != nil {
 			remoteErr(w, err)
 			return
 		}
-		reply(w, 200, map[string]any{"items": nonNil(items), "more": more, "ticket": f.photoTicket()})
+		reply(w, 200, map[string]any{"items": nonNil(items), "more": more, "ticket": f.photoTicket(callerOf(r).dev)})
 	})
 	mux.HandleFunc("GET /phe/photos/album", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		before, n := page(r)
 		src, id := r.URL.Query().Get("src"), r.URL.Query().Get("id")
 		var items []photo
@@ -261,12 +262,9 @@ func (f *filesAPI) photoRoutes(mux *http.ServeMux) {
 			remoteErr(w, err)
 			return
 		}
-		reply(w, 200, map[string]any{"items": nonNil(items), "more": more, "ticket": f.photoTicket()})
+		reply(w, 200, map[string]any{"items": nonNil(items), "more": more, "ticket": f.photoTicket(callerOf(r).dev)})
 	})
 	mux.HandleFunc("GET /phe/photos/albums", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		var out []photoAlbum
 		for _, root := range f.photoFolders() {
 			l := f.scan(r.Context(), root)
@@ -292,19 +290,12 @@ func (f *filesAPI) photoRoutes(mux *http.ServeMux) {
 				out = append(out, photoAlbum{Src: "im:" + id, Album: a, CoverSrc: "im:" + id})
 			}
 		}
-		reply(w, 200, map[string]any{"albums": nonNil(out), "ticket": f.photoTicket()})
+		reply(w, 200, map[string]any{"albums": nonNil(out), "ticket": f.photoTicket(callerOf(r).dev)})
 	})
 	mux.HandleFunc("GET /phe/photos/folders", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := f.dev(w, r); !ok {
-			return
-		}
 		reply(w, 200, map[string]any{"folders": nonNil(f.photoFolders())})
 	})
 	mux.HandleFunc("POST /phe/photos/folders", func(w http.ResponseWriter, r *http.Request) {
-		if !f.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		var in struct{ Folders []string }
 		if !readJSON(w, r, &in) {
 			return
@@ -336,8 +327,15 @@ func (f *filesAPI) photoRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /phe/photos/img", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if !f.photoTicketOK(q.Get("t")) {
+		dev := f.photoTicketDev(q.Get("t"))
+		if dev == "" {
 			http.Error(w, "this link has expired", http.StatusForbidden)
+			return
+		}
+		w, r, done, no := f.a.hold(w, r, dev, func(l access.List) *access.Refusal { return l.Check(access.Photos, access.On) })
+		defer done()
+		if no != nil {
+			http.Error(w, no.Msg, http.StatusForbidden)
 			return
 		}
 		src, id := q.Get("src"), q.Get("id")

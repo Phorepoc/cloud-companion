@@ -102,11 +102,8 @@ func (c *catAPI) entries(catID string) []libEntry {
 	return out
 }
 
-func (c *catAPI) libraryRoutes(mux *http.ServeMux) {
+func (c *catAPI) libraryRoutes(mux *router) {
 	mux.HandleFunc("/phe/catalogue/library", func(w http.ResponseWriter, r *http.Request) {
-		if !c.admin(w, r) {
-			return
-		}
 		cat, ok := c.st.Catalogue(r.URL.Query().Get("catalogue"))
 		if !ok {
 			bad(w, 404, "unknown catalogue")
@@ -117,7 +114,7 @@ func (c *catAPI) libraryRoutes(mux *http.ServeMux) {
 			"last_scan": at, "last_result": last}})
 	})
 	mux.HandleFunc("/phe/catalogue/library/scan", func(w http.ResponseWriter, r *http.Request) {
-		if !c.admin(w, r) || r.Method != http.MethodPost {
+		if r.Method != http.MethodPost {
 			return
 		}
 		res, err := c.m.ScanNow(r.Context())
@@ -133,7 +130,7 @@ func (c *catAPI) libraryRoutes(mux *http.ServeMux) {
 			IDs       []string `json:"ids"`
 			Publish   bool
 		}
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		if _, ok := c.st.Catalogue(in.Catalogue); !ok {
@@ -148,7 +145,7 @@ func (c *catAPI) libraryRoutes(mux *http.ServeMux) {
 			ID    string
 			Edits catalogue.Edits
 		}
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		if err := c.m.SaveEdits(in.ID, in.Edits); err != nil {
@@ -159,7 +156,7 @@ func (c *catAPI) libraryRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/phe/catalogue/library/icon", func(w http.ResponseWriter, r *http.Request) {
 		// a new icon for an entry: multipart with id and icon (a PNG)
-		if !c.admin(w, r) || r.Method != http.MethodPost {
+		if r.Method != http.MethodPost {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
@@ -205,7 +202,7 @@ func (c *catAPI) libraryRoutes(mux *http.ServeMux) {
 			ID         string
 			DeleteFile bool `json:"delete_file"`
 		}
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		if err := c.m.DeleteEntry(in.ID, in.DeleteFile); err != nil {
@@ -220,7 +217,7 @@ func (c *catAPI) libraryRoutes(mux *http.ServeMux) {
 			AppID     string `json:"app_id"`
 			Version   string
 		}
-		if !c.admin(w, r) || !readJSON(w, r, &in) {
+		if !readJSON(w, r, &in) {
 			return
 		}
 		for _, f := range c.st.CatFiles() {
@@ -253,7 +250,7 @@ func formList(s string) []string {
 
 // upload puts one file into the library and, when a catalogue is named, publishes it there. The text fields are the owner's edits.
 func (c *catAPI) upload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost || !c.admin(w, r) {
+	if r.Method != http.MethodPost {
 		return
 	}
 	limit := c.m.MaxFile

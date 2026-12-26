@@ -4,9 +4,7 @@
 package webui
 
 import (
-	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,35 +12,43 @@ import (
 )
 
 func TestAndroidTicket(t *testing.T) {
+	for _, secret := range []string{"", "testsecret"} {
+		t.Setenv("PHECLOUD_ANDROID_SECRET", secret)
+		androidTicketWith(t, secret)
+	}
+	// the bridge (cmd/pheandroid) verifies this exact format; the vector below is checked there too
+	if got := androidTicket("testsecret", "dev1", time.Unix(4102444800, 0)); got != "4102444800.dev1.4a679a441ad63770d91fec16a1c93348e41c7bcd854ddd57271aac26012c2ce1" {
+		t.Fatalf("ticket format changed: %s", got)
+	}
+}
+
+func androidTicketWith(t *testing.T, secret string) {
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
 	a := newAuth(st)
+	mux := newRouter(a)
 	a.androidRoutes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	mk := func(admin bool) *fakeDevice {
-		id, key, err := st.NewDevice("d", admin)
+	mk := func(manage bool) *fakeDevice {
+		id, key, err := st.NewDevice("d", listOf(manage))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return &fakeDevice{id, key, srv}
 	}
-	admin, phone := mk(true), mk(false)
+	laptop, phone := mk(true), mk(false)
 	if code, _ := phone.call(t, "GET", "/phe/android/ticket", nil); code != 403 {
-		t.Fatalf("a non-admin device must be refused: %d", code)
+		t.Fatalf("a device without Android must be refused: %d", code)
 	}
-	t.Setenv("PHECLOUD_ANDROID_SECRET", "")
-	if code, r := admin.call(t, "GET", "/phe/android/ticket", nil); code != 200 || r["configured"] != false {
-		t.Fatalf("unconfigured: %d %v", code, r)
+	code, r := laptop.call(t, "GET", "/phe/android/ticket", nil)
+	if secret == "" {
+		if code != 200 || r["configured"] != false {
+			t.Fatalf("unconfigured: %d %v", code, r)
+		}
+		return
 	}
-	t.Setenv("PHECLOUD_ANDROID_SECRET", "testsecret")
-	code, r := admin.call(t, "GET", "/phe/android/ticket", nil)
 	tk, _ := r["ticket"].(string)
-	if code != 200 || r["configured"] != true || r["path"] != "/android/" || !strings.Contains(tk, ".") {
+	if code != 200 || r["configured"] != true || r["path"] != "/android/" || deviceTicketDev(secret, "android", tk, time.Now()) != laptop.id {
 		t.Fatalf("ticket: %d %v", code, r)
-	}
-	// the bridge (cmd/pheandroid) verifies this exact format; the vector below is checked there too
-	if got := androidTicket("testsecret", time.Unix(4102444800, 0)); got != "4102444800.6f7556a99bf59d268dc8fd61eafb859495275d0209bd9228857115aa9d5a4027" {
-		t.Fatalf("ticket format changed: %s", got)
 	}
 }

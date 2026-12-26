@@ -21,7 +21,7 @@ func (s *session) smsSync(raw []byte) error {
 	res := proto.SMSSyncRes{T: proto.TSMSRes, ID: in.ID}
 	if len(in.Messages) > 500 || len(in.Acks) > 500 {
 		res.Err = "at most 500 messages per sync"
-		return s.c.send(res)
+		return s.reply(res)
 	}
 	st := s.srv.Store
 	// A node shares only what its user switched on: texts and read state when it syncs "sms", the outbound queue when it
@@ -40,7 +40,7 @@ func (s *session) smsSync(raw []byte) error {
 	n, err := st.SMSUpload(s.dev, batch)
 	if err != nil {
 		res.Err = "could not store the messages"
-		return s.c.send(res)
+		return s.reply(res)
 	}
 	res.Accepted = n
 	if n > 0 { // other devices that show SMS (the web app, another phone) fetch the new ones now
@@ -63,7 +63,7 @@ func (s *session) smsSync(raw []byte) error {
 		}
 		res.Pending = append(res.Pending, proto.SMSPending{OutID: m.ID, Number: m.Number, Body: m.Body})
 	}
-	return s.c.send(res)
+	return s.reply(res)
 }
 
 // smsHistory: a phone that syncs SMS (it announced the topic, so its user switched it on) restores the stored messages.
@@ -75,14 +75,14 @@ func (s *session) smsHistory(raw []byte) error {
 	res := proto.SMSHistoryRes{T: proto.TSMSHistoryRes, ID: in.ID, Messages: []proto.SMSStored{}}
 	if !s.nd.has(syncOf, "sms") {
 		res.Err = "this device does not sync SMS"
-		return s.c.send(res)
+		return s.reply(res)
 	}
 	if in.Limit <= 0 || in.Limit > 500 {
 		in.Limit = 500
 	}
 	res.Last = s.srv.Store.SMSMaxID()
 	if in.After < 0 { // only where the history ends now: a device that wants what comes from here on, not what was
-		return s.c.send(res)
+		return s.reply(res)
 	}
 	ms := s.srv.Store.SMSHistory(in.After, in.Limit)
 	for _, m := range ms {
@@ -91,5 +91,5 @@ func (s *session) smsHistory(raw []byte) error {
 	if len(ms) == in.Limit {
 		res.Next = ms[len(ms)-1].ID
 	}
-	return s.c.send(res)
+	return s.reply(res)
 }

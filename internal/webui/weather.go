@@ -54,19 +54,8 @@ func (wa *weatherAPI) config() weather.Config {
 	return cfg
 }
 
-func (wa *weatherAPI) signed(w http.ResponseWriter, r *http.Request) bool {
-	if _, _, ok := wa.a.signedDevice(r); !ok {
-		bad(w, 403, "pair this device first")
-		return false
-	}
-	return true
-}
-
-func (wa *weatherAPI) routes(mux *http.ServeMux) {
+func (wa *weatherAPI) routes(mux *router) {
 	mux.HandleFunc("GET /phe/weather", func(w http.ResponseWriter, r *http.Request) {
-		if !wa.signed(w, r) {
-			return
-		}
 		cfg := wa.config()
 		q := r.URL.Query()
 		var p weather.Place
@@ -91,9 +80,6 @@ func (wa *weatherAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"forecast": f, "place": true})
 	})
 	mux.HandleFunc("GET /phe/weather/places", func(w http.ResponseWriter, r *http.Request) {
-		if !wa.signed(w, r) {
-			return
-		}
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		ps, err := wa.w.Search(ctx, wa.config(), r.URL.Query().Get("q"))
@@ -104,10 +90,6 @@ func (wa *weatherAPI) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"places": ps})
 	})
 	mux.HandleFunc("/phe/weather/config", func(w http.ResponseWriter, r *http.Request) {
-		if !wa.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		cur := wa.config()
 		if r.Method == http.MethodGet {
 			reply(w, 200, map[string]any{"config": cur, "hasKey": cur.Key != "", "canKeepKeys": wa.v != nil, "providers": weather.Providers})

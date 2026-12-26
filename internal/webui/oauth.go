@@ -6,8 +6,8 @@ package webui
 // "Sign in with Google / Microsoft" for the Connections page (docs/connections.md). The operator registers their own OAuth client and gives its id and
 // secret in PHECLOUD_OAUTH_GOOGLE_ID/_SECRET and PHECLOUD_OAUTH_MS_ID/_SECRET; only configured providers are offered.
 //
-//	GET  /phe/oauth/providers   (admin, signed)  [{id, label, kinds}]
-//	POST /phe/oauth/start       (admin, signed)  {provider, kinds, name} -> {url}   the browser is sent to the provider
+//	GET  /phe/oauth/providers   (managing device) [{id, label, kinds}]
+//	POST /phe/oauth/start       (managing device) {provider, kinds, name} -> {url}   the browser is sent to the provider
 //	GET  /phe/oauth/callback    the provider's redirect: ?code&state. No signature here (a redirect cannot carry one): the one-use random `state`
 //	                            made by /start, kept on the server for 10 minutes with the PKCE verifier, is the proof.
 //
@@ -49,12 +49,8 @@ func (o *oauthAPI) redirectURI(r *http.Request) string {
 	return in.Scheme + "://" + in.Host + "/phe/oauth/callback"
 }
 
-func (o *oauthAPI) routes(mux *http.ServeMux) {
+func (o *oauthAPI) routes(mux *router) {
 	mux.HandleFunc("/phe/oauth/providers", func(w http.ResponseWriter, r *http.Request) {
-		if !o.a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		out := []map[string]any{}
 		for _, id := range []string{"google", "microsoft"} {
 			if p := connectors.Providers()[id]; p != nil {
@@ -68,10 +64,7 @@ func (o *oauthAPI) routes(mux *http.ServeMux) {
 			Provider, Name string
 			Kinds          []string
 		}
-		if r.Method != http.MethodPost || !o.a.adminDevice(r) || !readJSON(w, r, &in) {
-			if r.Method == http.MethodPost && !o.a.adminDevice(r) {
-				bad(w, 403, "sign in as the owner")
-			}
+		if r.Method != http.MethodPost || !readJSON(w, r, &in) {
 			return
 		}
 		p := connectors.Providers()[in.Provider]

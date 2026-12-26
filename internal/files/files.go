@@ -49,6 +49,7 @@ type Store struct {
 
 type ticket struct {
 	path string
+	dev  string // the device it was given to
 	exp  time.Time
 }
 
@@ -297,8 +298,8 @@ func token() string {
 }
 
 // Ticket returns a short random token that lets the browser's own media players (which cannot sign requests) read one file for
-// the next 12 hours.
-func (s *Store) Ticket(p string) (string, error) {
+// the next 12 hours. It is the device's own: whoever serves it looks at what that device may do.
+func (s *Store) Ticket(p, dev string) (string, error) {
 	e, err := s.Stat(p)
 	if err != nil {
 		return "", err
@@ -315,26 +316,26 @@ func (s *Store) Ticket(p string) (string, error) {
 			delete(s.tickets, k)
 		}
 	}
-	s.tickets[t] = ticket{e.Path, now.Add(12 * time.Hour)}
+	s.tickets[t] = ticket{e.Path, dev, now.Add(12 * time.Hour)}
 	return t, nil
 }
 
 // TicketFor is Ticket for a path the caller has checked itself (a file of another service, internal/remote).
-func (s *Store) TicketFor(p string) string {
+func (s *Store) TicketFor(p, dev string) string {
 	t := token()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.tickets[t] = ticket{p, time.Now().Add(12 * time.Hour)}
+	s.tickets[t] = ticket{p, dev, time.Now().Add(12 * time.Hour)}
 	return t
 }
 
-// Redeem returns the path a ticket is for.
-func (s *Store) Redeem(t string) (string, bool) {
+// Redeem returns the path a ticket is for and the device it was given to.
+func (s *Store) Redeem(t string) (p, dev string, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v, ok := s.tickets[t]
 	if !ok || time.Now().After(v.exp) {
-		return "", false
+		return "", "", false
 	}
-	return v.path, true
+	return v.path, v.dev, true
 }

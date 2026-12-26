@@ -6,13 +6,13 @@ package webui
 // Owner sign-in for the web app: passkeys (WebAuthn) with a recovery code as the fallback.
 //
 //	GET  /passkey/status                  {owner, passkeys}
-//	POST /passkey/register/begin {code}   an unused ADMIN pairing code (from `phecloud paircode --admin`) allows registering a passkey
+//	POST /passkey/register/begin {code}   an unused pairing code from `phecloud paircode --manage` allows registering a passkey
 //	POST /passkey/register/finish?sid&name   (body: the credential)  -> {dev, key, recovery}   recovery only for the first passkey
 //	POST /passkey/login/begin
 //	POST /passkey/login/finish?sid&name   (body: the assertion)       -> {dev, key}
 //	POST /passkey/recover {code, name}    a recovery code (one use, replaced by a new one) -> {dev, key, recovery}
 //
-// A successful sign-in creates an admin web "device" (id + key, as a pairing would) which the app keeps and uses for the usual
+// A successful sign-in creates a web "device" that can manage and use everything (id + key, as a pairing would) which the app keeps and uses for the usual
 // frame connection: device pairing is unchanged, this is one more way to obtain a device. WebAuthn needs a secure origin
 // (https, or http://localhost) and a host name as the relying party id (not an IP address); PHECLOUD_RP_ID and
 // PHECLOUD_RP_ORIGINS (comma separated) override what is derived from the request.
@@ -37,6 +37,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
@@ -52,7 +53,7 @@ func (o *owner) WebAuthnCredentials() []webauthn.Credential { return o.creds }
 func (o *owner) WebAuthnIcon() string                       { return "" }
 
 type pending struct {
-	authed bool // started by a signed-in admin device (no pairing code)
+	authed bool // started by a signed-in device that can manage (no pairing code)
 	data   *webauthn.SessionData
 	handle []byte
 	code   string
@@ -66,10 +67,15 @@ type auth struct {
 	fail map[string][]time.Time
 	used map[string]time.Time // v2 signatures seen in the last two minutes: each is good for one request
 	lg   *loginState          // name and password sign-in (login.go)
+
+	live   *access.Live                // what devices have running, to cut off when their access changes (gate.go)
+	watch  func()                      // looks for changes made by another process while something runs; nil in tests
+	apiKey func(*http.Request) bool    // checks an API key of the AI gateway (ai.go)
+	lost   []func(string, access.List) // told of every change of a device's access: what isn't in live to cut (browser.go, android.go)
 }
 
 func newAuth(st *store.Store) *auth {
-	return &auth{st: st, sess: map[string]*pending{}, fail: map[string][]time.Time{}, used: map[string]time.Time{}, lg: newLoginState()}
+	return &auth{st: st, sess: map[string]*pending{}, fail: map[string][]time.Time{}, used: map[string]time.Time{}, lg: newLoginState(), live: &access.Live{}}
 }
 
 func (a *auth) wa(r *http.Request) (*webauthn.WebAuthn, error) {
@@ -166,22 +172,15 @@ func (a *auth) failed(r *http.Request) {
 	a.mu.Unlock()
 }
 
-// adminDevice checks that the request is signed (v2, see signedDevice) by an admin device.
-func (a *auth) adminDevice(r *http.Request) bool {
-	_, admin, v2, ok := a.signed(r)
-	return ok && admin && v2
-}
-
-// signedDevice verifies the X-Phe-Auth header of any paired device and returns its id and whether it is an admin.
-//
-// v2 (the web app): "v2.<dev>.<unix ts>.<nonce>.<body>.<hex HMAC-SHA256(device key, v2.dev.ts.nonce.body.METHOD path?query)>",
-// body being the hex SHA-256 of the request body, or "u" for a multipart upload (not read twice). It is good once, within a
-// minute: a header seen on the network cannot be sent again, nor with another body or query. Admin routes take only v2.
-//
-// v1 (the phones, for their own routes): "<dev>.<unix ts>.<hex HMAC-SHA256(device key, dev.ts.METHOD path)>", within a minute.
-func (a *auth) signedDevice(r *http.Request) (id string, admin, ok bool) {
-	id, admin, _, ok = a.signed(r)
-	return id, admin, ok
+// managing says whether a request comes, signed for this once, from a device that can manage Cloud Companion. The gate (gate.go)
+// asks that for the routes that need it; this is for the one that takes a pairing code as well.
+func (a *auth) managing(r *http.Request) bool {
+	dev, v2, ok := a.signed(r)
+	if !ok || !v2 {
+		return false
+	}
+	l, err := a.st.Access(dev)
+	return err == nil && l.Manage
 }
 
 type bodyKey struct{}
@@ -204,22 +203,29 @@ func keepSignedBody(h http.Handler) http.Handler {
 	})
 }
 
-func (a *auth) signed(r *http.Request) (id string, admin, v2, ok bool) {
+// signed verifies the X-Phe-Auth header of a paired device and returns its id, and whether the signature is v2.
+//
+// v2 (the web app): "v2.<dev>.<unix ts>.<nonce>.<body>.<hex HMAC-SHA256(device key, v2.dev.ts.nonce.body.METHOD path?query)>",
+// body being the hex SHA-256 of the request body, or "u" for a multipart upload (not read twice). It is good once, within a
+// minute: a header seen on the network cannot be sent again, nor with another body or query. Some routes take only v2.
+//
+// v1 (the phones, for their own routes): "<dev>.<unix ts>.<hex HMAC-SHA256(device key, dev.ts.METHOD path)>", within a minute.
+func (a *auth) signed(r *http.Request) (id string, v2, ok bool) {
 	parts := strings.Split(r.Header.Get("X-Phe-Auth"), ".")
 	v2 = len(parts) == 6 && parts[0] == "v2"
 	if !v2 && len(parts) != 3 {
-		return "", false, false, false
+		return "", false, false
 	}
 	if v2 {
 		parts = parts[1:]
 	}
 	ts, err := strconv.ParseInt(parts[1], 10, 64)
 	if err != nil || time.Since(time.Unix(ts, 0)).Abs() > time.Minute {
-		return "", false, false, false
+		return "", false, false
 	}
-	key, adm, err := a.st.Key(parts[0])
+	key, _, err := a.st.Key(parts[0])
 	if err != nil {
-		return "", false, false, false
+		return "", false, false
 	}
 	m := hmac.New(sha256.New, key)
 	if !v2 {
@@ -227,25 +233,25 @@ func (a *auth) signed(r *http.Request) (id string, admin, v2, ok bool) {
 	} else {
 		nonce, body := parts[2], parts[3]
 		if len(nonce) < 16 || len(nonce) > 64 {
-			return "", false, false, false
+			return "", false, false
 		}
 		if body == "u" {
 			if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-				return "", false, false, false
+				return "", false, false
 			}
 		} else {
 			b, kept := r.Context().Value(bodyKey{}).([]byte)
 			if !kept { // not through Handler (a test): read it here, for the handler to read again
 				var err error
 				if b, err = io.ReadAll(io.LimitReader(r.Body, 1<<20+1)); err != nil || len(b) > 1<<20 {
-					return "", false, false, false
+					return "", false, false
 				}
 				r.Body.Close()
 				r.Body = io.NopCloser(bytes.NewReader(b))
 			}
 			h := sha256.Sum256(b)
 			if !hmac.Equal([]byte(hex.EncodeToString(h[:])), []byte(body)) {
-				return "", false, false, false
+				return "", false, false
 			}
 		}
 		target := r.URL.EscapedPath()
@@ -256,12 +262,12 @@ func (a *auth) signed(r *http.Request) (id string, admin, v2, ok bool) {
 	}
 	sig := parts[len(parts)-1]
 	if !hmac.Equal([]byte(hex.EncodeToString(m.Sum(nil))), []byte(sig)) {
-		return "", false, false, false
+		return "", false, false
 	}
 	if v2 && !a.once(sig) {
-		return "", false, false, false
+		return "", false, false
 	}
-	return parts[0], adm, v2, true
+	return parts[0], v2, true
 }
 
 // once records a v2 signature and says whether it was new. Signatures older than two minutes are past their timestamp check
@@ -298,12 +304,12 @@ func bad(w http.ResponseWriter, code int, msg string) {
 	reply(w, code, map[string]string{"error": msg})
 }
 
-// device makes the admin web device a sign-in ends with and answers {dev, key}; it returns the device's id ("" on failure).
+// device makes the web device a sign-in ends with (it manages, and has everything) and answers {dev, key}; it returns the device's id ("" on failure).
 func (a *auth) device(w http.ResponseWriter, name string, extra map[string]any) string {
 	if name = strings.TrimSpace(name); name == "" || len(name) > 40 {
 		name = "Web browser"
 	}
-	id, key, err := a.st.NewDevice(name, true)
+	id, key, err := a.st.NewDevice(name, access.Everything())
 	if err != nil {
 		bad(w, 500, "could not create a device")
 		return ""
@@ -316,7 +322,7 @@ func (a *auth) device(w http.ResponseWriter, name string, extra map[string]any) 
 	return id
 }
 
-func (a *auth) routes(mux *http.ServeMux) {
+func (a *auth) routes(mux *router) {
 	mux.HandleFunc("/passkey/status", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"owner": a.st.OwnerExists(), "passkeys": len(a.st.Passkeys())})
 	})
@@ -331,10 +337,10 @@ func (a *auth) routes(mux *http.ServeMux) {
 			return
 		}
 		code := strings.ToUpper(strings.TrimSpace(in.Code))
-		authed := a.adminDevice(r)
-		if !authed && !a.st.CheckAdminCode(code) && !a.st.CheckFirstCode(code) {
+		authed := a.managing(r)
+		if !authed && !a.st.CheckManageCode(code) && !a.st.CheckFirstCode(code) {
 			a.failed(r)
-			bad(w, 403, "that code did not work: use the first-start code from the server log (`docker logs phe-cloud`), or an unused admin code from `phecloud paircode --admin`")
+			bad(w, 403, "that code did not work: use the first-start code from the server log (`docker logs phe-cloud`), or an unused one from `phecloud paircode --manage`")
 			return
 		}
 		wa, err := a.wa(r)
@@ -385,11 +391,11 @@ func (a *auth) routes(mux *http.ServeMux) {
 			return
 		}
 		if p.authed {
-			if !a.adminDevice(r) {
+			if !a.managing(r) {
 				bad(w, 403, "sign in again")
 				return
 			}
-		} else if err := a.st.ConsumeAdminCode(p.code); err != nil && a.st.ConsumeFirstCode(p.code) != nil {
+		} else if err := a.st.ConsumeManageCode(p.code); err != nil && a.st.ConsumeFirstCode(p.code) != nil {
 			a.failed(r)
 			bad(w, 403, "the code was used or expired")
 			return
@@ -399,23 +405,19 @@ func (a *auth) routes(mux *http.ServeMux) {
 			bad(w, 500, "could not store the passkey")
 			return
 		}
-		if p.authed { // a signed-in admin adds a passkey: no new device, no new recovery code
+		if p.authed { // a signed-in device adds a passkey: no new device, no new recovery code
 			reply(w, 200, map[string]any{"ok": true, "recovery": rec})
 			return
 		}
 		a.device(w, "Web browser", map[string]any{"recovery": rec})
 	})
 	mux.HandleFunc("/passkey/list", func(w http.ResponseWriter, r *http.Request) {
-		if !a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
-			return
-		}
 		reply(w, 200, map[string]any{"passkeys": a.st.PasskeyList(), "owner": a.st.OwnerExists()})
 	})
 	mux.HandleFunc("/passkey/remove", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ ID string }
-		if r.Method != http.MethodPost || !a.adminDevice(r) || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
-			bad(w, 403, "sign in as the owner")
+		if r.Method != http.MethodPost || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
+			bad(w, 400, "bad request")
 			return
 		}
 		if err := a.st.RemovePasskey(in.ID); err != nil {
@@ -425,8 +427,8 @@ func (a *auth) routes(mux *http.ServeMux) {
 		reply(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/passkey/recovery", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || !a.adminDevice(r) {
-			bad(w, 403, "sign in as the owner")
+		if r.Method != http.MethodPost {
+			bad(w, 405, "use POST")
 			return
 		}
 		code, err := a.st.RegenerateRecovery()

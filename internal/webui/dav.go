@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/files"
 	"github.com/phorepoc/cloud-companion/internal/remote"
 	"github.com/phorepoc/cloud-companion/internal/store"
@@ -347,8 +348,17 @@ func (w *pipeWriter) Write(b []byte) (int, error) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
+// davLevel is what a WebDAV request needs of a login's access to files. What isn't known to only read is taken as a change.
+func davLevel(method string) access.Level {
+	switch method {
+	case "GET", "HEAD", "OPTIONS", "PROPFIND":
+		return access.Read
+	}
+	return access.Change
+}
+
 // davRoutes serves /dav/ to phone logins. Wrong passwords slow down: one second more for each in a row from an address, up to 30.
-func (f *filesAPI) davRoutes(mux *http.ServeMux) {
+func (f *filesAPI) davRoutes(mux *router) {
 	h := &webdav.Handler{
 		Prefix:     davPrefix,
 		FileSystem: &davFS{f: f, local: webdav.Dir(f.fs.Dir)},
@@ -379,6 +389,13 @@ func (f *filesAPI) davRoutes(mux *http.ServeMux) {
 		mu.Lock()
 		delete(fails, ip)
 		mu.Unlock()
+		w, r, done, no := f.a.holdFor(w, r, access.LoginPrefix+u, func(string) (access.List, error) { return f.st.LoginAccess(u), nil },
+			func(l access.List) *access.Refusal { return l.CheckLogin(access.Files, davLevel(r.Method)) })
+		defer done()
+		if no != nil {
+			http.Error(w, no.Msg, http.StatusForbidden)
+			return
+		}
 		if f.fs.MaxFile > 0 && r.Method == "PUT" && r.ContentLength > f.fs.MaxFile {
 			http.Error(w, "too large", http.StatusRequestEntityTooLarge)
 			return

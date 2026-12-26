@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/davhub"
 	fakehub "github.com/phorepoc/cloud-companion/internal/fakes/hub"
 	"github.com/phorepoc/cloud-companion/internal/store"
@@ -25,11 +26,11 @@ func TestMailFiles(t *testing.T) {
 	defer hubSrv.Close()
 	hub := &davhub.Client{URL: hubSrv.URL, Owner: fakehub.Owner, Token: fakehub.Token, HTTP: http.DefaultClient}
 	st := store.OpenTest(t)
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	(&mailAPI{a: newAuth(st), hub: hub}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	id, key, err := st.NewDevice("phone", false)
+	id, key, err := st.NewDevice("phone", access.Ordinary())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +134,7 @@ func TestMailFiles(t *testing.T) {
 		t.Errorf("more files than a message may carry: %d", code)
 	}
 	// without a hub there is nothing to read
-	mux2 := http.NewServeMux()
+	mux2 := newRouter(newAuth(st))
 	(&mailAPI{a: newAuth(st), hub: nil}).routes(mux2)
 	srv2 := httptest.NewServer(mux2)
 	defer srv2.Close()

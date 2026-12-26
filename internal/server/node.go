@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -48,6 +49,8 @@ func syncOf(n *nodeState) []string { return n.sync }
 type cmdWait struct {
 	from *session
 	id   int
+	to   string
+	need access.Need
 	t    *time.Timer
 }
 
@@ -98,7 +101,7 @@ func (s *session) node(raw []byte) error {
 	return nil
 }
 
-// nodes lists the devices this one may reach (mayReach: an admin reaches all, others only their own), with what each allows.
+// nodes lists the devices this one may reach (itself, and the others with access to them), with what each allows.
 func (s *session) nodes() error {
 	devs, err := s.srv.Store.List()
 	if err != nil {
@@ -113,12 +116,12 @@ func (s *session) nodes() error {
 	s.srv.reg.mu.Unlock()
 	out := proto.NodeList{T: proto.TNodeList}
 	for _, d := range devs {
-		if d.Revoked || !(s.admin || d.ID == s.dev) {
+		if d.Revoked || s.may().Reach(s.dev, d.ID) != nil {
 			continue
 		}
 		ni := proto.NodeInfo{Dev: d.ID, Name: d.Name, Self: d.ID == s.dev, Seen: d.Seen}
 		if n, ok := saved[d.ID]; ok {
-			ni.Caps, ni.Sync, ni.Info = n.Caps, n.Sync, n.Info
+			ni.Caps, ni.Sync, ni.Info = runs(n.Caps, d.Access), n.Sync, n.Info
 		}
 		if ses := online[d.ID]; ses != nil {
 			ni.Online = true
@@ -126,7 +129,15 @@ func (s *session) nodes() error {
 		out.List = append(out.List, ni)
 	}
 	sort.Slice(out.List, func(i, j int) bool { return out.List[i].Name < out.List[j].Name })
-	return s.c.send(out)
+	return s.reply(out)
+}
+
+// runs leaves the commands a device may still run: not those of a kind that is off for it.
+func runs(caps []string, l access.List) []string {
+	return slices.DeleteFunc(slices.Clone(caps), func(c string) bool {
+		_, at := access.Cap(c)
+		return at.Check(l) != nil
+	})
 }
 
 // cmd carries a command to the target device's session that announced the cap; the result comes back through cmdRes.
@@ -139,13 +150,18 @@ func (s *session) cmd(raw []byte) error {
 	if !validName(c.Cap) {
 		return fail(errUnknownCap.Error())
 	}
-	if !(s.admin || c.To == s.dev) {
-		return fail("this device may not control that one")
+	from, at := access.Cap(c.Cap)
+	r := s.may().Reach(s.dev, c.To)
+	if r == nil {
+		r = from.Check(s.may())
+	}
+	if r != nil {
+		return s.refuse(proto.TCmd, raw, r)
 	}
 	var target *session
 	s.srv.reg.mu.Lock()
 	for _, ses := range s.srv.reg.live {
-		if ses.dev == c.To && ses.nd.has(capsOf, c.Cap) {
+		if ses.dev == c.To && ses.nd.has(capsOf, c.Cap) && at.Check(ses.may()) == nil {
 			target = ses
 			break
 		}
@@ -161,7 +177,7 @@ func (s *session) cmd(raw []byte) error {
 	}
 	t.next++
 	id := t.next
-	w := cmdWait{from: s, id: c.ID}
+	w := cmdWait{from: s, id: c.ID, to: c.To, need: from}
 	w.t = time.AfterFunc(CmdTimeout, func() {
 		if s.srv.takeCmd(id) != nil {
 			s.c.send(proto.CmdRes{T: proto.TCmdRes, ID: c.ID, Err: "no answer from the device"})
@@ -202,14 +218,21 @@ func (s *session) cmdRes(raw []byte) error {
 	if w == nil {
 		return nil // timed out, or not ours: nothing to answer
 	}
-	r.T, r.ID = proto.TCmdRes, w.id
+	no := w.from.may().Reach(w.from.dev, w.to)
+	if no == nil {
+		no = w.need.Check(w.from.may())
+	}
+	if no != nil { // switched off while the command ran: its result isn't told any more
+		return w.from.c.send(proto.CmdRes{T: proto.TCmdRes, ID: w.id, Err: no.Msg, Code: access.Code})
+	}
+	r.T, r.ID, r.Code = proto.TCmdRes, w.id, ""
 	return w.from.c.send(r)
 }
 
 // Publish pushes an event to every connected device that syncs the topic (dev "" = every device; else that device only).
-// A device gets a topic's events when it announced the topic; "nodes" (devices changing what they allow) goes to everyone.
-// Publish sends an event to the devices that sync [topic], or allow it when [topic] is a command name (work for that
-// command, such as texts waiting to be sent for "sms.send").
+// A device gets a topic's events when it announced the topic (or, when the topic is a command name such as "sms.send", when it
+// allows that command: work waits for it) and its access list allows them. "nodes" (devices changing what they allow) needs no
+// announcement.
 func (s *Server) Publish(dev, topic, kind string, data map[string]any) {
 	s.publish(dev, nil, topic, kind, data)
 }
@@ -220,7 +243,7 @@ func (s *Server) PublishOthers(dev, topic, kind string, data map[string]any) {
 	s.reg.mu.Lock()
 	var out []*session
 	for _, ses := range s.reg.live {
-		if ses.dev != dev && ses.nd.has(syncOf, topic) {
+		if ses.dev != dev && ses.nd.has(syncOf, topic) && ses.hears(topic, data) {
 			out = append(out, ses)
 		}
 	}
@@ -240,7 +263,7 @@ func (s *Server) publish(dev string, skip *session, topic, kind string, data map
 	s.reg.mu.Lock()
 	var out []*session
 	for _, ses := range s.reg.live {
-		if ses != skip && (dev == "" || ses.dev == dev) && (topic == "nodes" || ses.nd.has(syncOf, topic) || ses.nd.has(capsOf, topic)) {
+		if ses != skip && (dev == "" || ses.dev == dev) && (topic == "nodes" || ses.nd.has(syncOf, topic) || ses.nd.has(capsOf, topic)) && ses.hears(topic, data) {
 			out = append(out, ses)
 		}
 	}
@@ -250,12 +273,13 @@ func (s *Server) publish(dev string, skip *session, topic, kind string, data map
 	}
 }
 
-// Online says whether a device has a live session that allows the cap ("" = any session).
+// Online says whether a device has a live session that allows the cap ("" = any session), as does its access list.
 func (s *Server) Online(dev, cap string) bool {
 	s.reg.mu.Lock()
 	defer s.reg.mu.Unlock()
+	_, at := access.Cap(cap)
 	for _, ses := range s.reg.live {
-		if ses.dev == dev && (cap == "" || ses.nd.has(capsOf, cap)) {
+		if ses.dev == dev && (cap == "" || ses.nd.has(capsOf, cap) && at.Check(ses.may()) == nil) {
 			return true
 		}
 	}

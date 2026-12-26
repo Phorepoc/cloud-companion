@@ -74,22 +74,108 @@ func env(k, d string) string {
 	return d
 }
 
-// Ticket is "<expiry unix>.<hex hmac>"; phecloud mints it for a signed-in user (internal/webui/android.go), the bridge only verifies.
-func ticketOK(t string) bool {
-	if secret == "" {
-		return false
+// A ticket is "<expiry unix>.<device>.<hex hmac>"; phecloud mints it for a device that may use Android (internal/webui/android.go),
+// the bridge only verifies. use tells a ticket for the stream ("android") from the order to end one ("androidcut").
+func ticketOK(use, t string) (dev string, exp time.Time, ok bool) {
+	p := strings.Split(t, ".")
+	if secret == "" || len(p) != 3 || p[1] == "" {
+		return "", exp, false
 	}
-	i := strings.IndexByte(t, '.')
-	if i < 0 {
-		return false
-	}
-	exp, err := strconv.ParseInt(t[:i], 10, 64)
-	if err != nil || time.Now().Unix() > exp {
-		return false
+	n, err := strconv.ParseInt(p[0], 10, 64)
+	if err != nil || time.Now().Unix() > n {
+		return "", exp, false
 	}
 	m := hmac.New(sha256.New, []byte(secret))
-	m.Write([]byte("android." + t[:i]))
-	return hmac.Equal([]byte(hex.EncodeToString(m.Sum(nil))), []byte(t[i+1:]))
+	m.Write([]byte(use + "." + p[0] + "." + p[1]))
+	return p[1], time.Unix(n, 0), hmac.Equal([]byte(hex.EncodeToString(m.Sum(nil))), []byte(p[2]))
+}
+
+// viewer is one page's stream and how long its ticket lasts: the page sends a new one before it ends.
+type viewer struct {
+	dev  string
+	exp  time.Time // of the ticket it came in with
+	end  func(why string)
+	last *time.Timer
+}
+
+// gate keeps who is watching, and which devices were cut off: their tickets up to a time are no good any more.
+var gate = struct {
+	sync.Mutex
+	on  map[*viewer]bool
+	cut map[string]time.Time
+}{on: map[*viewer]bool{}, cut: map[string]time.Time{}}
+
+const (
+	noTicket = "This device can't use Android."
+	ranOut   = "The connection to Android ended. Reload this page to go on."
+)
+
+// admit lets a viewer in with a ticket; end is called when the ticket runs out or the device is cut off.
+func admit(t string, end func(why string)) *viewer {
+	dev, exp, ok := ticketOK("android", t)
+	gate.Lock()
+	defer gate.Unlock()
+	if !ok || !exp.After(gate.cut[dev]) {
+		return nil
+	}
+	v := &viewer{dev: dev, exp: exp, end: end}
+	v.last = time.AfterFunc(time.Until(exp)+time.Second, func() { end(ranOut) })
+	gate.on[v] = true
+	return v
+}
+
+// renew takes the page's next ticket; one that is no good changes nothing, so the stream ends with the last good one.
+func (v *viewer) renew(t string) {
+	dev, exp, ok := ticketOK("android", t)
+	gate.Lock()
+	defer gate.Unlock()
+	if ok && dev == v.dev && gate.on[v] && exp.After(gate.cut[dev]) {
+		v.last.Reset(time.Until(exp) + time.Second)
+	}
+}
+
+// hold keeps a viewer while Android starts, which can take longer than a ticket lasts: nothing is shown and its messages aren't read
+// yet. A device that is cut off ends it all the same. begin counts again, with time for the page's next ticket.
+func (v *viewer) hold() { v.last.Stop() }
+func (v *viewer) begin() {
+	v.last.Reset(max(time.Until(v.exp)+time.Second, renewWithin))
+}
+
+// renewWithin is more than the pause between two tickets of the page (40 s, web/src/pages/AndroidPage.vue).
+var renewWithin = time.Minute
+
+func (v *viewer) leave() {
+	v.last.Stop()
+	gate.Lock()
+	delete(gate.on, v)
+	gate.Unlock()
+}
+
+// handleCut ends a device's stream: Android was switched off for it, or it was signed out.
+func handleCut(w http.ResponseWriter, r *http.Request) {
+	b, _ := io.ReadAll(io.LimitReader(r.Body, 1024))
+	dev, exp, ok := ticketOK("androidcut", string(b))
+	if r.Method != http.MethodPost || !ok {
+		http.Error(w, "forbidden", 403)
+		return
+	}
+	gate.Lock()
+	for d, t := range gate.cut {
+		if time.Now().After(t) {
+			delete(gate.cut, d) // the tickets it was for have run out
+		}
+	}
+	gate.cut[dev] = exp
+	var out []*viewer
+	for v := range gate.on {
+		if v.dev == dev {
+			out = append(out, v)
+		}
+	}
+	gate.Unlock()
+	for _, v := range out {
+		v.end(noTicket)
+	}
 }
 
 func adb(args ...string) *exec.Cmd {
@@ -128,6 +214,7 @@ func main() {
 	})
 	mux.HandleFunc("/apk", handleAPK)
 	mux.HandleFunc("/fdroid", handleFDroid)
+	mux.HandleFunc("/cut", handleCut)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	addr := env("PHE_ANDROID_ADDR", ":8090")
 	go func() {
@@ -149,8 +236,11 @@ func main() {
 	log.Fatal(http.ListenAndServe(addr, mux))
 }
 
+const tookOver = "Another viewer took over this Android."
+
 func handleWS(w http.ResponseWriter, r *http.Request) {
-	if !ticketOK(r.URL.Query().Get("t")) {
+	// refused before the socket is opened; let in for real once there is something to end
+	if _, _, ok := ticketOK("android", r.URL.Query().Get("t")); !ok {
 		http.Error(w, "forbidden", 403)
 		return
 	}
@@ -162,12 +252,19 @@ func handleWS(w http.ResponseWriter, r *http.Request) {
 	c.SetReadLimit(1 << 17)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	var replaced atomic.Bool
+	var why atomic.Value // what ended it, for the page
+	end := func(s string) { why.CompareAndSwap(nil, s); cancel() }
+	v := admit(r.URL.Query().Get("t"), end)
+	if v == nil {
+		c.Close(websocket.StatusPolicyViolation, noTicket)
+		return
+	}
+	defer v.leave()
 	active.Lock() // one viewer at a time: a new one replaces the old
 	if active.cancel != nil {
 		active.cancel()
 	}
-	active.cancel = func() { replaced.Store(true); cancel() }
+	active.cancel = func() { end(tookOver) }
 	active.Unlock()
 	viewers.Add(1)
 	defer func() { viewers.Add(-1); touchViewer() }()
@@ -177,15 +274,17 @@ func handleWS(w http.ResponseWriter, r *http.Request) {
 		defer cc()
 		c.Write(cx, websocket.MessageText, m)
 	}
+	v.hold()
 	if err := ensureDevice(ctx, notify); err != nil {
 		if ctx.Err() == nil {
 			log.Println("device:", err)
 			c.Close(websocket.StatusInternalError, trunc(err.Error(), 100))
-		} else if replaced.Load() {
-			c.Close(websocket.StatusPolicyViolation, "Another viewer took over this Android.")
+		} else if s, _ := why.Load().(string); s != "" {
+			c.Close(websocket.StatusPolicyViolation, s)
 		}
 		return
 	}
+	v.begin()
 	q := r.URL.Query()
 	size := q.Get("size")
 	if vw, err1 := strconv.ParseFloat(q.Get("vw"), 64); err1 == nil {
@@ -195,18 +294,19 @@ func handleWS(w http.ResponseWriter, r *http.Request) {
 			size = "1280" // the stream of a large display is scaled down to this long edge unless the page asks for more
 		}
 	}
-	if err := session(ctx, c, size, q.Get("fps"), q.Get("kbps"), q.Get("codec"), q.Get("audio") != "0", r.Context()); err != nil && ctx.Err() == nil {
+	if err := session(ctx, c, size, q.Get("fps"), q.Get("kbps"), q.Get("codec"), q.Get("audio") != "0", r.Context(), v); err != nil && ctx.Err() == nil {
 		log.Println("session:", err)
 		dev.Lock()
 		dev.ready = false // the device may have been stopped behind our back: check again next time
 		dev.Unlock()
 		c.Close(websocket.StatusInternalError, trunc(err.Error(), 100))
 	}
-	if replaced.Load() {
+	if s, _ := why.Load().(string); s != "" {
 		cx, cc := context.WithTimeout(r.Context(), 3*time.Second)
-		c.Write(cx, websocket.MessageText, []byte(`{"t":"bye","reason":"Another viewer took over this Android."}`)) // a proxy may drop the close reason: say it in a message too
+		bye, _ := json.Marshal(map[string]string{"t": "bye", "reason": s})
+		c.Write(cx, websocket.MessageText, bye) // a proxy may drop the close reason: say it in a message too
 		cc()
-		c.Close(websocket.StatusPolicyViolation, "Another viewer took over this Android.")
+		c.Close(websocket.StatusPolicyViolation, s)
 	}
 }
 
@@ -225,7 +325,7 @@ func num(s string, d, lo, hi int) int {
 	return v
 }
 
-func session(ctx context.Context, ws *websocket.Conn, size, fps, kbps, codec string, wantAudio bool, reqCtx context.Context) error {
+func session(ctx context.Context, ws *websocket.Conn, size, fps, kbps, codec string, wantAudio bool, reqCtx context.Context, who *viewer) error {
 	if codec != "vp8" && codec != "vp9" {
 		codec = "h264"
 	}
@@ -538,6 +638,8 @@ func session(ctx context.Context, ws *websocket.Conn, size, fps, kbps, codec str
 			case "ping":
 				r, _ := json.Marshal(map[string]any{"t": "pong", "ts": m.TS})
 				wsend(websocket.MessageText, r)
+			case "ticket": // the page renews its ticket
+				who.renew(m.S)
 			case "touch": // a: 0 down, 1 up, 2 move; x, y in 0..1
 				mu.Lock()
 				w, h := width, height

@@ -16,9 +16,9 @@ import (
 	"time"
 )
 
-// The first-owner code: a fresh server ("uninitialised": no owner, no passkey and no admin device) makes one code at start and prints it in its log.
-// Whoever holds it registers the first owner, either as the web app's first passkey or by pairing the first client device (which is then the admin,
-// as every first paired device is). It is valid until it is used, single use, and gone for good as soon as the server is initialised. Only a salted
+// The first-owner code: a fresh server ("uninitialised": no owner, no passkey and no device that can manage) makes one code at start and prints it in its log.
+// Whoever holds it registers the first owner, either as the web app's first passkey or by pairing the first client device (which then manages the server,
+// as every first paired device does). It is valid until it is used, single use, and gone for good as soon as the server is initialised. Only a salted
 // SHA-256 of it is stored. PHECLOUD_FIRST_OWNER_CODE lets the operator choose it; that one is never printed.
 
 type queryer interface {
@@ -26,9 +26,9 @@ type queryer interface {
 	Exec(q string, args ...any) (sql.Result, error)
 }
 
-// registered counts who has been registered: owners, passkeys and admin devices.
+// registered counts who has been registered: owners, passkeys and devices that can manage.
 func registered(q queryer) (n int, err error) {
-	err = q.QueryRow(`SELECT (SELECT COUNT(*) FROM owner)+(SELECT COUNT(*) FROM passkeys)+(SELECT COUNT(*) FROM devices WHERE admin=1)`).Scan(&n)
+	err = q.QueryRow(`SELECT (SELECT COUNT(*) FROM owner)+(SELECT COUNT(*) FROM passkeys)+(SELECT COUNT(*) FROM devices WHERE manage=1)`).Scan(&n)
 	return n, err
 }
 
@@ -38,13 +38,13 @@ func uninitialised(q queryer) bool {
 	return err == nil && n == 0 // when unsure, behave as initialised: no first-owner code works
 }
 
-// Owned reports whether the server has an owner, a passkey or an admin device; an error when the database can't say.
+// Owned reports whether the server has an owner, a passkey or a device that can manage; an error when the database can't say.
 func (s *Store) Owned() (bool, error) {
 	n, err := registered(s.db)
 	return n > 0, err
 }
 
-// Uninitialised reports whether the server has no owner, no passkey and no admin device yet.
+// Uninitialised reports whether the server has no owner, no passkey and no device that can manage yet.
 func (s *Store) Uninitialised() bool { return uninitialised(s.db) }
 
 // normCode makes the comparison forgiving about case, dashes and spaces (like the recovery code).
@@ -169,7 +169,7 @@ func FirstStart(st *Store, envCode, webURL string, out io.Writer, log *slog.Logg
 	if !st.Uninitialised() {
 		st.ClearFirstCode()
 		if envCode != "" {
-			log.Warn("PHECLOUD_FIRST_OWNER_CODE is ignored: this server already has an owner; remove the setting (more admins: `phecloud paircode --admin`)")
+			log.Warn("PHECLOUD_FIRST_OWNER_CODE is ignored: this server already has an owner; remove the setting (another device that can manage it: `phecloud paircode --manage`)")
 		}
 		return nil
 	}
@@ -198,7 +198,7 @@ func FirstStart(st *Store, envCode, webURL string, out io.Writer, log *slog.Logg
 		line("        "+code)+
 		line("")+
 		line("Valid until it is used (once). A restart makes a new code, until the")+
-		line("first owner exists. A phone may also pair with it and becomes the admin.")+
+		line("first owner exists. A phone that pairs with it can manage this server.")+
 		bar+"\n")
 	return nil
 }
