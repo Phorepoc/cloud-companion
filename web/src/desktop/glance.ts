@@ -4,9 +4,10 @@
 // The short summaries the desktop shows at a glance, in the Events panel and in the desktop widgets: the calendar around today,
 // unread mail and the latest chats. Each loader throws a readable error; `quiet` turns "not set up" into one muted line.
 
+import { may } from '../access'
 import { apiCall, hubCall } from '../cloud'
 import { addDays, toDate, ymd } from '../dates'
-import type { CalendarEvent, Contact, MailItem, SmsConversation } from '../proto'
+import type { AgentChat, CalendarEvent, Contact, MailItem, SmsConversation } from '../proto'
 import { pickInboxes, mergeNewest } from './inboxes'
 
 const NOT_SET_UP = /not set up|not configured/i
@@ -52,8 +53,14 @@ export async function loadContacts(): Promise<Contact[]> {
 
 /** The `n` most recent conversations. */
 export async function loadChats(n = 3): Promise<SmsConversation[]> {
-  const j: { conversations?: SmsConversation[] } = await apiCall('GET', '/sms/conversations')
-  return [...(j.conversations || [])].sort((a, b) => b.last_ts - a.last_ts).slice(0, n)
+  const [j, k]: [{ conversations?: SmsConversation[] }, { chats: AgentChat[] }] = await Promise.all([
+    may('sms') ? apiCall('GET', '/sms/conversations') : {},
+    may('ai') ? apiCall('GET', '/phe/agents/chats').catch(() => ({ chats: [] })) : { chats: [] },
+  ])
+  // the agents stand among them (docs/agents.md)
+  const own = k.chats.filter((c) => !c.archived && c.last).map((c) => ({ key: 'agent-' + c.id, number: c.name, name: c.name, last: c.last, last_ts: c.last_ts,
+    last_dir: c.last_role === 'user' ? 'out' as const : 'in' as const, count: 0, devices: [], last_failed: false }))
+  return [...(j.conversations || []), ...own].sort((a, b) => b.last_ts - a.last_ts).slice(0, n)
 }
 
 /** "now", "5 min", "3 h", or the date, for a Unix time in seconds. */

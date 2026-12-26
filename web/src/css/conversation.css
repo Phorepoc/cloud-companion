@@ -1,0 +1,31 @@
+/* Copyright The Phorepoc Authors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * A conversation: its bubbles and the field to write in. The parts that draw one (ChatsPage, AgentThread, ChatComposer) take it as their
+ * scoped style, so it is the same for a person and an agent.
+ */
+.ph-chats__thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* the conversation: bubbles as Quasar/Examples Messaging (q-chat-message in the Etesian theme), newest at the bottom */
+.ph-msgs { flex: 1; min-height: 0; list-style: none; margin: 0; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.ph-msgs > :first-child { margin-top: auto; }
+.ph-msgs li { display: flex; flex-direction: column; gap: 2px; max-width: min(80%, 560px); }
+.ph-in { align-self: flex-start; }
+.ph-out { align-self: flex-end; align-items: flex-end; }
+.ph-bubble { display: flex; flex-direction: column; gap: 2px; padding: 7px 11px; border-radius: 12px; background: var(--hd-surface-card, var(--hd-c-surface)); color: var(--hd-surface-card-fg, var(--hd-c-fg));
+  box-shadow: 0 0 0 1px var(--hd-c-divider); font: 400 var(--hd-font-size-default)/1.35 var(--hd-font-family-base); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ph-in .ph-bubble { border-bottom-left-radius: 0; }
+.ph-out .ph-bubble { background: #268CE1; color: #fff; box-shadow: none; border-bottom-right-radius: 0; }
+.ph-stamp { font-size: var(--hd-font-size-xsmall); opacity: .75; white-space: nowrap; }
+.ph-state { font-size: var(--hd-font-size-xsmall); color: var(--hd-c-fg-secondary); }
+.ph-state.is-failed { color: var(--ph-negative); }
+/* the composer strip: the light N9 toolbar (dark in dark mode), a dark rounded field, a grey lit squircle Send */
+.ph-chats__compose { position: relative; z-index: auto; flex: none; }
+.ph-chats__compose .q-toolbar { gap: 8px; padding: 6px 8px; min-height: 56px; align-items: center; }
+.ph-chats__field :deep(.q-field__control) { min-height: 38px; border-radius: 12px; background: #222; color: #fff; }
+.ph-chats__field :deep(.q-field__control::before) { border-color: rgba(0,0,0,.6) !important; border-radius: 12px; }
+.ph-chats__field :deep(.q-field__native) { color: #fff; }
+.ph-chats__field :deep(.q-field__native::placeholder) { color: #9a9a9a; opacity: 1; }
+.ph-chats__ro { margin: 0; padding: 0 8px; font-size: var(--hd-font-size-small); }
+.ph-chats__send.q-btn { --hd-sq-size: 44px; --hd-sq-fill: linear-gradient(#A6A6A8, #858587 50%, #6C6C6E); --hd-sq-ring: rgba(0,0,0,.3); color: #fff; width: 53px; min-width: 53px; height: 44px; }
+.ph-chats__send.q-btn .q-btn__content { position: relative; z-index: 1; }
+.ph-chats__send.q-btn.disabled { opacity: .55 !important; }

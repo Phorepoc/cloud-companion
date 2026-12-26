@@ -17,7 +17,7 @@ export interface Widget { id: string; kind: WidgetKind; x: number; y: number; op
 export const CELL = 90 // px per grid cell
 export const MARGIN = 24 // px from the top-left of the desktop area to cell 0,0
 
-export interface WidgetInfo { label: string; group: string; w: number; h: number; needs?: Kind }
+export interface WidgetInfo { label: string; group: string; w: number; h: number; needs?: Kind | Kind[] }
 /** The kinds, in the order the Add widgets sheet lists them; sizes in cells. */
 export const KINDS: Record<WidgetKind, WidgetInfo> = {
   'clock-digital': { label: 'Big clock', group: 'Clocks', w: 4, h: 2 },
@@ -34,7 +34,7 @@ export const KINDS: Record<WidgetKind, WidgetInfo> = {
   agenda: { label: 'Agenda', group: 'Calendar', w: 4, h: 3, needs: 'calendar' },
   month: { label: 'Month', group: 'Calendar', w: 3, h: 3, needs: 'calendar' },
   today: { label: 'Today', group: 'Calendar', w: 4, h: 1, needs: 'calendar' },
-  chats: { label: 'Latest chats', group: 'Chats', w: 4, h: 2, needs: 'sms' },
+  chats: { label: 'Latest chats', group: 'Chats', w: 4, h: 2, needs: ['sms', 'ai'] },
   contacts: { label: 'Contacts', group: 'Contacts', w: 4, h: 1, needs: 'contacts' },
   contact: { label: 'One contact', group: 'Contacts', w: 2, h: 2, needs: 'contacts' },
   notes: { label: 'Notes', group: 'Notes', w: 4, h: 3 },
@@ -46,8 +46,8 @@ export const KINDS: Record<WidgetKind, WidgetInfo> = {
   'music-large': { label: 'Music, large', group: 'Music', w: 4, h: 3, needs: 'music' },
 }
 
-/** Whether this device's list has what a widget shows. */
-export const allowed = (k: WidgetKind) => { const n = KINDS[k].needs; return k === 'devices' ? manages.value : !n || may(n) }
+/** Whether this device's list has what a widget shows, or some of it. */
+export const allowed = (k: WidgetKind) => { const n = KINDS[k].needs; return k === 'devices' ? manages.value : !n || [n].flat().some((x) => may(x)) }
 
 const KEY = 'desktop.widgets'
 /** Shown until the user changes anything: the time, unread mail and the day's calendar. */

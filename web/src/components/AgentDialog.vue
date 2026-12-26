@@ -1,6 +1,6 @@
 <!-- Copyright The Phorepoc Authors
      SPDX-License-Identifier: AGPL-3.0-only -->
-<!-- An agent's page (docs/agents.md): its name and picture, what it is for in the owner's words, the model it is and where that runs. On admin devices only. -->
+<!-- An agent's page (docs/agents.md): its name and picture, what it is for in the owner's words, the model it is and where that runs. For a device that can manage Cloud Companion. -->
 <template>
   <q-dialog :model-value="modelValue" @update:model-value="(v: boolean) => { if (v || !busy) emit('update:modelValue', v) }">
     <q-card class="ph-agentd" data-test="agent-form">

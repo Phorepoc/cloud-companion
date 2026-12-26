@@ -308,6 +308,7 @@
 import AlbumCover from '../components/AlbumCover.vue'
 import { current as currentSong, next as musicNext, player, prev as musicPrev, toggle as musicToggle } from '../music'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { may } from '../access'
 import { state, api } from '../cloud'
 import { feedList, posts, feedsError, loadFeeds, showPost, postTs, isUnread, type Post } from './feeds'
 import { sections, visibleSections } from '../nav'
@@ -530,6 +531,7 @@ const words = computed(() => {
 })
 // a newly added kind loads at once
 watch(() => shown.value.map((w) => w.kind).sort().join(), refresh)
+watch(() => [may('sms'), may('ai')], () => { chats.items = []; if (has('chats')) refresh() }) // the widget may stay with only one of them
 let timer: ReturnType<typeof setInterval> | undefined
 // after a dropped connection comes back, catch up
 watch(() => state.status, (s, old) => { if (s === 'online' && old !== 'online') refresh() })

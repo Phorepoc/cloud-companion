@@ -20,7 +20,7 @@ export interface Section {
 // Connections, Devices and Catalogue are pages of Settings (settingsNav.ts), not sections of their own
 export const sections: Section[] = [
   { id: 'browse', glyph: 'globe', label: 'Browser', icon: 'sym_o_language', color: '#4591FF', path: '/browse', needs: ['browser'], primary: true },
-  { id: 'chats', glyph: 'message', label: 'Chats', icon: 'sym_o_chat', color: '#09A7CC', path: '/chats', needs: ['sms'], primary: true },
+  { id: 'chats', glyph: 'message', label: 'Chats', icon: 'sym_o_chat', color: '#09A7CC', path: '/chats', needs: ['sms', 'ai'], primary: true },
   { id: 'mail', glyph: 'mail', label: 'Mail', icon: 'sym_o_mail', color: '#0067BC', path: '/mail', needs: ['mail'], primary: true },
   { id: 'calendar', glyph: 'calendar', label: 'Calendar', icon: 'sym_o_calendar_month', color: '#EF5500', path: '/calendar', needs: ['calendar'], primary: true },
   { id: 'contacts', glyph: 'person', label: 'Contacts', icon: 'sym_o_contacts', color: '#007DC9', path: '/contacts', needs: ['contacts'] },

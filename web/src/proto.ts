@@ -135,7 +135,7 @@ export interface Agent {
   id: string; name: string; address: string; purpose: string
   model: string     // the gateway's id, "local/qwen3:1.7b"
   compact: boolean  // older messages are summed up by themselves
-  logins?: string[] // the phone logins that may write to it; on admin devices
+  logins?: string[] // the phone logins that may write to it; for a device that can manage
   where: string     // where it runs; empty: its service is not connected
   service: string
   picture?: string  // a data: URL

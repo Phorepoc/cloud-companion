@@ -4,7 +4,8 @@
 // The owner's agents and the conversations with them (docs/agents.md). All thinking happens on the server: this keeps what is shown in
 // step with it, in every open browser at once. The server's events (topic "agents") come in order; what was read by request is brought
 // up to date with those that came meanwhile.
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
+import { may, mine } from './access'
 import { apiCall, follow } from './cloud'
 import type { Agent, AgentChat, AgentMessage, AgentModel } from './proto'
 
@@ -12,7 +13,7 @@ export const agents = reactive({
   loaded: false,
   error: '',
   list: [] as Agent[],
-  logins: [] as string[], // the phone logins there are; an admin device is told
+  logins: [] as string[], // the phone logins there are; a device that can manage is told
   chats: [] as AgentChat[],
 })
 
@@ -34,6 +35,8 @@ export function followAgents() {
   if (following) return
   following = true
   void load()
+  // the owner changed what this device may do: what it no longer reads is gone from it
+  watch(() => [may('ai'), mine.manage], () => { void load(); for (const id of open.keys()) void loadThread(id) })
   follow('agents', { on, again: () => { void load(); for (const id of open.keys()) void loadThread(id) } })
 }
 
@@ -43,7 +46,8 @@ async function load() {
   const t = ++ticket
   since = []
   try {
-    const [a, c] = await Promise.all([apiCall('GET', '/phe/agents'), apiCall('GET', '/phe/agents/chats')])
+    const ai = may('ai') // a device that only manages sees the agents, not what is said to them
+    const [a, c] = await Promise.all([ai || mine.manage ? apiCall('GET', '/phe/agents') : { agents: [] }, ai ? apiCall('GET', '/phe/agents/chats') : { chats: [] }])
     if (t !== ticket) return // a newer one is on its way
     agents.list = a.agents; agents.logins = a.logins || []; agents.chats = c.chats
     for (const f of since) f()
@@ -100,6 +104,7 @@ function apply(t: Thread, { kind, data }: Event): boolean {
 async function loadThread(id: number) {
   const o = open.get(id)
   if (!o) return
+  if (!may('ai')) { o.t.messages = []; o.t.more = false; o.t.deleted = true; return }
   if (o.missed) { o.again = true; return } // one is on its way: once more after it
   o.missed = []
   try {
@@ -146,8 +151,10 @@ export const deleteChat = (chat: number) => apiCall('DELETE', '/phe/agents/chats
 export const openChat = async (agent: string): Promise<number> => (await apiCall('POST', '/phe/agents/chats', { agent })).id
 export const newGroup = async (title: string, members: string[]): Promise<number> => (await apiCall('POST', '/phe/agents/chats', { title, members })).id
 export const setGroup = (chat: number, title: string, members: string[]) => apiCall('PUT', '/phe/agents/chats/' + chat, { title, members })
-export const saveAgent = (a: Partial<Agent>): Promise<Agent> => apiCall('POST', '/phe/agents', a)
-export const deleteAgent = (id: string) => apiCall('DELETE', '/phe/agents/' + id)
+// a device without access to the AI models isn't told of changes: it reads its own
+const told = async <T>(r: Promise<T>) => { const v = await r; if (!may('ai')) await load(); return v }
+export const saveAgent = (a: Partial<Agent>): Promise<Agent> => told(apiCall('POST', '/phe/agents', a))
+export const deleteAgent = (id: string) => told(apiCall('DELETE', '/phe/agents/' + id))
 export const loadModels = (): Promise<{ models: AgentModel[]; problems: { service: string; error: string }[] }> => apiCall('GET', '/phe/agents/models')
 /** The conversations that have words in any of their messages, with the place where. */
 export const searchChats = async (q: string): Promise<Record<string, string>> => (await apiCall('GET', '/phe/agents/chats?q=' + encodeURIComponent(q))).found

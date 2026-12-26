@@ -84,7 +84,7 @@
       </template>
     </section>
 
-    <section v-if="may('sms')" aria-labelledby="ev-chats">
+    <section v-if="may('sms') || may('ai')" aria-labelledby="ev-chats">
       <h2 id="ev-chats" class="ph-events__h">Chats</h2>
       <p v-if="chats.error" class="ph-events__none">{{ chats.error }}</p>
       <p v-else-if="!chats.items.length" class="ph-events__none">No messages yet.</p>
@@ -169,7 +169,7 @@ async function load() {
   await Promise.all([
     may('calendar') && loadEvents(props.now).then((ev) => { cal.items = ev; cal.error = '' }, (e) => { cal.error = quiet(e, 'The calendar') }),
     may('mail') && loadUnread().then((m) => { mail.unread = m.unread; mail.items = m.items; mail.error = '' }, (e) => { mail.error = quiet(e, 'Mail'); mail.unread = 0; mail.items = [] }),
-    may('sms') && loadChats().then((c) => { chats.items = c; chats.error = '' }, (e) => { chats.error = quiet(e, 'Chats') }),
+    (may('sms') || may('ai')) && loadChats().then((c) => { chats.items = c; chats.error = '' }, (e) => { chats.error = quiet(e, 'Chats') }),
     loadWeather(), loadFeeds(),
   ])
   emit('unread', may('mail') ? mail.unread : 0)
