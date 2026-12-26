@@ -148,7 +148,7 @@ jobs:
           - group: sign-in
             suites: csp passkey access oauth proxy connection
           - group: chats
-            suites: chats agents workspace routing sipservice xmpp xmppfront telegram signal
+            suites: chats agents news workspace routing sipservice xmpp xmppfront telegram signal
           - group: files
             suites: remotefiles photos dav mailfiles certrenew
     env:

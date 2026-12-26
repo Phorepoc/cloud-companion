@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# A network whose addresses are not private ones: the server gets a story's pictures only from such, and the fake news site is one here.
+# Nothing leaves this computer: the network is the compose project's own.
+networks:
+  default:
+    internal: true
+    ipam:
+      config: [{ subnet: 100.128.77.0/28 }]
