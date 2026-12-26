@@ -3,8 +3,8 @@
 //
 // Agents as contacts in Chats, through the real UI. The AI service is a fake whose answers this suite writes (internal/fakes/talk): an
 // answer can be held in its middle for as long as something is looked at, so nothing here depends on being quick. There are
-// three browsers: two admin devices and a phone that is not one, which is revoked in the end.
-//   BASE=http://localhost:8080 CODES=<admin>,<admin>,<plain> AI=http://talk:3100 OUT=/out node --experimental-strip-types agents.ts
+// three browsers: two devices that can manage and a phone with the list of a new device, which is revoked in the end.
+//   BASE=http://localhost:8080 CODES=<manage>,<manage>,<plain> AI=http://talk:3100 OUT=/out node --experimental-strip-types agents.ts
 import { chromium, type Locator, type Page } from 'playwright'
 import assert from 'node:assert/strict'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
@@ -13,8 +13,8 @@ import { openApp, tool } from './chrome.ts'
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
 const AI = process.env.AI || 'http://talk:3100'
-const [ADMIN, ADMIN2, PLAIN] = (process.env.CODES || '').split(',')
-assert(ADMIN && ADMIN2 && PLAIN, 'CODES=<admin>,<admin>,<plain> is required')
+const [MANAGES, MANAGES2, PLAIN] = (process.env.CODES || '').split(',')
+assert(MANAGES && MANAGES2 && PLAIN, 'CODES=<manage>,<manage>,<plain> is required')
 const t0 = Date.now()
 const step = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${s}`)
 
@@ -66,8 +66,8 @@ const choose = async (p: Page, menu: string) => { await t(p, 'agent-menu').click
 const conv = (p: Page, name: string) => t(p, 'agent-conv').filter({ has: p.locator('.ph-row2__title', { hasText: new RegExp(`^${name}$`) }) })
 const gone = (l: Locator) => l.waitFor({ state: 'detached' })
 
-const a = await pairIn(ADMIN, 'Owner desktop', { width: 1100, height: 850 })
-const b = await pairIn(ADMIN2, 'Owner phone', { width: 390, height: 780 })
+const a = await pairIn(MANAGES, 'Owner desktop', { width: 1100, height: 850 })
+const b = await pairIn(MANAGES2, 'Owner phone', { width: 390, height: 780 })
 const other = await pairIn(PLAIN, 'Old phone', { width: 390, height: 780 })
 
 // ---- Settings, AI
@@ -281,12 +281,13 @@ await t(a, 'agent-row-Ben').filter({ hasText: 'Reachable from n9' }).waitFor()
 await a.goto(BASE + '/#/chats')
 step('a phone login is chosen for an agent, and the form says what that means')
 
-// ---- a paired phone that is not an admin device, then lost
+// ---- a paired phone that can't manage Cloud Companion, then lost
 const ben = ((await call(a, 'GET', '/phe/agents')) as { ok: { agents: { id: string; name: string }[] } }).ok.agents.find((x) => x.name === 'Ben')!
 await other.goto(BASE + '/#/chats')
 await t(other, 'new-chat').click()
-await t(other, 'agents-admin').waitFor()
-await shots(other, 'new-not-admin')
+await t(other, 'agents-where').waitFor()
+for (const x of ['chat-error', 'new-number', 'sms-text']) assert.equal(await t(other, x).count(), 0, 'it may read text messages, not send one: ' + x)
+await shots(other, 'new-read-only')
 await t(other, 'pick-agent').filter({ hasText: 'Ben' }).click()
 await t(other, 'agent-menu').click()
 await t(other, 'agent-clear').waitFor()
@@ -294,7 +295,7 @@ assert.equal(await t(other, 'agent-edit').count(), 0, 'nothing to change an agen
 await other.keyboard.press('Escape')
 await gone(t(other, 'agent-clear'))
 for (const [m, path, body] of [['POST', '/phe/agents', { id: ben.id, name: 'x' }], ['DELETE', '/phe/agents/' + ben.id], ['GET', '/phe/agents/models']] as const) {
-  assert.deepEqual(await call(other, m, path, body), { no: 'only an admin device can do this' }, `${m} ${path}`)
+  assert.deepEqual(await call(other, m, path, body), { no: "This device can't manage Cloud Companion. You can change that in Settings, Devices." }, `${m} ${path}`)
 }
 await next('Of course.', { hold: 3 })
 await write(other, 'Are you there?')
@@ -305,7 +306,38 @@ const chat = await call(a, 'GET', '/phe/agents/chats') as { ok: { chats: { id: n
 const id = chat.ok.chats[0].id
 const all = [['GET', '/phe/agents'], ['POST', '/phe/agents', { name: 'x', model: 'openai/small' }], ['GET', '/phe/agents/models'], ['GET', '/phe/agents/chats'], ['GET', '/phe/agents/chats/' + id],
   ['POST', `/phe/agents/chats/${id}/send`, { text: 'Hello' }], ['DELETE', '/phe/agents/chats/' + id]] as const
-step('a phone that is not an admin device writes to agents, and has nothing to manage them with')
+step("a phone that can't manage writes to agents, and has nothing to change them with")
+
+// ---- its list changes while an answer is written: the answer ends, and the conversation leaves the phone at once
+const dev = await other.evaluate(() => window.__phe.state.dev)
+const list = await other.evaluate(() => ({ ...window.__phe.mine.access })) as Record<string, string>
+const allow = async (access: Record<string, string>) => assert('ok' in await call(a, 'PUT', `/phe/devices/${dev}/access`, { manage: false, access }))
+const without = (kind: string) => Object.fromEntries(Object.entries(list).filter(([k]) => k !== kind))
+await b.getByRole('button', { name: 'Back to the conversations' }).click()
+await conv(b, 'Ben').click()
+await next('One moment, I am counting.', { hold: 10 })
+await write(other, 'How much was it in all?')
+await said(other, /^One moment,?$/, 'writing')
+await allow(without('mail'))
+await until('the phone knows', () => other.evaluate(() => window.__phe.mine.access.mail ?? ''), (x) => x === '')
+assert.equal((await asked()).open, 1, 'another kind does not end it')
+await allow(without('ai'))
+await until('the service is let go', async () => (await asked()).open, (x) => x === 0)
+await said(b, /^One moment,?$/, 'stopped')
+assert.match(await t(b, 'msg-status').last().innerText(), /the device that asked has no access to it now/)
+await gone(t(other, 'agent-title'))
+assert.equal(await t(other, 'agent-conv').count(), 0, 'no agent stands among its chats')
+assert.deepEqual(await call(other, 'GET', '/phe/agents/chats/' + id), { no: "This device can't use AI models. You can change that in Settings, Devices." })
+await shots(other, 'without-ai')
+await b.getByRole('button', { name: 'Back to the conversations' }).click()
+await conv(b, 'Holiday').click()
+await allow(without('sms'))
+await conv(other, 'Ben').waitFor()
+assert.equal(await t(other, 'chat-error').count(), 0, 'without text messages the agents are there alone')
+await allow(list)
+await conv(other, 'Ben').click()
+await t(other, 'agent-title').waitFor()
+step('AI models off in the middle of an answer: it ends there, the phone has no agents, and has them again when it is on')
 
 // the phone is lost: what it could still sign with its key is refused, and so is what nobody signed
 const lost = await other.evaluate(() => new Promise<{ dev: string; key: number[] }>((ok) => {

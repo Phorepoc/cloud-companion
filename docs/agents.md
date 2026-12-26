@@ -4,8 +4,8 @@
 An agent is a contact in **Chats** that one of your [AI models](ai.md) answers for. You give it a name and say in your own
 words what it is for. You can write to one agent, or to several in a group.
 
-All of it happens on your server. Every device you paired shows the same agents and conversations at the same time, also
-while an answer is being written.
+All of it happens on your server. Every device with **AI models** in its [list](access.md) shows the same agents and
+conversations at the same time, also while an answer is being written.
 
 An agent has the conversation with you and nothing else. It cannot read your mail or files, look anything up, or do
 anything for you.
@@ -20,8 +20,11 @@ anything for you.
 The form shows where the model runs: **On this server**, or the address of the service. What you write to the agent goes
 there. The same is shown at the top of the conversation.
 
-Every device you paired can write to your agents and put them in groups. Agents are added, changed and deleted on an admin
-device, because that chooses a service and what it may cost you.
+A device with **AI models** can write to your agents and put them in groups. To add, change or delete an agent, a device has
+to manage Cloud Companion, because that chooses a service and what it may cost you. See
+[What each device may do](access.md).
+
+When you switch **AI models** off for a device, your agents leave it at once, and an answer that it asked for ends.
 
 ## Talk to an agent
 
@@ -66,6 +69,8 @@ A phone that uses Cloud Companion for [messaging](messaging.md) can write to an 
    first.
 3. On the phone, write to the address shown there, such as `agent.ada`.
 
+What a phone login may do under **Settings → Connections** doesn't include agents. The choice here is the only one for them.
+
 These logins are for old phones, whose connections can be weakly protected. Whoever uses a login you choose writes in the
 same conversation as you, and can ask the agent what you wrote in it. For every other login, the address does not exist.
 
@@ -83,16 +88,17 @@ Agents and their conversations are in Cloud Companion's database, with your othe
 
 ## For client developers
 
-Every paired device can use the addresses below; those marked **admin** are for admin devices. Requests carry the `v2`
-signature of the device. Any other request, and one of a revoked device, gets `403`. An error is `{"error": "…"}`, a sentence that can be
-shown as it is. The welcome frame of a server with agents has the feature `agents`.
+A device needs `ai` in its [access list](access.md) for the addresses below, and `manage` for those marked **manage**.
+Requests carry the `v2` signature of the device. Any other request gets `403`. When the list is the reason, the answer
+also has `code: "access"`. An error is `{"error": "…"}`, a sentence that can be shown as it is. The welcome frame of a
+server with agents has the feature `agents`.
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /phe/agents` | | `{agents}`; for an admin device also `logins`, the names of the phone logins there are |
-| `POST /phe/agents` | `{id, name, purpose, model, compact, logins, picture}` | **Admin.** The agent. No `id`: a new one. Fields you leave out stay as they are. `picture` is a `data:` URL of a JPEG or PNG image of up to 512 × 512 pixels, or empty to remove it. |
-| `DELETE /phe/agents/{id}` | | **Admin.** |
-| `GET /phe/agents/models` | | **Admin.** `{models: [{id, name, service, where}], problems: [{service, error}]}` |
+| `GET /phe/agents` | | `{agents}`. A device with `manage` also gets `logins`, the names of the phone logins there are, and gets this answer without `ai` too. |
+| `POST /phe/agents` | `{id, name, purpose, model, compact, logins, picture}` | **Manage.** The agent. No `id`: a new one. Fields you leave out stay as they are. `picture` is a `data:` URL of a JPEG or PNG image of up to 512 × 512 pixels, or empty to remove it. |
+| `DELETE /phe/agents/{id}` | | **Manage.** |
+| `GET /phe/agents/models` | | **Manage.** `{models: [{id, name, service, where}], problems: [{service, error}]}` |
 | `GET /phe/agents/chats?q=` | | `{chats}`; with `q` also `found`, the ids of the conversations with those words and the place where they are |
 | `POST /phe/agents/chats` | `{agent}` or `{title, members}` | `{id}`: the conversation with an agent, or a new group |
 | `GET /phe/agents/chats/{id}?before=` | | `{chat, messages, more}`: the newest 60 messages, or those before a message id |
@@ -105,8 +111,8 @@ shown as it is. The welcome frame of a server with agents has the feature `agent
 
 `send` answers `409` while an answer is being written in a conversation with one agent.
 
-**An agent**: `id`, `name`, `address`, `purpose`, `model`, `compact`, `logins` (for admin devices), `where` (empty when its service is not
-connected), `service`, `picture`.
+**An agent**: `id`, `name`, `address`, `purpose`, `model`, `compact`, `logins` (for a device with `manage`), `where`
+(empty when its service is not connected), `service`, `picture`.
 
 **A conversation**: `id`, `kind` (`agent` or `group`), `name`, `title`, `members` (`id`, `name`, `gone`), `archived`,
 `unread`, `last`, `last_role`, `last_sender`, `last_ts`, `where`, and:
@@ -116,12 +122,13 @@ connected), `service`, `picture`.
 - `points`: from where on an agent remembers: `{kind, upto, agent}`, where `kind` is `clear` or `compact` and `upto` is
   the last message before the line.
 
-**A message**: `id`, `chat`, `role` (`user`, `agent` or `note`), `sender` (an agent's id, or the phone login that wrote),
-`body`, `ts`, `error`, and `state`: `writing`, `failed`, `stopped`, `full` (the conversation is too long for the model),
-or none when it is complete.
+**A message**: `id`, `chat`, `role` (`user`, `agent` or `note`), `sender` (an agent's id, or the phone login that
+wrote), `body`, `ts`, `error`, and `state`: `writing`, `failed`, `stopped` (with an `error` when the list of the device
+that asked changed), `full` (the conversation is too long for the model), or none when it is complete.
 
 **Events.** Announce the topic `agents` in the `node` frame's `sync` ([Paired devices](nodes.md)). Read the conversations
-after the server has confirmed it with the `nodes` event for your device, and again after every reconnection.
+after the server has confirmed it with the `nodes` event for your device, and again after every reconnection and
+after an `access` frame that switches `ai` on. When it is switched off, no more events come: remove what you show.
 
 | `kind` | `data` | Meaning |
 |---|---|---|

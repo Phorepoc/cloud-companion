@@ -40,7 +40,8 @@ The other kinds are on or off:
 | **Other devices** | Shows your other devices, sends them pages and music, and runs what they allow. | Off |
 
 **Can manage Cloud Companion** is separate from the kinds. A device with it pairs and signs out devices, changes what they may
-do, and opens the pages for connections, features, updates, backups, AI and the server.
+do, and opens the pages for connections, features, updates, backups, AI and the server. It also adds, changes and deletes
+agents.
 
 - A phone that syncs its own text messages does so with **Text messages** at **Read only** too. Messages that you send through
   that phone from another device reach it as well.
@@ -48,6 +49,8 @@ do, and opens the pages for connections, features, updates, backups, AI and the 
 - To play music on another device, a device needs **Music** and **Other devices**, and the other device needs **Music**.
 - What the browser downloads is kept in **Files → Downloads**. A device with **Browser** can open that folder there
   without **Files** as well.
+- **AI models** also shows your [agents](agents.md) and lets the device write to them. When you switch it off while an agent
+  answers that device, the answer ends.
 - A device can limit itself further in its own settings. The server follows the stricter of the two.
 
 ## Keep a way back
@@ -73,6 +76,8 @@ login works again after the next update. **Read only** on a connected account ha
 | Login for an older phone (SIP, XMPP, WebDAV) | Text messages, chats and files: off, read only, or read and change | **Settings → Connections**, on the login |
 | Connected mail, chat or contacts account | Read only, or read and change | **Settings → Connections**, on the account |
 
+- Which phone logins can write to an agent is chosen for each agent, under **Settings → AI**. See
+  [Write from a phone's own messaging](agents.md#write-from-a-phones-own-messaging).
 - To change what an app password may do, create a new password and revoke the old one. Revoking a password ends the
   connections that use it.
 - Folders, calendars and photo libraries that you connect are only read.
