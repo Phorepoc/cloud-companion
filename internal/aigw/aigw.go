@@ -159,6 +159,7 @@ type Model struct {
 	Object  string `json:"object"`
 	OwnedBy string `json:"owned_by"`
 	Name    string `json:"name,omitempty"`
+	Room    int    `json:"-"` // how many tokens it holds, where its service says so (Gateway.Room)
 }
 
 // Status is how a connection answered the last time its models were listed.
@@ -200,6 +201,16 @@ func (g *Gateway) conns() []Conn {
 		}
 	}
 	return out
+}
+
+// conn is the enabled connection with an id, or nil.
+func (g *Gateway) conn(id string) *Conn {
+	for _, x := range g.conns() {
+		if x.ID == id {
+			return &x
+		}
+	}
+	return nil
 }
 
 // Models lists every enabled connection's models, each listed at most once a TTL (a minute by default), with how each answered.
@@ -271,18 +282,21 @@ func (g *Gateway) List(ctx context.Context, c Conn) ([]Model, error) {
 		return nil, upstreamError(res.StatusCode, b)
 	}
 	var in struct {
-		Data []struct {
-			ID          string `json:"id"`
-			Name        string `json:"name"`
-			DisplayName string `json:"display_name"`
-			OwnedBy     string `json:"owned_by"`
-		} `json:"data"`
+		Data []json.RawMessage `json:"data"`
 	}
 	if json.Unmarshal(b, &in) != nil {
 		return nil, errors.New("its model list was not understood")
 	}
 	var out []Model
-	for _, m := range in.Data {
+	for _, raw := range in.Data {
+		var m struct {
+			ID          string `json:"id"`
+			Name        string `json:"name"`
+			DisplayName string `json:"display_name"`
+		}
+		if json.Unmarshal(raw, &m) != nil {
+			return nil, errors.New("its model list was not understood")
+		}
 		if m.ID == "" {
 			continue
 		}
@@ -290,7 +304,7 @@ func (g *Gateway) List(ctx context.Context, c Conn) ([]Model, error) {
 		if name == "" {
 			name = m.Name
 		}
-		out = append(out, Model{ID: c.ID + "/" + m.ID, Object: "model", OwnedBy: c.ID, Name: name})
+		out = append(out, Model{ID: c.ID + "/" + m.ID, Object: "model", OwnedBy: c.ID, Name: name, Room: room(raw)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
@@ -374,13 +388,7 @@ func (g *Gateway) Chat(w http.ResponseWriter, r *http.Request, body []byte) {
 		Fail(w, 400, "invalid_request_error", "the model must be one of /v1/models, such as \"local/qwen3:1.7b\"")
 		return
 	}
-	var c *Conn
-	for _, x := range g.conns() {
-		if x.ID == id {
-			c = &x
-			break
-		}
-	}
+	c := g.conn(id)
 	if c == nil {
 		Fail(w, 404, "not_found_error", fmt.Sprintf("no connected service %q", id))
 		return
