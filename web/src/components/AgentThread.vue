@@ -32,7 +32,7 @@
             <HdAvatar :name="nameOf(m.sender)" :src="agentOf(m.sender)?.picture" :size="24" />{{ nameOf(m.sender) }}
           </span>
           <span v-if="m.body || m.state === 'writing'" class="ph-bubble" :class="{ 'is-said': m.role === 'agent' }">
-            <template v-if="m.role === 'user'">{{ m.body }}</template>
+            <LinkedText v-if="m.role === 'user'" :text="m.body" />
             <AgentText v-else-if="m.body" :text="m.body" />
             <span v-else class="ph-agent__wait" role="status"><HdBusyIndicator :size="18" label="" />{{ doing }}</span>
             <span v-if="m.state !== 'writing'" class="ph-stamp">{{ when(m.ts) }}<template v-if="m.role === 'user' && m.sender"> · from {{ m.sender }}</template></span>
@@ -85,6 +85,7 @@ import ChatComposer from './ChatComposer.vue'
 import GroupDialog from './GroupDialog.vue'
 import { mine } from '../access'
 import { act, agentOf, agents, closeThread, deleteChat, older, openThread, pictureOf } from '../agents'
+import { LinkedText } from '../links'
 import { toast } from '../toast'
 import type { AgentChat, AgentMessage } from '../proto'
 

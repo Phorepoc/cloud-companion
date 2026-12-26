@@ -27,6 +27,7 @@
     </XShell>
     <ToastHost />
     <SentHost />
+    <LinkHost />
     <ServerAway />
   </div>
 </template>
@@ -47,6 +48,7 @@ import { HdTheme } from '@etesian-design/vue'
 import { pageMode } from '../theme'
 import ToastHost from '../components/ToastHost.vue'
 import SentHost from '../components/SentHost.vue'
+import LinkHost from '../components/LinkHost.vue'
 import ServerAway from '../components/ServerAway.vue'
 import EventsPanel from './EventsPanel.vue'
 import DesktopWidgets from './DesktopWidgets.vue'

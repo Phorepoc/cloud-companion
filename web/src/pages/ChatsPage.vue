@@ -69,7 +69,7 @@
           </div>
           <ul v-if="current.key || !agents.list.length" ref="list" class="ph-msgs ph-scroll" aria-live="polite">
             <li v-for="m in messages" :key="m.id" :class="m.dir === 'out' ? 'ph-out' : 'ph-in'" data-test="msg">
-              <span class="ph-bubble">{{ m.body }}<span class="ph-stamp">{{ when(m.ts) }}<template v-if="devices.length > 1"> · {{ deviceName(m.device) }}</template></span></span>
+              <span class="ph-bubble"><LinkedText :text="m.body" /><span class="ph-stamp">{{ when(m.ts) }}<template v-if="devices.length > 1"> · {{ deviceName(m.device) }}</template></span></span>
               <span v-if="m.dir === 'out'" class="ph-state" :class="{ 'is-failed': m.status === 'failed' }" data-test="msg-status">{{ statusText(m) }}</span>
             </li>
           </ul>
@@ -97,6 +97,7 @@ import { may, mine, READ_ONLY } from '../access'
 import { agents, followAgents, openChat, pictureOf, searchChats } from '../agents'
 import { apiCall } from '../cloud'
 import { latest } from '../latest'
+import { LinkedText } from '../links'
 import type { AgentChat, SmsConversation, SmsDevice, SmsMessage } from '../proto'
 
 // the title is in the host's header (the classic bar, a desktop window)

@@ -1,0 +1,4 @@
+/* Copyright The Phorepoc Authors
+   SPDX-License-Identifier: AGPL-3.0-only */
+/* an address in a message (links.ts), in the colour of its text */
+.ph-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; overflow-wrap: anywhere; }

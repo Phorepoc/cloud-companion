@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // An agent's words as it meant them: paragraphs, lists, tables, headings, bold, italic and code of the Markdown that models write. It
-// makes text nodes and a few plain elements, never HTML from the text: no picture is loaded, and an address stays text to read.
+// makes text nodes and a few plain elements, never HTML from the text: no picture is loaded, and a link is its address (links.ts), beside
+// the words that it was given.
 import { defineComponent, h, type VNode } from 'vue'
+import { link as press, linked } from '../links'
 
 type Block =
   | { kind: 'p' | 'h'; text: string }
@@ -69,7 +71,7 @@ function closing(s: string, i: number, m: string): number {
 export function inline(s: string, deep = 0): (string | VNode)[] {
   const out: (string | VNode)[] = []
   let plain = ''
-  const put = (n: VNode) => { if (plain) out.push(plain); plain = ''; out.push(n) }
+  const put = (...n: (string | VNode)[]) => { if (plain) out.push(...linked(plain)); plain = ''; out.push(...n) }
   for (let i = 0; i < s.length;) {
     const c = s[i]
     if (c === '`') {
@@ -86,10 +88,10 @@ export function inline(s: string, deep = 0): (string | VNode)[] {
       continue
     }
     const link = (c === '[' || c === '!') && /^!?\[([^[\]\n]{0,300})\]\(([^()\s]{1,1000})(?:\s[^()\n]{0,300})?\)/.exec(s.slice(i, i + FAR))
-    if (link) { plain += link[1] && link[1] !== link[2] ? `${link[1]} (${link[2]})` : link[2]; i += link[0].length; continue }
+    if (link) { put(...(link[1] && link[1] !== link[2] ? [link[1] + ' (', press(link[2]), ')'] : [press(link[2])])); i += link[0].length; continue }
     plain += c; i++
   }
-  if (plain) out.push(plain)
+  put()
   return out
 }
 
