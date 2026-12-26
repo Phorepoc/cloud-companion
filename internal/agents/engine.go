@@ -6,7 +6,7 @@
 //
 // An agent has its conversation and nothing else. It is asked without tools, and this package has no way to write to a connection or
 // to a person: an answer goes into the conversation, and to the one phone login that asked for it. What starts one is a call of Send,
-// Retry or GoOn, which only the owner's requests and the phone logins the owner chose lead to (internal/webui, Conn); what arrives on
+// Retry or GoOn, which only requests of paired devices and the phone logins the owner chose lead to (internal/webui, Conn); what arrives on
 // a connection never does. Agents answer each other in a group only, and Round ends that.
 package agents
 
@@ -710,8 +710,11 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 		system = groupPrompt(a.Purpose, me, others, t.Must, by)
 		clean = func(s string) string { return Clean(unthink(s), me) }
 	}
+	var hear sync.Mutex // for what follows: words come from the service, and are told by a timer when it pauses
 	var raw strings.Builder
 	var said, saved time.Time
+	var later *time.Timer
+	over := false
 	sent := "" // what the clients have
 	tell := func() {
 		text := strings.TrimLeft(clean(raw.String()), " \n\r\t")
@@ -749,13 +752,29 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 	if err == nil {
 		saved = time.Now()
 		cutOff, full, err = e.ask(ctx, r, a, in, system, func(s string) {
+			hear.Lock()
+			defer hear.Unlock()
 			raw.WriteString(noNUL(s))
-			if now := time.Now(); now.Sub(said) >= tellEvery {
-				said = now
+			if wait := tellEvery - time.Since(said); wait <= 0 {
+				said = time.Now()
 				tell()
+			} else if later == nil {
+				later = time.AfterFunc(wait, func() {
+					hear.Lock()
+					defer hear.Unlock()
+					if later = nil; !over {
+						said = time.Now()
+						tell()
+					}
+				})
 			}
-		}, func() { raw.Reset() }, func() bool { return raw.Len() >= maxAnswer && utf8.RuneCountInString(raw.String()) >= maxAnswer })
+		}, func() { hear.Lock(); raw.Reset(); hear.Unlock() }, func() bool { return raw.Len() >= maxAnswer && utf8.RuneCountInString(raw.String()) >= maxAnswer })
 		<-e.slots
+		hear.Lock()
+		if over = true; later != nil {
+			later.Stop()
+		}
+		hear.Unlock()
 	}
 
 	text := strings.TrimSpace(clean(raw.String()))
@@ -770,7 +789,7 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 	case r.stopped || e.ctx.Err() != nil:
 		m.State = store.StateStopped
 	case full:
-		m.State, m.Error = store.StateFull, "This conversation is longer than the agent can take in. Sum up the older messages, or let it forget them."
+		m.State, m.Error = store.StateFull, "This conversation is longer than the agent can take in. Compact sums up the older messages, Clear makes it forget them."
 	case errors.Is(err, context.DeadlineExceeded):
 		m.State, m.Error = store.StateFailed, fmt.Sprintf("It took longer than %s and was stopped.", spell(e.Whole))
 	case err != nil:

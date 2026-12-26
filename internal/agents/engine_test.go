@@ -204,6 +204,28 @@ func TestAnAnswerStreamsAndIsKept(t *testing.T) {
 	}
 }
 
+// What a service wrote before it paused is told, however short the time since the words before.
+func TestWordsBeforeAPauseAreTold(t *testing.T) {
+	r := newRig(t)
+	goOn := make(chan struct{})
+	r.gw.say = func(ctx context.Context, q aigw.Question, w func(string)) error {
+		w("One ")
+		w("two ")
+		w("three")
+		<-goOn
+		w(" four")
+		return nil
+	}
+	chat := r.open(r.agent("Ada"))
+	r.send(chat, "Count")
+	_, ms := r.chat(chat)
+	r.until("three words told", func() bool { return r.shown()[fmt.Sprint(ms[1].ID)] == "One two three" })
+	close(goOn)
+	if got := r.quiet(chat); !strings.HasSuffix(got, "Ada: One two three four") {
+		t.Fatal(got)
+	}
+}
+
 func TestStopFailureAndTryAgain(t *testing.T) {
 	r := newRig(t)
 	c := r.open(r.agent("Ada"))
