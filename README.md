@@ -182,7 +182,8 @@ and open it on the phone. Android asks once whether your browser may install app
   manage Cloud Companion marks a folder to show in Photos.
 - **Photos** shows your photos by month and by album, opens them full screen, and uploads into a photo folder. Two
   fingers or a double tap look closer at a picture, there and in Files.
-- **Feeds** lists your feeds and their posts, reads a post in the app, and keeps read marks and stars on the server.
+- **Feeds** lists your feeds and their posts, reads a post in the app, keeps read marks and stars on the server, and can have
+  one of your agents sum up the news every day.
 - **Mail** shows your folders and their messages, searches a folder, and reads a message as plain text or in a
   formatted view without scripts or links that load. Pictures are shown only when you ask, for that message, and it is
   your server that fetches them. It opens and saves a message's files, and attaches files from the phone. It writes,

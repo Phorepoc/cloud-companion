@@ -8,7 +8,8 @@ All of it happens on your server. Every device with **AI models** in its [list](
 conversations at the same time, also while an answer is being written.
 
 An agent has the conversation with you and nothing else. It cannot read your mail or files, look anything up, or do
-anything for you. The one exception is the [AI workspace](#ai-workspace), where agents read what you put in.
+anything for you. There are two exceptions: the [AI workspace](#ai-workspace), where agents read what you put in, and the
+[daily summary](feeds.md#daily-summary) of your feeds, for which the agent you choose is sent their newest stories.
 
 ## Add an agent
 
