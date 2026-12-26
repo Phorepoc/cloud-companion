@@ -23,13 +23,15 @@ type Msg struct {
 	Content string `json:"content"`
 }
 
-// Question is what the server itself asks a model (docs/agents.md). There are no tools in it, and a call for one in the answer is
-// passed over: a model asked this way can only write.
+// Question is what the server itself asks a model (docs/agents.md). Without Tools, a call for one in the answer is passed over: a
+// model asked this way can only write. With them, Run is called for each, and the model goes on with what it returns (tools.go).
 type Question struct {
 	Model     string // the gateway's id
 	Messages  []Msg
 	MaxTokens int           // of the answer; 0: DefaultMaxTokens
 	Quiet     time.Duration // how long nothing may come before the service is given up; 0: as long as ctx allows
+	Tools     []Tool
+	Run       func(ctx context.Context, c Call) string
 }
 
 // Reasons a question got no whole answer.
@@ -55,15 +57,34 @@ func (e *AskError) Error() string {
 
 // Ask puts a question to a model and gives onText its answer piece by piece. cut says that the answer ended at its longest length.
 func (g *Gateway) Ask(ctx context.Context, q Question, onText func(string)) (cut bool, err error) {
+	if len(q.Tools) > 0 && q.Run != nil {
+		return g.work(ctx, q, onText)
+	}
+	r, err := g.once(ctx, q, q.Messages, onText)
+	return r.cut, err
+}
+
+// reply is what one request brought.
+type reply struct {
+	cut   bool
+	calls []Call
+	think []json.RawMessage // an Anthropic service's own notes, which it wants back with the results of its calls
+}
+
+// once puts one request to a model. messages are Msg, or a turn with tool calls and their results (tools.go).
+func (g *Gateway) once(ctx context.Context, q Question, messages any, onText func(string)) (r reply, err error) {
 	id, upstream, _ := Split(q.Model)
 	c := g.conn(id)
 	if c == nil {
-		return false, &AskError{Reason: NotConnected, Service: id}
+		return r, &AskError{Reason: NotConnected, Service: id}
 	}
 	if q.MaxTokens <= 0 {
 		q.MaxTokens = DefaultMaxTokens
 	}
-	req := map[string]any{"model": upstream, "messages": q.Messages, "stream": true}
+	req := map[string]any{"model": upstream, "messages": messages, "stream": true}
+	if len(q.Tools) > 0 {
+		req["tools"] = toolSpecs(q.Tools)
+	}
 	if c.Kind != OpenAI { // its newer models refuse max_tokens, and count their thinking in what they take instead
 		req["max_tokens"] = q.MaxTokens
 	}
@@ -73,7 +94,7 @@ func (g *Gateway) Ask(ctx context.Context, q Question, onText func(string)) (cut
 		json.Unmarshal(body, &raw)
 		m, err := ToAnthropic(upstream, raw)
 		if err != nil {
-			return false, err
+			return r, err
 		}
 		body, _ = json.Marshal(m)
 	}
@@ -98,24 +119,24 @@ func (g *Gateway) Ask(ctx context.Context, q Question, onText func(string)) (cut
 	}
 	up, err := http.NewRequestWithContext(ctx, http.MethodPost, c.chatURL(), bytes.NewReader(body))
 	if err != nil {
-		return false, &AskError{Reason: NotReachable, Service: c.Name}
+		return r, &AskError{Reason: NotReachable, Service: c.Name}
 	}
 	c.headers(up.Header)
 	up.Header.Set("Accept", "text/event-stream, application/json")
 	res, err := g.client().Do(up)
 	if err != nil {
-		return false, why(&AskError{Reason: NotReachable, Service: c.Name, Detail: shortErr(err)})
+		return r, why(&AskError{Reason: NotReachable, Service: c.Name, Detail: shortErr(err)})
 	}
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
-		return false, why(&AskError{Reason: Refused, Service: c.Name, Code: res.StatusCode, Detail: errorText(b)})
+		return r, why(&AskError{Reason: Refused, Service: c.Name, Code: res.StatusCode, Detail: errorText(b)})
 	}
 	in := io.TeeReader(res.Body, ping(still))
 	a := &answer{onText: onText}
 	switch {
 	case c.Kind == Anthropic:
-		StreamFromAnthropic(a, in, q.Model)
+		streamFromAnthropic(a, in, q.Model, func(b json.RawMessage) { r.think = append(r.think, b) })
 	case strings.Contains(res.Header.Get("Content-Type"), "application/json"): // a server that does not stream
 		b, _ := io.ReadAll(io.LimitReader(in, 16<<20))
 		a.take(b)
@@ -126,11 +147,12 @@ func (g *Gateway) Ask(ctx context.Context, q Question, onText func(string)) (cut
 	}
 	switch {
 	case a.failed != "":
-		return false, why(&AskError{Reason: Refused, Service: c.Name, Detail: a.failed})
+		return r, why(&AskError{Reason: Refused, Service: c.Name, Detail: a.failed})
 	case a.finish != "" || a.done && c.Kind != Anthropic: // Anthropic always says how an answer ended
-		return a.finish == "length", nil
+		r.cut, r.calls = a.finish == "length", a.calls
+		return r, nil
 	}
-	return false, why(&AskError{Reason: Broken, Service: c.Name})
+	return r, why(&AskError{Reason: Broken, Service: c.Name})
 }
 
 type ping func()
@@ -146,6 +168,7 @@ type answer struct {
 	done   bool
 	finish string
 	failed string
+	calls  []Call
 }
 
 func (a *answer) Header() http.Header {
@@ -183,7 +206,8 @@ func (a *answer) Write(b []byte) (int, error) {
 // take reads one chunk, or a whole answer.
 func (a *answer) take(b []byte) {
 	type part struct {
-		Content *string `json:"content"`
+		Content *string    `json:"content"`
+		Calls   []callPart `json:"tool_calls"`
 	}
 	var in struct {
 		Choices []struct {
@@ -205,6 +229,7 @@ func (a *answer) take(b []byte) {
 		if p.Content != nil && *p.Content != "" {
 			a.onText(*p.Content)
 		}
+		a.call(p.Calls)
 	}
 	if c.Finish != "" {
 		a.finish = c.Finish

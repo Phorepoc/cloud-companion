@@ -23,6 +23,8 @@ type oaMessage struct {
 	Content    json.RawMessage `json:"content"`
 	ToolCalls  []oaToolCall    `json:"tool_calls"`
 	ToolCallID string          `json:"tool_call_id"`
+	// Think is only set by this package (tools.go): the thinking blocks of a turn, which go back unchanged in front of it
+	Think []json.RawMessage `json:"phe_thinking"`
 }
 
 type oaToolCall struct {
@@ -67,7 +69,14 @@ func ToAnthropic(model string, req map[string]json.RawMessage) (map[string]any, 
 		case "user":
 			add("user", contentBlocks(m.Content)...)
 		case "assistant":
-			bs := contentBlocks(m.Content)
+			var bs []block
+			for _, t := range m.Think {
+				var b block
+				if json.Unmarshal(t, &b) == nil {
+					bs = append(bs, b)
+				}
+			}
+			bs = append(bs, contentBlocks(m.Content)...)
 			for _, tc := range m.ToolCalls {
 				var input any = map[string]any{}
 				if strings.TrimSpace(tc.Function.Arguments) != "" {
@@ -329,6 +338,12 @@ func FromAnthropic(r io.Reader, model string) (map[string]any, error) {
 
 // StreamFromAnthropic turns a Messages API event stream into OpenAI chat completion chunks on w, ending with [DONE].
 func StreamFromAnthropic(w http.ResponseWriter, r io.Reader, model string) {
+	streamFromAnthropic(w, r, model, nil)
+}
+
+// streamFromAnthropic also gives think the thinking blocks of the answer, complete, when it is not nil.
+func streamFromAnthropic(w http.ResponseWriter, r io.Reader, model string, think func(json.RawMessage)) {
+	var thought block // the thinking block that is being read
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -377,11 +392,14 @@ func StreamFromAnthropic(w http.ResponseWriter, r io.Reader, model string) {
 				Type string `json:"type"`
 				ID   string `json:"id"`
 				Name string `json:"name"`
+				Data string `json:"data"`
 			} `json:"content_block"`
 			Delta struct {
 				Type        string `json:"type"`
 				Text        string `json:"text"`
 				PartialJSON string `json:"partial_json"`
+				Thinking    string `json:"thinking"`
+				Signature   string `json:"signature"`
 				StopReason  string `json:"stop_reason"`
 			} `json:"delta"`
 			Error struct {
@@ -402,14 +420,31 @@ func StreamFromAnthropic(w http.ResponseWriter, r io.Reader, model string) {
 			}
 			return send(map[string]any{"role": "assistant", "content": ""}, "")
 		case "content_block_start":
+			switch thought = nil; e.Block.Type {
+			case "thinking":
+				thought = block{"type": "thinking", "thinking": "", "signature": ""}
+			case "redacted_thinking":
+				thought = block{"type": "redacted_thinking", "data": e.Block.Data}
+			}
 			if e.Block.Type == "tool_use" {
 				n := len(tools)
 				tools[e.Index] = n
 				return send(map[string]any{"tool_calls": []map[string]any{{"index": n, "id": e.Block.ID, "type": "function",
 					"function": map[string]any{"name": e.Block.Name, "arguments": ""}}}}, "")
 			}
+		case "content_block_stop":
+			if thought != nil && think != nil {
+				b, _ := json.Marshal(thought)
+				think(b)
+			}
+			thought = nil
 		case "content_block_delta":
 			switch e.Delta.Type {
+			case "thinking_delta", "signature_delta":
+				if thought != nil {
+					thought["thinking"] = fmt.Sprint(thought["thinking"]) + e.Delta.Thinking
+					thought["signature"] = fmt.Sprint(thought["signature"]) + e.Delta.Signature
+				}
 			case "text_delta":
 				if e.Delta.Text != "" {
 					return send(map[string]any{"content": e.Delta.Text}, "")
