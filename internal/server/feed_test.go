@@ -32,7 +32,7 @@ func TestPublishInOrder(t *testing.T) {
 	quiet := count[proto.Push](silentIO)
 	before := []int{count[proto.Push](laptopIO), count[proto.Push](phoneIO)}
 	for i := range 200 {
-		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i})
+		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i}, nil)
 	}
 	for i, io := range []*syncIO{laptopIO, phoneIO} {
 		eventually(t, "all events", func() bool { return count[proto.Push](io) == before[i]+200 })
@@ -58,7 +58,7 @@ func TestAnEventThatWaitsGoesByTheListOfNow(t *testing.T) {
 	slow := &slowIO{hold: make(chan struct{})}
 	d.c = &conn{io: slow}
 	for i := range 5 {
-		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i})
+		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i}, nil)
 	}
 	off := access.Ordinary()
 	delete(off.Kinds, access.AI)
@@ -95,7 +95,7 @@ func TestAConnectionThatHangsHoldsNobodyUp(t *testing.T) {
 	hung.c = &conn{io: slow}
 	before := count[proto.Push](goodIO)
 	for i := range feedMost + 200 {
-		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i})
+		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i}, nil)
 		if i%100 == 0 { // the good one keeps up
 			eventually(t, "the good one has it", func() bool { return count[proto.Push](goodIO) == before+i+1 })
 		}
@@ -110,4 +110,31 @@ func TestAConnectionThatHangsHoldsNobodyUp(t *testing.T) {
 		}
 		return false
 	})
+}
+
+// An event can need more than its topic does: a device whose list lacks that hears nothing of it.
+func TestAnEventForSomeLists(t *testing.T) {
+	r := newNodeRig(t)
+	one, all := r.device("laptop", true)
+	two, some := r.device("phone", false)
+	for _, s := range []*session{one, two} {
+		send(t, s, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"agents"}})
+	}
+	l := access.Ordinary()
+	delete(l.Kinds, access.Mail)
+	two.list.Store(&l)
+	got := func(io *syncIO) (out []string) {
+		for _, f := range io.frames() {
+			if p, ok := f.(proto.Push); ok && p.Topic == "agents" {
+				out = append(out, p.Kind)
+			}
+		}
+		return out
+	}
+	r.srv.PublishInOrder("agents", "chat", nil, func(l access.List) bool { return l.Allows(access.Mail, access.Read) })
+	r.srv.PublishInOrder("agents", "changed", nil, nil)
+	eventually(t, "both have the last one", func() bool { return len(got(all)) == 2 && len(got(some)) == 1 })
+	if k := got(some)[0]; k != "changed" {
+		t.Error(k)
+	}
 }

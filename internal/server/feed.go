@@ -6,6 +6,7 @@ package server
 import (
 	"sync"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -24,14 +25,16 @@ type waiting struct {
 const feedMost = 1000 // events that wait; a connection that is further behind reads all anew ("again")
 
 // PublishInOrder pushes an event to every connection that syncs the topic. It does not wait, and each connection gets its events in
-// order. One that fell behind gets "again" in place of what it missed.
-func (s *Server) PublishInOrder(topic, kind string, data map[string]any) {
+// order. One that fell behind gets "again" in place of what it missed. may, when it is given, says for whose list the event is, besides
+// what the topic needs; it must not wait.
+func (s *Server) PublishInOrder(topic, kind string, data map[string]any, may func(access.List) bool) {
 	ev := proto.Push{T: proto.TEvent, Topic: topic, Kind: kind, Data: data}
 	s.reg.mu.Lock()
 	defer s.reg.mu.Unlock()
 	for _, ses := range s.reg.live {
-		if ses.nd.has(syncOf, topic) && ses.hears(topic, data) {
-			ses.feed.push(ses.c, waiting{ev, func() bool { return ses.hears(topic, data) }})
+		ok := func() bool { return ses.hears(topic, data) && (may == nil || may(ses.may())) }
+		if ses.nd.has(syncOf, topic) && ok() {
+			ses.feed.push(ses.c, waiting{ev, ok})
 		}
 	}
 }

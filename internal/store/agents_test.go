@@ -226,7 +226,7 @@ func TestMigration14AddsTheWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`DROP TABLE workspace_items`, `DROP TABLE workspace_apps`, `ALTER TABLE agent_msgs DROP COLUMN buttons`, `DELETE FROM schema_migrations WHERE version=14`} {
+	for _, q := range []string{`DROP TABLE workspace_items`, `DROP TABLE workspace_apps`, `ALTER TABLE agent_msgs DROP COLUMN buttons`, `ALTER TABLE agent_msgs DROP COLUMN kinds`, `DELETE FROM schema_migrations WHERE version=14`} {
 		if _, err := old.Exec(q); err != nil {
 			t.Fatal(q, err)
 		}

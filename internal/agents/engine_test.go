@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/aigw"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -47,6 +48,7 @@ func (f *fakeGW) questions() []aigw.Question {
 type event struct {
 	kind string
 	data map[string]any
+	may  func(access.List) bool
 }
 
 type rig struct {
@@ -54,8 +56,10 @@ type rig struct {
 	st *store.Store
 	gw *fakeGW
 	*Engine
+	dev    string // a device that may do everything
 	evMu   sync.Mutex
-	events []event
+	events []event // that dev gets
+	all    []event
 }
 
 func quietLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -68,15 +72,19 @@ func echo(_ context.Context, q aigw.Question, w func(string)) error {
 
 func newRig(t *testing.T) *rig {
 	r := &rig{t: t, st: store.OpenTest(t), gw: &fakeGW{room: 32000, say: echo}}
+	r.dev = r.device(access.Everything())
 	r.Engine = New(r.st, r.gw, r.tell, quietLog())
 	t.Cleanup(r.Close)
 	return r
 }
 
-func (r *rig) tell(kind string, data map[string]any) {
+func (r *rig) tell(kind string, data map[string]any, may func(access.List) bool) {
 	r.evMu.Lock()
 	defer r.evMu.Unlock()
-	r.events = append(r.events, event{kind, data})
+	e := event{kind, data, may}
+	if r.all = append(r.all, e); may == nil || may(access.Everything()) {
+		r.events = append(r.events, e)
+	}
 }
 
 func (r *rig) agent(name string) store.Agent {
@@ -99,18 +107,18 @@ func (r *rig) open(a store.Agent) int64 {
 
 func (r *rig) send(chat int64, s string) {
 	r.t.Helper()
-	if err := r.Send(chat, s, Origin{Via: "Laptop"}); err != nil {
+	if err := r.Send(chat, s, Origin{Via: "Laptop", Dev: r.dev}); err != nil {
 		r.t.Fatal(err)
 	}
 }
 
 func (r *rig) chat(id int64) (Chat, []store.AgentMsg) {
 	r.t.Helper()
-	c, ms, _, err := r.Chat(id, 0, 100)
+	p, err := r.Chat(r.dev, id, 0, 100)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return c, ms
+	return p.Chat, p.Messages
 }
 
 func (r *rig) until(what string, ok func() bool) {
@@ -196,7 +204,7 @@ func TestAnAnswerStreamsAndIsKept(t *testing.T) {
 	if q.Model != "x/ada" || len(q.Messages) != 2 || !strings.HasPrefix(q.Messages[0].Content, "Ada's purpose") || q.Messages[1].Content != "Hi" {
 		t.Fatalf("%+v", q)
 	}
-	r.Read(c)
+	r.Read(r.dev, c)
 	r.send(c, "And?")
 	r.quiet(c)
 	if q := r.gw.questions()[1]; len(q.Messages) != 4 || q.Messages[2] != (aigw.Msg{Role: "assistant", Content: "Hello 👋 there"}) {
@@ -236,7 +244,7 @@ func TestStopFailureAndTryAgain(t *testing.T) {
 	}
 	r.send(c, "Hi")
 	r.until("half", func() bool { _, ms := r.chat(c); return ms[1].Body == "Half" })
-	r.Stop(c)
+	r.Stop(r.dev, c)
 	if s := r.quiet(c); s != "user: Hi | Ada: Half [stopped]" {
 		t.Fatal(s)
 	}
@@ -244,7 +252,7 @@ func TestStopFailureAndTryAgain(t *testing.T) {
 		return &aigw.AskError{Reason: aigw.Refused, Service: "Lab", Code: 401, Detail: "bad key"}
 	}
 	_, ms := r.chat(c)
-	if err := r.Retry(c, ms[1].ID, ""); err != nil {
+	if err := r.Retry(r.dev, c, ms[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	r.quiet(c)
@@ -256,20 +264,20 @@ func TestStopFailureAndTryAgain(t *testing.T) {
 		t.Fatal("a client still shows the answer that was tried again")
 	}
 	r.gw.say = echo
-	if err := r.Retry(c, ms[1].ID, ""); err != nil {
+	if err := r.Retry(r.dev, c, ms[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.quiet(c); s != "user: Hi | Ada: You said: Hi" {
 		t.Fatal(s)
 	}
 	_, ms = r.chat(c)
-	if err := r.Retry(c, ms[1].ID, ""); err != ErrNothing {
+	if err := r.Retry(r.dev, c, ms[1].ID); err != ErrNothing {
 		t.Fatal("a good answer was tried again:", err)
 	}
 	// stopped before it began
 	r.gw.say = func(ctx context.Context, _ aigw.Question, _ func(string)) error { <-ctx.Done(); return ctx.Err() }
 	r.send(c, "Once more")
-	r.Stop(c)
+	r.Stop(r.dev, c)
 	if s := r.quiet(c); !strings.HasSuffix(s, "user: Once more | Ada:  [stopped]") {
 		t.Fatal(s)
 	}
@@ -288,7 +296,7 @@ func TestAFailureAfterwardsIsNotTriedAgain(t *testing.T) {
 	r.gw.say = echo
 	r.send(c, "Two")
 	r.quiet(c)
-	if err := r.Retry(c, ms[1].ID, ""); err != ErrNothing {
+	if err := r.Retry(r.dev, c, ms[1].ID); err != ErrNothing {
 		t.Fatal(err)
 	}
 	// the two messages are one to the model: it takes the sides in turn
@@ -403,7 +411,7 @@ func TestAnOldConversationIsSummedUp(t *testing.T) {
 	if !strings.Contains(last.Messages[1].Content, "They like tea.") || last.Messages[1].Role != "user" || !strings.HasPrefix(last.Messages[len(last.Messages)-1].Content, "Message 11") {
 		t.Fatalf("%+v", last.Messages[1])
 	}
-	if err := r.Clear(c); err != nil {
+	if err := r.Clear(r.dev, c); err != nil {
 		t.Fatal(err)
 	}
 	r.send(c, "What do I like?")
@@ -426,7 +434,7 @@ func TestSummingUpByHandAndWhenItFails(t *testing.T) {
 	r := newRig(t)
 	a := r.agent("Ada")
 	c := r.open(a)
-	if err := r.Compact(c, ""); err != ErrShort {
+	if err := r.Compact(r.dev, c); err != ErrShort {
 		t.Fatal(err)
 	}
 	r.send(c, "One")
@@ -436,12 +444,12 @@ func TestSummingUpByHandAndWhenItFails(t *testing.T) {
 	r.gw.say = func(context.Context, aigw.Question, func(string)) error {
 		return &aigw.AskError{Reason: aigw.NotReachable, Service: "Lab"}
 	}
-	r.Compact(c, "")
+	r.Compact(r.dev, c)
 	if s := r.quiet(c); !strings.HasSuffix(s, "| note: The older messages could not be summed up. Lab could not be reached.") {
 		t.Fatal(s)
 	}
 	r.gw.say = func(_ context.Context, q aigw.Question, w func(string)) error { w("<think>hm</think>Sum"); return nil }
-	if err := r.Compact(c, ""); err != nil {
+	if err := r.Compact(r.dev, c); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Send(c, "x", Origin{}); err != ErrBusy && err != nil {
@@ -477,10 +485,10 @@ func TestNoRoomAndNotToBeSummedUp(t *testing.T) {
 		t.Fatal("it was never full")
 	}
 	r.gw.say = func(_ context.Context, q aigw.Question, w func(string)) error { w("short"); return nil }
-	r.Compact(c, "")
+	r.Compact(r.dev, c)
 	r.quiet(c)
 	_, ms := r.chat(c)
-	if err := r.Retry(c, ms[len(ms)-1].ID, ""); err != nil {
+	if err := r.Retry(r.dev, c, ms[len(ms)-1].ID); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.quiet(c); !strings.HasSuffix(s, "Ada: short") {
@@ -531,10 +539,11 @@ func TestARestartLeavesNothingThatHangs(t *testing.T) {
 	r.send(g, "Hello")
 	r.until("both write", func() bool { return len(r.gw.questions()) == 2 })
 	// the server goes away without a word: a second engine finds what the first one left
-	e2 := New(r.st, r.gw, func(string, map[string]any) {}, quietLog())
+	e2 := New(r.st, r.gw, func(string, map[string]any, func(access.List) bool) {}, quietLog())
 	defer e2.Close()
 	for _, id := range []int64{c, g} {
-		v, ms, _, _ := e2.Chat(id, 0, 9)
+		p, _ := e2.Chat(r.dev, id, 0, 9)
+		v, ms := p.Chat, p.Messages
 		if m := ms[len(ms)-1]; m.State != store.StateFailed || !strings.Contains(m.Error, "restarted") {
 			t.Fatalf("%+v", m)
 		}
@@ -557,7 +566,7 @@ func TestWhatIsDeletedStaysDeleted(t *testing.T) {
 	}
 	r.send(c, "Hi")
 	r.until("it writes", func() bool { _, ms := r.chat(c); return ms[1].Body != "" })
-	if err := r.DeleteChat(c); err != nil {
+	if err := r.DeleteChat(r.dev, c); err != nil {
 		t.Fatal(err)
 	}
 	n := len(r.events)
@@ -572,7 +581,7 @@ func TestWhatIsDeletedStaysDeleted(t *testing.T) {
 	if err := r.Delete(a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Chats()) != 0 || len(r.st.AgentMsgsBefore(c, 0, 9)) != 0 {
+	if len(r.Chats(r.dev)) != 0 || len(r.st.AgentMsgsBefore(c, 0, 9)) != 0 {
 		t.Fatal("the conversation outlived its agent")
 	}
 }
@@ -652,18 +661,18 @@ func TestAgentsThatNeverStopWaitForTheOwner(t *testing.T) {
 	if len(ms) != 1+Most || v.State != "paused" || len(v.Next) != 1 {
 		t.Fatalf("%d messages, %+v", len(ms), v)
 	}
-	if err := r.GoOn(g, ""); err != nil {
+	if err := r.GoOn(r.dev, g); err != nil {
 		t.Fatal(err)
 	}
 	r.quiet(g)
 	if _, ms := r.chat(g); len(ms) != 1+2*Most {
 		t.Fatal(len(ms))
 	}
-	r.Stop(g)
+	r.Stop(r.dev, g)
 	if v, _ := r.chat(g); v.State != "" {
 		t.Fatal("still waits after stop")
 	}
-	if err := r.GoOn(g, ""); err != ErrNothing {
+	if err := r.GoOn(r.dev, g); err != ErrNothing {
 		t.Fatal(err)
 	}
 }
@@ -691,14 +700,14 @@ func TestWritingIntoAGroupThatSpeaks(t *testing.T) {
 	hold = make(chan struct{})
 	r.send(g, "all of you")
 	r.until("one writes", func() bool { return len(r.gw.questions()) == 3 })
-	r.Stop(g)
+	r.Stop(r.dev, g)
 	if s := r.quiet(g); !strings.HasSuffix(s, "user: all of you | Ada:  [stopped]") {
 		t.Fatal(s)
 	}
 	// an agent that is taken out while it writes
 	r.send(g, "all of you")
 	r.until("one writes", func() bool { return len(r.gw.questions()) == 4 })
-	if err := r.SetGroup(g, nil, []string{as[1].ID}); err != nil {
+	if err := r.SetGroup(r.dev, g, nil, []string{as[1].ID}); err != nil {
 		t.Fatal(err)
 	}
 	close(hold)
@@ -724,7 +733,7 @@ func TestAFailureInAGroupStopsNobodyElse(t *testing.T) {
 	}
 	bad = false
 	_, ms := r.chat(g)
-	if err := r.Retry(g, ms[1].ID, ""); err != nil {
+	if err := r.Retry(r.dev, g, ms[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.quiet(g); s != "user: Hello | Bob: fine | Ada: fine" {
@@ -749,7 +758,7 @@ func TestAgentsAreChecked(t *testing.T) {
 	if a, _ = r.Save(a); a.Slug != "ada" {
 		t.Fatal("its address went with the name")
 	}
-	if len(r.Chats()) != 2 {
+	if len(r.Chats(r.dev)) != 2 {
 		t.Fatal("an agent does not stand among the conversations")
 	}
 	if _, err := r.NewGroup("", nil); err == nil {
@@ -764,10 +773,10 @@ func TestAgentsAreChecked(t *testing.T) {
 	}
 	r.send(r.open(a), "Where is ΑΘΗΝΑ?")
 	r.quiet(r.open(a))
-	if got := r.Search("αθηνα"); len(got) != 1 || !strings.Contains(got[r.open(a)], "ΑΘΗΝΑ") {
+	if got := r.Search(r.dev, "αθηνα"); len(got) != 1 || !strings.Contains(got[r.open(a)], "ΑΘΗΝΑ") {
 		t.Fatal(got)
 	}
-	r.Archive(r.open(a), true)
+	r.Archive(r.dev, r.open(a), true)
 	if v, _ := r.chat(r.open(a)); !v.Archived {
 		t.Fatal("not archived")
 	}

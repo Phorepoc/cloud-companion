@@ -180,7 +180,7 @@ var Routes = map[string]Need{
 	"PUT /phe/agents/chats/{id}":       data(AI, On).signed(),
 	"DELETE /phe/agents/chats/{id}":    data(AI, On).signed(),
 	"POST /phe/agents/chats/{id}/{op}": data(AI, On).signed(),
-	"GET /phe/agents/workspace":        data(AI, On).signed(), // and the kinds that are in it (internal/agents)
+	"GET /phe/agents/workspace":        data(AI, On).signed().orManage(), // and the kinds that are in it (internal/agents)
 	"PUT /phe/agents/workspace":        manager,
 	"POST /phe/agents/workspace/{op}":  data(AI, On).signed(),
 	"GET /phe/agents/workspace/chats":  data(AI, On).signed(),

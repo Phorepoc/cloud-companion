@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -61,8 +62,9 @@ type Gateway interface {
 type Engine struct {
 	St *store.Store
 	GW Gateway
-	// Tell gives an event to the owner's browsers and clients (docs/agents.md). It is called in order and must not wait.
-	Tell func(kind string, data map[string]any)
+	// Tell gives an event to the owner's browsers and clients (docs/agents.md): to those whose device's access list may agrees with,
+	// all that have the AI models when it is nil. It is called in order and must not wait.
+	Tell func(kind string, data map[string]any, may func(access.List) bool)
 	Log  *slog.Logger
 	// Hold notes what goes on for a device, so that it ends when the device's access list no longer allows it (server.Hold). Nil:
 	// nobody's list is looked at.
@@ -75,10 +77,12 @@ type Engine struct {
 	mu    sync.Mutex
 	runs  map[int64]*run // by conversation: what is going on in it
 	space space
-	slots chan struct{}
-	ctx   context.Context
-	end   context.CancelFunc
-	wg    sync.WaitGroup
+	// by conversation (sight.go): the kinds its messages tell of, as far as the agents have them, and those it held when it was last told of
+	said, told map[int64]kinds
+	slots      chan struct{}
+	ctx        context.Context
+	end        context.CancelFunc
+	wg         sync.WaitGroup
 }
 
 // run is a conversation in which something goes on: answers, one after the other, or its older part being summed up.
@@ -92,11 +96,13 @@ type run struct {
 	msg     store.AgentMsg // the answer being written; ID 0: none
 	doing   string         // what the owner sees while nothing is written: "waiting" | "compacting"
 	cancel  context.CancelFunc
-	dev     string // the device it goes on for: the last one that asked. Empty: a phone login, which the agent itself allows
-	held    int    // which hold of a device's list is the current one
-	stopped bool   // by the owner, or because the device that asked may no longer
-	why     string // why it was stopped, when it was not the owner
-	dead    bool   // the conversation is deleted
+	dev     string                // the device it goes on for: the last one that asked. Empty: a phone login, which the agent itself allows
+	asker   string                // the device it goes on for now, whose list is held
+	held    int                   // which hold of a list is the current one
+	needs   atomic.Pointer[kinds] // what that device may have to read, besides the AI models
+	stopped bool                  // by the owner, or because the device that asked may no longer
+	why     string                // why it was stopped, when it was not the owner
+	dead    bool                  // the conversation is deleted
 	done    func(agent, text string)
 	// in the AI workspace: what the answer prepared so far, and what the things said that were read
 	buttons []Button
@@ -104,14 +110,17 @@ type run struct {
 }
 
 // New starts the engine. What a server that went away was writing is ended first.
-func New(st *store.Store, gw Gateway, tell func(string, map[string]any), log *slog.Logger) *Engine {
+func New(st *store.Store, gw Gateway, tell func(string, map[string]any, func(access.List) bool), log *slog.Logger) *Engine {
 	ctx, end := context.WithCancel(context.Background())
 	e := &Engine{St: st, GW: gw, Tell: tell, Log: log, Whole: 10 * time.Minute, Quiet: 3 * time.Minute,
-		runs: map[int64]*run{}, slots: make(chan struct{}, atOnce), ctx: ctx, end: end}
+		runs: map[int64]*run{}, said: map[int64]kinds{}, told: map[int64]kinds{}, slots: make(chan struct{}, atOnce), ctx: ctx, end: end}
 	if cut := st.CutAgentMsgs("The server was restarted before the answer was complete."); len(cut) > 0 {
 		log.Info("agents: answers ended by a restart", "count", len(cut))
 	}
 	e.loadSpace()
+	for _, c := range st.AgentConvs() {
+		e.told[c.ID] = e.holds(c.ID)
+	}
 	return e
 }
 
@@ -174,7 +183,7 @@ func (e *Engine) Save(a store.Agent) (store.Agent, error) {
 			return a, err
 		}
 	}
-	e.Tell("changed", nil)
+	e.Tell("changed", nil, nil)
 	got, _ := e.St.Agent(a.ID)
 	return got, nil
 }
@@ -189,7 +198,8 @@ func (e *Engine) Delete(id string) error {
 	for _, c := range e.St.AgentConvs() {
 		if c.Kind == store.AgentChat && c.Agent == id {
 			e.kill(c.ID)
-			defer e.Tell("deleted", map[string]any{"chat": c.ID})
+			defer e.Tell("deleted", map[string]any{"chat": c.ID}, e.eyes(c.ID))
+			defer e.forget(c.ID)
 		} else if slices.ContainsFunc(c.Members, func(m store.AgentMember) bool { return m.Agent == id }) {
 			e.leaves(c, id)
 			defer e.tellChat(c.ID)
@@ -199,7 +209,7 @@ func (e *Engine) Delete(id string) error {
 	if err == nil && e.space.on && len(e.St.Agents()) == 0 { // nobody is left who could work in it
 		err = e.closeSpace()
 	}
-	e.Tell("changed", nil)
+	e.Tell("changed", nil, nil)
 	return err
 }
 
@@ -234,7 +244,7 @@ func (e *Engine) leaves(c store.AgentConv, agent string) {
 
 // ---- conversations
 
-// Open returns the conversation with an agent.
+// Open returns the conversation with an agent, for whoever may write to it.
 func (e *Engine) Open(agent string) (int64, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -296,12 +306,16 @@ func (e *Engine) NewGroup(title string, members []string) (int64, error) {
 	return id, err
 }
 
-// SetGroup changes a group's name and its agents; nil leaves them.
-func (e *Engine) SetGroup(chat int64, title *string, members []string) error {
+// SetGroup changes a group's name and its agents; nil leaves them. What it does, as everything below, it does for a device that sees
+// the conversation.
+func (e *Engine) SetGroup(dev string, chat int64, title *string, members []string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	c, ok := e.St.AgentConv(chat)
-	if !ok || c.Kind != store.GroupChat {
+	c, err := e.open(dev, chat)
+	if err != nil {
+		return err
+	}
+	if c.Kind != store.GroupChat {
 		return ErrNotFound
 	}
 	if title != nil {
@@ -334,12 +348,13 @@ func (e *Engine) SetGroup(chat int64, title *string, members []string) error {
 	return nil
 }
 
-func (e *Engine) DeleteChat(chat int64) error {
+func (e *Engine) DeleteChat(dev string, chat int64) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if _, ok := e.St.AgentConv(chat); !ok {
-		return ErrNotFound
+	if _, err := e.open(dev, chat); err != nil {
+		return err
 	}
+	who := e.eyes(chat)
 	e.kill(chat)
 	space := e.isSpace(chat)
 	if space { // it goes with what is in it; the next use begins a new one
@@ -348,27 +363,31 @@ func (e *Engine) DeleteChat(chat int64) error {
 		}
 	}
 	err := e.St.DeleteAgentConv(chat)
-	e.Tell("deleted", map[string]any{"chat": chat})
+	e.forget(chat)
+	e.Tell("deleted", map[string]any{"chat": chat}, who)
 	if space {
 		e.tellSpace()
 	}
 	return err
 }
 
-func (e *Engine) Archive(chat int64, on bool) error {
+func (e *Engine) Archive(dev string, chat int64, on bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if _, ok := e.St.AgentConv(chat); !ok {
-		return ErrNotFound
+	if _, err := e.open(dev, chat); err != nil {
+		return err
 	}
 	err := e.St.ArchiveAgentConv(chat, on)
 	e.tellChat(chat)
 	return err
 }
 
-func (e *Engine) Read(chat int64) error {
+func (e *Engine) Read(dev string, chat int64) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if _, err := e.open(dev, chat); err != nil {
+		return err
+	}
 	was, err := e.St.ReadAgentConv(chat)
 	if was {
 		e.tellChat(chat)
@@ -376,12 +395,12 @@ func (e *Engine) Read(chat int64) error {
 	return err
 }
 
-// Clear makes the agents forget what was said so far. The messages stay.
-func (e *Engine) Clear(chat int64) error {
+// Clear makes the agents forget what was said so far. The messages stay, for the devices that may read all they tell of.
+func (e *Engine) Clear(dev string, chat int64) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if _, ok := e.St.AgentConv(chat); !ok {
-		return ErrNotFound
+	if _, err := e.open(dev, chat); err != nil {
+		return err
 	}
 	if e.runs[chat] != nil {
 		return ErrBusy
@@ -394,6 +413,10 @@ func (e *Engine) Clear(chat int64) error {
 		return err
 	}
 	e.St.SetAgentTurns(chat, "")
+	delete(e.said, chat)
+	if e.isSpace(chat) { // they came with a question that is forgotten
+		e.space.windows = nil
+	}
 	e.tellChat(chat)
 	return nil
 }
@@ -414,6 +437,12 @@ type Origin struct {
 
 // Send takes a message of the owner's and has it answered.
 func (e *Engine) Send(chat int64, text string, o Origin) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.sendTo(chat, text, o)
+}
+
+func (e *Engine) sendTo(chat int64, text string, o Origin) error {
 	text = strings.TrimSpace(noNUL(text))
 	if text == "" {
 		return errors.New("Write something first.")
@@ -424,11 +453,9 @@ func (e *Engine) Send(chat int64, text string, o Origin) error {
 	if n := utf8.RuneCountInString(text); n > MaxText {
 		return fmt.Errorf("The message is too long: %d characters, and %d fit.", n, MaxText)
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	c, ok := e.St.AgentConv(chat)
-	if !ok {
-		return ErrNotFound
+	c, err := e.open(o.Dev, chat)
+	if err != nil {
+		return err
 	}
 	mine := store.AgentMsg{Role: store.RoleUser, Body: text, Via: o.Via, Sender: o.Login}
 	r := e.runs[chat]
@@ -439,7 +466,7 @@ func (e *Engine) Send(chat int64, text string, o Origin) error {
 		if _, ok := e.St.Agent(c.Agent); !ok {
 			return ErrNotFound
 		}
-		ms, err := e.St.AddAgentMsgs(chat, mine, store.AgentMsg{Role: store.RoleAgent, Sender: c.Agent, State: store.StateWriting})
+		ms, err := e.write(chat, mine, store.AgentMsg{Role: store.RoleAgent, Sender: c.Agent, State: store.StateWriting})
 		if err != nil {
 			return err
 		}
@@ -454,7 +481,11 @@ func (e *Engine) Send(chat int64, text string, o Origin) error {
 	if len(in) == 0 {
 		return ErrNobody
 	}
-	ms, err := e.St.AddAgentMsgs(chat, mine)
+	if e.isSpace(chat) {
+		e.takes(o)
+		e.grown(chat) // the windows came
+	}
+	ms, err := e.write(chat, mine)
 	if err != nil {
 		return err
 	}
@@ -470,7 +501,6 @@ func (e *Engine) Send(chat int64, text string, o Origin) error {
 	}
 	named := Wanted(text, in)
 	if e.isSpace(chat) {
-		e.takes(o)
 		if len(in) == 1 { // nobody else could be meant
 			named = ids
 		}
@@ -499,15 +529,15 @@ func present(c store.AgentConv) []Named {
 }
 
 // Stop ends what is being written; what is there of it stays.
-func (e *Engine) Stop(chat int64) error {
+func (e *Engine) Stop(dev string, chat int64) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	c, err := e.open(dev, chat)
+	if err != nil {
+		return err
+	}
 	r := e.runs[chat]
 	if r == nil { // a round that waits for the owner: they do not want the rest
-		c, ok := e.St.AgentConv(chat)
-		if !ok {
-			return ErrNotFound
-		}
 		if c.Turns != "" {
 			e.St.SetAgentTurns(chat, "")
 			e.tellChat(chat)
@@ -520,13 +550,13 @@ func (e *Engine) Stop(chat int64) error {
 	return nil
 }
 
-// Retry has a message that failed, or was stopped, written anew, for the device dev.
-func (e *Engine) Retry(chat, msg int64, dev string) error {
+// Retry has a message that failed, or was stopped, written anew.
+func (e *Engine) Retry(dev string, chat, msg int64) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	c, ok := e.St.AgentConv(chat)
-	if !ok {
-		return ErrNotFound
+	c, err := e.open(dev, chat)
+	if err != nil {
+		return err
 	}
 	if e.runs[chat] != nil {
 		return ErrBusy
@@ -536,6 +566,9 @@ func (e *Engine) Retry(chat, msg int64, dev string) error {
 	if len(l) == 0 || l[0].ID != msg || l[0].Role != store.RoleAgent || l[0].State == "" || slices.ContainsFunc(l, func(m store.AgentMsg) bool { return m.Role == store.RoleUser }) {
 		return ErrNothing
 	}
+	if list, err := e.sight(dev, chat); err != nil || dev != "" && !sees(list, parse(l[0].Kinds)) {
+		return ErrNothing // it is above what the agents forgot, and not shown to this device
+	}
 	agent := l[0].Sender
 	if _, ok := e.St.Agent(agent); !ok || c.Kind == store.GroupChat && !slices.ContainsFunc(present(c), func(n Named) bool { return n.ID == agent }) {
 		return ErrNobody
@@ -543,7 +576,7 @@ func (e *Engine) Retry(chat, msg int64, dev string) error {
 	if err := e.St.DeleteAgentMsg(msg); err != nil {
 		return err
 	}
-	e.Tell("gone", map[string]any{"chat": chat, "id": msg})
+	e.tell(chat, "gone", map[string]any{"chat": chat, "id": msg})
 	round := ReadRound(c.Turns)
 	round.Without(agent)
 	round.Wrote([]string{agent}, nil)
@@ -552,12 +585,12 @@ func (e *Engine) Retry(chat, msg int64, dev string) error {
 }
 
 // GoOn lets a group go on that waits for the owner.
-func (e *Engine) GoOn(chat int64, dev string) error {
+func (e *Engine) GoOn(dev string, chat int64) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	c, ok := e.St.AgentConv(chat)
-	if !ok {
-		return ErrNotFound
+	c, err := e.open(dev, chat)
+	if err != nil {
+		return err
 	}
 	if e.runs[chat] != nil {
 		return ErrBusy
@@ -572,12 +605,12 @@ func (e *Engine) GoOn(chat int64, dev string) error {
 }
 
 // Compact sums the older messages up now, in a group for each agent.
-func (e *Engine) Compact(chat int64, dev string) error {
+func (e *Engine) Compact(dev string, chat int64) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	c, ok := e.St.AgentConv(chat)
-	if !ok {
-		return ErrNotFound
+	c, err := e.open(dev, chat)
+	if err != nil {
+		return err
 	}
 	if e.runs[chat] != nil {
 		return ErrBusy
@@ -619,7 +652,7 @@ func (e *Engine) note(r *run, a store.Agent, err error) {
 	if r.group {
 		who = " for " + a.Name
 	}
-	if ms, err := e.St.AddAgentMsgs(r.chat, store.AgentMsg{Role: store.RoleNote, Body: "The older messages could not be summed up" + who + ". " + e.words(err, a)}); err == nil {
+	if ms, err := e.write(r.chat, store.AgentMsg{Role: store.RoleNote, Body: "The older messages could not be summed up" + who + ". " + e.words(err, a)}); err == nil {
 		e.tellMsg(ms[0])
 	}
 }
@@ -640,11 +673,14 @@ func allowed(l access.List) bool { return l.Allows(access.AI, access.On) }
 // hold ties what a run does next to the list of the device it is for. The lock is held, and the run can be halted.
 func (e *Engine) hold(r *run) (done func()) {
 	r.held++
+	is := e.holds(r.chat)
+	r.asker = r.dev
+	r.needs.Store(&is)
 	if r.dev == "" || e.Hold == nil {
 		return func() {}
 	}
 	dev, n := r.dev, r.held
-	done, ok := e.Hold(dev, allowed, func() {
+	done, ok := e.Hold(dev, func(l access.List) bool { return sees(l, *r.needs.Load()) }, func() {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		if n == r.held {
@@ -716,7 +752,7 @@ func (e *Engine) loop(r *run) {
 		if r.first != nil {
 			r.msg, r.first = *r.first, nil
 		} else {
-			ms, err := e.St.AddAgentMsgs(r.chat, store.AgentMsg{Role: store.RoleAgent, Sender: a.ID, State: store.StateWriting})
+			ms, err := e.write(r.chat, store.AgentMsg{Role: store.RoleAgent, Sender: a.ID, State: store.StateWriting})
 			if err != nil {
 				r.round.Spoke(false, nil)
 				r.round.Stop()
@@ -814,7 +850,7 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 		}
 		r.msg.Body = text
 		if rest, ok := strings.CutPrefix(text, sent); ok {
-			e.Tell("text", map[string]any{"chat": r.chat, "id": r.msg.ID, "at": utf16Len(sent), "text": rest})
+			e.tell(r.chat, "text", map[string]any{"chat": r.chat, "id": r.msg.ID, "at": utf16Len(sent), "text": rest})
 		} else {
 			e.tellMsg(r.msg)
 		}
@@ -891,7 +927,7 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 		m.State, m.Error = store.StateFailed, e.words(err, a)
 	case may && Passes(text) && len(r.buttons) == 0:
 		e.St.DeleteAgentMsg(m.ID)
-		e.Tell("gone", map[string]any{"chat": r.chat, "id": m.ID})
+		e.tell(r.chat, "gone", map[string]any{"chat": r.chat, "id": m.ID})
 		r.round.Spoke(false, nil)
 		return
 	case text == "" && len(r.buttons) == 0:

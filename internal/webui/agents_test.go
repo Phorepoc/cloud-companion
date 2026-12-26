@@ -65,7 +65,7 @@ func newAgentsRig(t *testing.T) *agentsRig {
 	a := newAuth(st)
 	ai := newAIAPI(a, st, nil)
 	ai.env = func(k string) string { return map[string]string{"PHECLOUD_AI_OLLAMA_URL": up.URL}[k] }
-	e := agents.New(st, ai.gw, func(kind string, _ map[string]any) {
+	e := agents.New(st, ai.gw, func(kind string, _ map[string]any, _ func(access.List) bool) {
 		r.mu.Lock()
 		r.kinds = append(r.kinds, kind)
 		r.mu.Unlock()
@@ -212,7 +212,7 @@ func TestWhoMayDoWhatWithAgents(t *testing.T) {
 	phone("DELETE", g, nil)
 
 	manage := [][2]string{{"POST", "/phe/agents"}, {"DELETE", fmt.Sprintf("/phe/agents/%v", a["id"])}, {"GET", "/phe/agents/models"}, {"PUT", "/phe/agents/workspace"}}
-	all := append([][2]string{{"GET", "/phe/agents"}, {"GET", "/phe/agents/chats"}, {"GET", "/phe/agents/workspace"}, {"GET", "/phe/agents/workspace/chats"}, {"POST", "/phe/agents/workspace/add"}, {"POST", "/phe/agents/workspace/remove"}, {"POST", "/phe/agents/workspace/ask"}, {"GET", "/phe/agents/chats?q=Hello"}, {"POST", "/phe/agents/chats"}, {"GET", c}, {"PUT", c},
+	all := append([][2]string{{"GET", "/phe/agents"}, {"GET", "/phe/agents/workspace"}, {"GET", "/phe/agents/chats"}, {"GET", "/phe/agents/workspace/chats"}, {"POST", "/phe/agents/workspace/add"}, {"POST", "/phe/agents/workspace/remove"}, {"POST", "/phe/agents/workspace/ask"}, {"GET", "/phe/agents/chats?q=Hello"}, {"POST", "/phe/agents/chats"}, {"GET", c}, {"PUT", c},
 		{"DELETE", c}, {"POST", c + "/send"}, {"POST", c + "/stop"}, {"POST", c + "/retry"}, {"POST", c + "/clear"}, {"POST", c + "/read"}}, manage...)
 	body := map[string]any{"id": a["id"], "text": "x", "name": "x", "model": "local/small", "agent": a["id"], "logins": []string{}}
 	refused := func(who string, code int, j map[string]any, q [2]string) {
@@ -234,11 +234,20 @@ func TestWhoMayDoWhatWithAgents(t *testing.T) {
 	}
 	off.Manage = true // chooses what an agent is, and doesn't read what is said to it
 	mid, mkey, _ := r.st.NewDevice("Manages", off)
-	for _, q := range all[1 : len(all)-len(manage)] {
+	for _, q := range all[2 : len(all)-len(manage)] {
 		code, j := (&fakeDevice{mid, mkey, r.srv}).call(t, q[0], q[1], body)
 		refused("AI models off, manages", code, j, q)
 	}
 	if code, j := (&fakeDevice{mid, mkey, r.srv}).call(t, "GET", "/phe/agents", nil); code != 200 || !strings.Contains(fmt.Sprint(j), "n9") {
+		t.Errorf("a device that manages: %d %v", code, j)
+	}
+	r.ok("PUT", "/phe/agents/workspace", map[string]any{"on": true})
+	for _, on := range []bool{false, true} { // it switches the workspace, and sees nothing of it
+		if code, j := (&fakeDevice{mid, mkey, r.srv}).call(t, "PUT", "/phe/agents/workspace", map[string]any{"on": on}); code != 200 || j["on"] != on || !strings.Contains(fmt.Sprint(j["missing"]), "AI models") {
+			t.Errorf("a device that manages: %d %v", code, j)
+		}
+	}
+	if code, j := (&fakeDevice{mid, mkey, r.srv}).call(t, "GET", "/phe/agents/workspace", nil); code != 200 || j["on"] != true || j["chat"] != nil {
 		t.Errorf("a device that manages: %d %v", code, j)
 	}
 	// with a header of its own instead of the device's

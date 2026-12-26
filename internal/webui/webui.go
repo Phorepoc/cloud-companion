@@ -117,7 +117,9 @@ func routes(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) *ro
 	newServicesAPI(a, s.Store, vault).routes(mux)
 	ai := newAIAPI(a, s.Store, vault)
 	ai.routes(mux)
-	engine := agents.New(s.Store, ai.gw, func(kind string, data map[string]any) { s.PublishInOrder("agents", kind, data) }, s.Log)
+	engine := agents.New(s.Store, ai.gw, func(kind string, data map[string]any, may func(access.List) bool) {
+		s.PublishInOrder("agents", kind, data, may)
+	}, s.Log)
 	engine.Hold = s.Hold
 	ag := &agentsAPI{a: a, st: s.Store, gw: ai.gw, e: engine}
 	ag.routes(mux)

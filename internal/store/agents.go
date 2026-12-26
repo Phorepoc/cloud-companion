@@ -63,6 +63,7 @@ type AgentConv struct {
 	LastRole   string
 	LastSender string
 	LastTS     int64
+	LastKinds  string // AgentMsg.Kinds
 	Unread     int
 }
 
@@ -85,6 +86,8 @@ type AgentMsg struct {
 	Via    string `json:"via,omitempty"` // the device or login the owner wrote it on
 	// Buttons is what an answer in the AI workspace prepared for the owner to open, as JSON (agents.Button)
 	Buttons json.RawMessage `json:"buttons,omitempty"`
+	// Kinds are those of the owner's data that it may tell something of, with commas between: who reads it may read all of them
+	Kinds string `json:"-"`
 }
 
 type AgentPoint struct {
@@ -262,7 +265,7 @@ func (s *Store) inTx(f func(*Tx) error) error {
 
 const agentConvCols = `c.id, c.kind, COALESCE(c.agent,''), COALESCE(c.title,''), COALESCE(c.archived,0), COALESCE(c.turns,''), COALESCE(c.created,0),
 	(SELECT COUNT(*) FROM agent_msgs u WHERE u.chat=c.id AND u.role='agent' AND u.state<>'writing' AND u.id>c.read_upto),
-	COALESCE(m.body,''), COALESCE(m.role,''), COALESCE(m.sender,''), COALESCE(m.ts,0)
+	COALESCE(m.body,''), COALESCE(m.role,''), COALESCE(m.sender,''), COALESCE(m.ts,0), COALESCE(m.kinds,'')
 	FROM agent_chats c LEFT JOIN agent_msgs m ON m.id=(SELECT MAX(l.id) FROM agent_msgs l WHERE l.chat=c.id AND l.role<>'note' AND l.body<>'')`
 
 // AgentConvs lists the conversations, the newest message first.
@@ -303,7 +306,7 @@ func (s *Store) agentConvs(where string, args ...any) []AgentConv {
 	for rows.Next() {
 		var c AgentConv
 		var arch int
-		if rows.Scan(&c.ID, &c.Kind, &c.Agent, &c.Title, &arch, &c.Turns, &c.Created, &c.Unread, &c.Last, &c.LastRole, &c.LastSender, &c.LastTS) != nil {
+		if rows.Scan(&c.ID, &c.Kind, &c.Agent, &c.Title, &arch, &c.Turns, &c.Created, &c.Unread, &c.Last, &c.LastRole, &c.LastSender, &c.LastTS, &c.LastKinds) != nil {
 			continue
 		}
 		c.Archived, c.Members = arch != 0, members[c.ID]
@@ -409,7 +412,7 @@ func dropAgentChat(tx *Tx, chat int64) error {
 
 // ---- messages
 
-const agentMsgCols = `id, chat, role, COALESCE(sender,''), COALESCE(body,''), COALESCE(ts,0), COALESCE(state,''), COALESCE(error,''), COALESCE(via,''), COALESCE(buttons,'') FROM agent_msgs`
+const agentMsgCols = `id, chat, role, COALESCE(sender,''), COALESCE(body,''), COALESCE(ts,0), COALESCE(state,''), COALESCE(error,''), COALESCE(via,''), COALESCE(buttons,''), COALESCE(kinds,'') FROM agent_msgs`
 
 func (s *Store) agentMsgs(where string, args ...any) []AgentMsg {
 	rows, err := s.db.Query(`SELECT `+agentMsgCols+` WHERE `+where, args...)
@@ -421,7 +424,7 @@ func (s *Store) agentMsgs(where string, args ...any) []AgentMsg {
 	for rows.Next() {
 		var m AgentMsg
 		var buttons string
-		if rows.Scan(&m.ID, &m.Chat, &m.Role, &m.Sender, &m.Body, &m.TS, &m.State, &m.Error, &m.Via, &buttons) == nil {
+		if rows.Scan(&m.ID, &m.Chat, &m.Role, &m.Sender, &m.Body, &m.TS, &m.State, &m.Error, &m.Via, &buttons, &m.Kinds) == nil {
 			if buttons != "" {
 				m.Buttons = json.RawMessage(buttons)
 			}
@@ -448,8 +451,8 @@ func (s *Store) AddAgentMsgs(chat int64, ms ...AgentMsg) ([]AgentMsg, error) {
 				m.TS = time.Now().Unix()
 			}
 			var err error
-			if m.ID, err = tx.insertID(`INSERT INTO agent_msgs(chat,role,sender,body,ts,state,error,via) VALUES(?,?,?,?,?,?,?,?)`,
-				m.Chat, m.Role, m.Sender, m.Body, m.TS, m.State, m.Error, m.Via); err != nil {
+			if m.ID, err = tx.insertID(`INSERT INTO agent_msgs(chat,role,sender,body,ts,state,error,via,kinds) VALUES(?,?,?,?,?,?,?,?,?)`,
+				m.Chat, m.Role, m.Sender, m.Body, m.TS, m.State, m.Error, m.Via, m.Kinds); err != nil {
 				return err
 			}
 			if m.Role == RoleUser {
@@ -475,6 +478,30 @@ func (s *Store) SetAgentButtons(id int64, buttons json.RawMessage) error {
 	return err
 }
 
+// SetAgentKinds keeps of which kinds a message may tell something.
+func (s *Store) SetAgentKinds(id int64, kinds string) error {
+	_, err := s.db.Exec(`UPDATE agent_msgs SET kinds=? WHERE id=?`, kinds, id)
+	return err
+}
+
+// AgentKinds are the kinds that a conversation's messages above an id have, each message's own as it is kept.
+func (s *Store) AgentKinds(chat, after int64) ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT kinds FROM agent_msgs WHERE chat=? AND id>? AND kinds IS NOT NULL`, chat, after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) DeleteAgentMsg(id int64) error {
 	_, err := s.db.Exec(`DELETE FROM agent_msgs WHERE id=?`, id)
 	return err
@@ -498,17 +525,17 @@ func (s *Store) AgentMsgsAfter(chat, after int64, limit int) []AgentMsg {
 }
 
 // EachAgentMsg gives f the messages of all conversations, the newest first (20,000 at most). f must not use the store.
-func (s *Store) EachAgentMsg(f func(chat int64, body string)) {
-	rows, err := s.db.Query(`SELECT chat, COALESCE(body,'') FROM agent_msgs WHERE role<>'note' ORDER BY id DESC LIMIT 20000`)
+func (s *Store) EachAgentMsg(f func(chat int64, body, kinds string)) {
+	rows, err := s.db.Query(`SELECT chat, COALESCE(body,''), COALESCE(kinds,'') FROM agent_msgs WHERE role<>'note' ORDER BY id DESC LIMIT 20000`)
 	if err != nil {
 		return
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var chat int64
-		var body string
-		if rows.Scan(&chat, &body) == nil {
-			f(chat, body)
+		var body, kinds string
+		if rows.Scan(&chat, &body, &kinds) == nil {
+			f(chat, body, kinds)
 		}
 	}
 }

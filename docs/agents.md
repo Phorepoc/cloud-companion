@@ -75,14 +75,14 @@ These logins are for old phones, whose connections can be weakly protected. Whoe
 same conversation as you, and can ask the agent what you wrote in it. For every other login, the address does not exist.
 
 The whole answer arrives as one message, in several parts if the phone needs that. The answer to a phone goes only to the
-login that wrote. Text messages never reach an agent; mail and messages from other networks only when you put them in the
+login that wrote. Your text messages, your mail and messages from other networks reach an agent only when you put them in the
 AI workspace. An agent never writes to a person.
 
 ## AI workspace
 
 The AI workspace is one more workspace on the desktop, for questions about your own things: put agents in, and what they
-may read, and ask. Turn it on in **Settings → AI**, on an admin device, once you have an agent. Every device you paired can
-then use it, and sees the same.
+may read, and ask. Turn it on in **Settings → AI**, on a device that can manage Cloud Companion, once you have an agent.
+There is one workspace, and every device that is [allowed to](#which-devices-see-it) sees the same.
 
 Open the **Overview** and drag things onto the **AI workspace** card at the top. Hold **Ctrl** and click to pick several
 first, or use the menu of the right mouse button.
@@ -90,10 +90,10 @@ first, or use the menu of the right mouse button.
 | You drag | What happens |
 |---|---|
 | An agent's conversation, from Events | The agent works there. |
-| An event, a mail or a post, from Events | The agents can read it. |
+| An event, a mail, a post or a text conversation, from Events | The agents can read it. |
 | A window | It moves there, and the agents can read what it shows. |
 | **Calendar** | You are asked: open it there, or add its feature. With the feature, agents read your events and prepare new ones. |
-| **Chats** | You choose the agents, and conversations of connected networks they can read. Or you open it there. |
+| **Chats** | You choose the agents, and the conversations they can read: text messages, and those of connected networks. Or you open it there. |
 | Any other app | It opens there. |
 | Text from another program | The agents can read it. |
 
@@ -107,10 +107,10 @@ where each one runs: what is in the workspace goes there with your question.
   save it, or not. No agent can send, save, change or delete anything.
 - Select **✕** to take something out. No agent can read it from then on. What was said about it stays in the conversation.
 - A thing is read where it is, when an agent needs it. When it was deleted there, the workspace says so.
-- A window is read when you ask, as it stands then. Passwords you typed are left out. The Browser shows a picture of a page,
-  which agents can't read.
-- Text messages, Settings and Android can't be put in: only admin devices see them, and every paired device sees the
-  conversation.
+- A window is read when you ask, as it stands then. Passwords you typed are left out. The Browser and Android show a
+  picture, which agents can't read.
+- A text conversation stands there with its phone number, and agents get its newest 100 messages.
+- Settings can't be put in.
 - For an event that repeats, agents see only its first time.
 
 A model that can't use tools is given the beginning of each thing instead, as much as it has room for. There is room for
@@ -118,6 +118,21 @@ A model that can't use tools is given the beginning of each thing instead, as mu
 
 Turned off, everything is taken out of the workspace, and its windows move to the first one. The conversation stays in
 Chats as a group.
+
+### Which devices see it
+
+A device sees the AI workspace and its conversation when its [list](access.md) has **AI models** and may read everything
+that is in it. With a mail in the workspace, that is **Mail**; with a text conversation, **Text messages**. A window counts
+as what it shows, and the calendar's feature as **Calendar**.
+
+- On any other device the workspace says which access is missing. It shows nothing else there, and its conversation doesn't
+  stand in **Chats**.
+- What you take out still counts, because the conversation can tell of it. Select **Clear** in the conversation to end that.
+  The messages above the line then show only on devices that may read what they were about.
+- You can put in what your device may read. Text from another program counts as nothing, so it hides the workspace from no
+  device.
+- An answer ends when you take the device that asked the access to something in the workspace.
+- To save an event an agent prepared, a device needs **Calendar** with **Read and change**.
 
 The classic view has no workspaces. The conversation is in Chats there, and you can go on with it; what the windows on the
 desktop show is not read then.
@@ -145,7 +160,7 @@ server with agents has the feature `agents`.
 | `GET /phe/agents/models` | | **Manage.** `{models: [{id, name, service, where}], problems: [{service, error}]}` |
 | `GET /phe/agents/chats?q=` | | `{chats}`; with `q` also `found`, the ids of the conversations with those words and the place where they are |
 | `POST /phe/agents/chats` | `{agent}` or `{title, members}` | `{id}`: the conversation with an agent, or a new group |
-| `GET /phe/agents/chats/{id}?before=` | | `{chat, messages, more}`: the newest 60 messages, or those before a message id |
+| `GET /phe/agents/chats/{id}?before=` | | `{chat, messages, more}`: the newest 60 messages, or those before a message id. `missing` is there when older messages are left out for this device, and says why. |
 | `PUT /phe/agents/chats/{id}` | `{title, members}` | Changes a group |
 | `DELETE /phe/agents/chats/{id}` | | |
 | `POST /phe/agents/chats/{id}/send` | `{text}` | The answer comes as events |
@@ -174,17 +189,17 @@ that asked changed), `full` (the conversation is too long for the model), or non
 
 **Events.** Announce the topic `agents` in the `node` frame's `sync` ([Paired devices](nodes.md)). Read the conversations
 after the server has confirmed it with the `nodes` event for your device, and again after every reconnection and
-after an `access` frame that switches `ai` on. When it is switched off, no more events come: remove what you show.
+after every `access` frame. When `ai` is switched off, no more events come: remove what you show.
 
 | `kind` | `data` | Meaning |
 |---|---|---|
 | `changed` | | The agents changed: read `/phe/agents` |
 | `chat` | `chat` | A conversation is new or changed |
-| `deleted` | `chat` | The conversation with this id is deleted |
+| `deleted` | `chat` | The conversation with this id is deleted, or this device can't see it now |
 | `message` | `chat`, `message` | A message is new or changed; it takes the place of the one with its id |
 | `text` | `chat`, `id`, `at`, `text` | More of an answer: `text` belongs at position `at`, in UTF-16 code units. When you have less than `at`, read the conversation. |
 | `gone` | `chat`, `id` | A message is removed |
-| `workspace` | `workspace` | The AI workspace changed; `workspace` is all of it, as `GET /phe/agents/workspace` gives it |
+| `workspace` | `workspace` | The AI workspace changed; `workspace` is all of it, as `GET /phe/agents/workspace` gives it. Without `workspace`: remove what you show of it and read it again. |
 | `again` | | Events were left out: read everything again |
 
 ### The AI workspace
@@ -194,12 +209,16 @@ the addresses above. It is in `/phe/agents/chats`, and has `chat` events, once s
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /phe/agents/workspace` | | The workspace |
-| `PUT /phe/agents/workspace` | `{on}` | **Admin.** The workspace. `400` without an agent. Off: everything in it is taken out, and its conversation becomes an ordinary group. |
+| `GET /phe/agents/workspace` | | The workspace. A device with `manage` gets an answer without `ai` too. |
+| `PUT /phe/agents/workspace` | `{on}` | **Manage.** The workspace. `400` without an agent. Off: everything in it is taken out, and its conversation becomes an ordinary group. |
 | `POST /phe/agents/workspace/add` | `{agents, items, apps}` | The workspace. Everything is put in, or nothing. |
 | `POST /phe/agents/workspace/remove` | `{agents, items, apps, windows}` | The workspace. Agents can't read what was taken out, also while they write. |
-| `GET /phe/agents/workspace/chats` | | `chats`: the newest conversations of connected networks, each with `ref`, `name`, `source` and `last_ts`. |
+| `GET /phe/agents/workspace/chats` | | `chats`: the newest conversations that this device may read, text messages and those of connected networks, each with `ref`, `name`, `source` and `last_ts`. |
 | `POST /phe/agents/workspace/ask` | `{text, zone, windows}` | The workspace. The answers come as events. `zone` is your time zone, such as `Europe/Berlin`. |
+
+A device also needs to read every kind that is in the workspace, or that its conversation tells of since it was last
+cleared. Otherwise `GET /phe/agents/workspace` gives only `on`, `can_be_on` and `missing`, a sentence that names the kinds;
+every other request for it, or for its conversation, gets `403` with that sentence and `code: "access"`.
 
 **The workspace**: `on`; `can_be_on` (there is an agent); `chat`, its conversation, once it has one; `items`, each with
 `item` (its number), `kind`, `name`, `source` and, when it could not be read, `problem`; `apps`, those whose feature was
@@ -213,13 +232,15 @@ added, and `offered`, all that have one, each with `app`, `title`, `reads` and `
 | `mail` | The id of a message |
 | `file` | The path of a file in Files that has text |
 | `post` | The id of a post in Feeds |
-| `chat` | The connection and the address of a conversation, with a space between: `xmpp:3f2a bob@example.org` |
+| `chat` | The connection and the address of a conversation, with a space between: `xmpp:3f2a bob@example.org`. For text messages `sms` and the `key` of the conversation. |
 | `text` | None. Send the text itself as `text`: up to 20,000 characters |
 
-There is room for 40 items and 8 agents. Text messages can't be added: every paired device can read the conversation.
+There is room for 40 items and 8 agents. A device can add only what it may read itself.
 
 **Windows** are for clients with a desktop. They are sent with a question, and are gone with the next one: up to 12, each
-`{id, name, text}` with up to 20,000 characters, or `{id, name, picture: true}` when the window shows a picture.
+`{id, name, text}` with up to 20,000 characters, or `{id, name, picture: true}` when the window shows a picture. `id` says
+which kind it counts as: `browse`, `chats`, `mail`, `calendar`, `contacts`, `files`, `photos`, `feeds`, `music` or
+`android`. No other window can be sent.
 
 **A button** is `{button, app, label, event}`. The event has `title`, `start`, `end`, `allday`, `location` and `notes`. Times
 are in UTC; a whole-day event has days, and its `end` is the day after the last one. Nothing was saved: open your form for a

@@ -17,7 +17,7 @@ package webui
 //	GET  /phe/agents/workspace                                  the AI workspace: what is in it (workspace.go)
 //	PUT  /phe/agents/workspace                                  to manage: on or off
 //	POST /phe/agents/workspace/{add|remove|ask}
-//	GET  /phe/agents/workspace/chats                            the chats of connected networks that can be put in
+//	GET  /phe/agents/workspace/chats                            the the text messages and chats that can be put in
 
 import (
 	"bytes"
@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/agents"
 	"github.com/phorepoc/cloud-companion/internal/aigw"
 	"github.com/phorepoc/cloud-companion/internal/store"
@@ -52,9 +53,12 @@ const (
 
 // says answers with what came of a request: ok, or why not, in words for the owner.
 func (g *agentsAPI) says(w http.ResponseWriter, err error) {
+	var no *access.Refusal
 	switch {
 	case err == nil:
 		reply(w, 200, map[string]any{"ok": true})
+	case errors.As(err, &no):
+		refused(w, no)
 	case errors.Is(err, agents.ErrNotFound):
 		bad(w, 404, err.Error())
 	case errors.Is(err, agents.ErrBusy):
@@ -137,7 +141,7 @@ func (g *agentsAPI) routes(mux *router) {
 		reply(w, 200, map[string]any{"models": out, "problems": problems})
 	})
 
-	mux.HandleFunc("GET /phe/agents/workspace", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, g.e.Workspace()) })
+	mux.HandleFunc("GET /phe/agents/workspace", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, g.e.Workspace(callerOf(r).dev)) })
 	mux.HandleFunc("PUT /phe/agents/workspace", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			On *bool `json:"on"`
@@ -153,21 +157,21 @@ func (g *agentsAPI) routes(mux *router) {
 			g.says(w, err)
 			return
 		}
-		reply(w, 200, g.e.Workspace())
+		reply(w, 200, g.e.Workspace(callerOf(r).dev))
 	})
 	mux.HandleFunc("POST /phe/agents/workspace/{op}", g.workspace)
 	mux.HandleFunc("GET /phe/agents/workspace/chats", func(w http.ResponseWriter, r *http.Request) {
-		if !g.e.Workspace().On {
+		if !g.e.Workspace(callerOf(r).dev).On {
 			g.says(w, agents.ErrOff)
 			return
 		}
-		reply(w, 200, map[string]any{"chats": g.shelf.Chats()})
+		reply(w, 200, map[string]any{"chats": g.shelf.Chats(callerOf(r).list)})
 	})
 
 	mux.HandleFunc("GET /phe/agents/chats", func(w http.ResponseWriter, r *http.Request) {
-		v := map[string]any{"chats": g.e.Chats()}
+		v := map[string]any{"chats": g.e.Chats(callerOf(r).dev)}
 		if q := r.URL.Query().Get("q"); q != "" {
-			v["found"] = g.e.Search(q)
+			v["found"] = g.e.Search(callerOf(r).dev, q)
 		}
 		reply(w, 200, v)
 	})
@@ -195,12 +199,12 @@ func (g *agentsAPI) routes(mux *router) {
 	})
 	chat("GET /phe/agents/chats/{id}", func(w http.ResponseWriter, r *http.Request, id int64) {
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-		c, ms, more, err := g.e.Chat(id, before, agentsPage)
+		p, err := g.e.Chat(callerOf(r).dev, id, before, agentsPage)
 		if err != nil {
 			g.says(w, err)
 			return
 		}
-		reply(w, 200, map[string]any{"chat": c, "messages": ms, "more": more})
+		reply(w, 200, p)
 	})
 	chat("PUT /phe/agents/chats/{id}", func(w http.ResponseWriter, r *http.Request, id int64) {
 		var in struct {
@@ -208,10 +212,10 @@ func (g *agentsAPI) routes(mux *router) {
 			Members []string `json:"members"`
 		}
 		if g.read(w, r, &in) {
-			g.says(w, g.e.SetGroup(id, in.Title, in.Members))
+			g.says(w, g.e.SetGroup(callerOf(r).dev, id, in.Title, in.Members))
 		}
 	})
-	chat("DELETE /phe/agents/chats/{id}", func(w http.ResponseWriter, r *http.Request, id int64) { g.says(w, g.e.DeleteChat(id)) })
+	chat("DELETE /phe/agents/chats/{id}", func(w http.ResponseWriter, r *http.Request, id int64) { g.says(w, g.e.DeleteChat(callerOf(r).dev, id)) })
 	chat("POST /phe/agents/chats/{id}/{op}", func(w http.ResponseWriter, r *http.Request, id int64) {
 		var in struct {
 			Text    string `json:"text"`
@@ -226,19 +230,19 @@ func (g *agentsAPI) routes(mux *router) {
 		case "send":
 			g.says(w, g.e.Send(id, in.Text, agents.Origin{Via: g.st.DeviceName(dev), Dev: dev}))
 		case "stop":
-			g.says(w, g.e.Stop(id))
+			g.says(w, g.e.Stop(dev, id))
 		case "retry":
-			g.says(w, g.e.Retry(id, in.Message, dev))
+			g.says(w, g.e.Retry(dev, id, in.Message))
 		case "goon":
-			g.says(w, g.e.GoOn(id, dev))
+			g.says(w, g.e.GoOn(dev, id))
 		case "compact":
-			g.says(w, g.e.Compact(id, dev))
+			g.says(w, g.e.Compact(dev, id))
 		case "clear":
-			g.says(w, g.e.Clear(id))
+			g.says(w, g.e.Clear(dev, id))
 		case "read":
-			g.says(w, g.e.Read(id))
+			g.says(w, g.e.Read(dev, id))
 		case "archive":
-			g.says(w, g.e.Archive(id, in.On))
+			g.says(w, g.e.Archive(dev, id, in.On))
 		default:
 			bad(w, 404, "there is no such thing to do")
 		}
@@ -273,14 +277,14 @@ func (g *agentsAPI) workspace(w http.ResponseWriter, r *http.Request) {
 		if !list(in.Items, &items) {
 			return
 		}
-		err = g.e.AddToWorkspace(r.Context(), in.Agents, items, in.Apps)
+		err = g.e.AddToWorkspace(r.Context(), dev, in.Agents, items, in.Apps)
 	case "remove":
 		var items []int64
 		var windows []string
 		if !list(in.Items, &items) || !list(in.Windows, &windows) {
 			return
 		}
-		err = g.e.TakeOut(in.Agents, items, in.Apps, windows)
+		err = g.e.TakeOut(dev, in.Agents, items, in.Apps, windows)
 	case "ask":
 		var windows []agents.Window
 		if !list(in.Windows, &windows) {
@@ -295,7 +299,7 @@ func (g *agentsAPI) workspace(w http.ResponseWriter, r *http.Request) {
 		g.says(w, err)
 		return
 	}
-	reply(w, 200, g.e.Workspace())
+	reply(w, 200, g.e.Workspace(dev))
 }
 
 // save keeps an agent. What is left out of the request stays as it is, so that an older client does not undo what it does not know.

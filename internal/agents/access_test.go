@@ -5,6 +5,7 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -91,9 +92,21 @@ func TestAChangedListCutsAnAnswer(t *testing.T) {
 	if n := len(live.Who()); n != 0 {
 		t.Errorf("%d are still noted", n)
 	}
-	// it begins with a list that doesn't have it: a change between the request and the answer
 	n := len(r.gw.questions())
 	_, ms := r.chat(c)
+	for what, err := range map[string]error{"write": r.Send(c, "More", Origin{Dev: dev}), "retry": r.Retry(dev, c, ms[1].ID), "compact": r.Compact(dev, c), "stop": r.Stop(dev, c), "clear": r.Clear(dev, c), "delete": r.DeleteChat(dev, c)} {
+		var no *access.Refusal
+		if !errors.As(err, &no) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	// a change between the request and the answer
+	dev = r.device(access.Ordinary())
+	hold := r.Hold
+	r.Hold = func(d string, may func(access.List) bool, cut func()) (func(), bool) {
+		done, ok := hold(d, may, cut)
+		return done, ok && d != dev
+	}
 	for _, f := range []func() error{func() error { return r.Send(c, "More", Origin{Dev: dev}) }, func() error { return r.Send(g, "More", Origin{Dev: dev}) }} {
 		if err := f(); err != nil {
 			t.Fatal(err)
@@ -103,8 +116,8 @@ func TestAChangedListCutsAnAnswer(t *testing.T) {
 		t.Error(s)
 	}
 	r.quiet(g)
-	r.Retry(c, ms[1].ID, dev)
-	r.Compact(c, dev)
+	r.Retry(dev, c, ms[1].ID)
+	r.Compact(dev, c)
 	r.quiet(c)
 	if got := len(r.gw.questions()); got != n {
 		t.Errorf("a service was asked %d times for a device that may not", got-n)
@@ -150,7 +163,7 @@ func TestListsChangeAllTheTime(t *testing.T) {
 			defer wg.Done()
 			for range 30 {
 				r.Send(c, "Hi", Origin{Dev: dev})
-				r.Compact(c, dev)
+				r.Compact(dev, c)
 			}
 		}()
 	}

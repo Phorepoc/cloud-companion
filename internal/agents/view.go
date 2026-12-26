@@ -50,6 +50,9 @@ type Chat struct {
 // view is a conversation with what goes on in it; models are the agents' (store.AgentModels). The lock is held.
 func (e *Engine) view(c store.AgentConv, models map[string]string) Chat {
 	v := Chat{ID: c.ID, Kind: c.Kind, Title: c.Title, Archived: c.Archived, Unread: c.Unread, Last: snippet(c.Last), LastRole: c.LastRole, LastFrom: c.LastSender, LastTS: c.LastTS, Members: []Member{}, Where: []string{}, Workspace: e.isSpace(c.ID)}
+	if !e.holds(c.ID).has(parse(c.LastKinds)) { // it tells of what the agents forgot: not for everybody who sees the rest
+		v.Last, v.LastRole, v.LastFrom = "", "", ""
+	}
 	round := ReadRound(c.Turns)
 	in := present(c)
 	var names []string
@@ -100,30 +103,67 @@ func snippet(s string) string {
 	return s
 }
 
-// Chats are all conversations, the one with the newest message first. The AI workspace's stands there once something was said in it.
-func (e *Engine) Chats() []Chat {
+// Chats are all conversations that a device sees, the one with the newest message first. The AI workspace's stands there once something
+// was said in it.
+func (e *Engine) Chats(dev string) []Chat {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	out, models := []Chat{}, e.St.AgentModels()
+	l, err := e.list(dev)
+	if err != nil {
+		return out
+	}
 	for _, c := range e.St.AgentConvs() {
-		if !e.hidden(c) {
+		if !e.hidden(c) && sees(l, e.holds(c.ID)) {
 			out = append(out, e.view(c, models))
 		}
 	}
 	return out
 }
 
-// Chat is one conversation with its newest messages before an id (0: the newest of all), and whether there are older ones.
-func (e *Engine) Chat(id, before int64, limit int) (c Chat, msgs []store.AgentMsg, more bool, err error) {
+// Page is a piece of a conversation.
+type Page struct {
+	Chat     Chat             `json:"chat"`
+	Messages []store.AgentMsg `json:"messages"`
+	More     bool             `json:"more"`              // there are older messages
+	Missing  string           `json:"missing,omitempty"` // why older messages that the agents forgot are left out for this device
+}
+
+// Chat is one conversation with its newest messages before an id (0: the newest of all). A message that the agents forgot can tell of
+// more than the conversation holds now: a device that may not read all of that doesn't get it.
+func (e *Engine) Chat(dev string, id, before int64, limit int) (p Page, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	sc, ok := e.St.AgentConv(id)
-	if !ok {
-		return c, nil, false, ErrNotFound
+	sc, err := e.open(dev, id)
+	if err != nil {
+		return p, err
 	}
-	msgs = e.St.AgentMsgsBefore(id, before, limit+1)
+	l, err := e.sight(dev, id)
+	if err != nil {
+		return p, err
+	}
+	var missing kinds
+	msgs := []store.AgentMsg{}
+	for len(msgs) <= limit {
+		some := e.St.AgentMsgsBefore(id, before, limit+1)
+		for i := len(some) - 1; i >= 0; i-- {
+			if ks := parse(some[i].Kinds); sees(l, ks) {
+				msgs = append(msgs, some[i])
+			} else {
+				missing = both(missing, ks)
+			}
+		}
+		if len(some) <= limit {
+			break
+		}
+		before = some[0].ID
+	}
 	if len(msgs) > limit {
-		msgs, more = msgs[1:], true
+		msgs, p.More = msgs[:limit], true
+	}
+	slices.Reverse(msgs)
+	if no := l.CheckRead(missing, "all older messages"); no != nil && !p.More {
+		p.Missing = no.Msg
 	}
 	if r := e.runs[id]; r != nil { // the one being written is saved now and then only
 		for i := range msgs {
@@ -132,17 +172,27 @@ func (e *Engine) Chat(id, before int64, limit int) (c Chat, msgs []store.AgentMs
 			}
 		}
 	}
-	return e.view(sc, e.St.AgentModels()), msgs, more, nil
+	p.Chat, p.Messages = e.view(sc, e.St.AgentModels()), msgs
+	return p, nil
 }
 
-// Search is which conversations have q in a message, and the newest message that has it.
-func (e *Engine) Search(q string) map[int64]string {
+// Search is which conversations that a device sees have q in a message, and the newest message that has it.
+func (e *Engine) Search(dev, q string) map[int64]string {
 	out := map[int64]string{}
 	if q = strings.ToLower(strings.TrimSpace(q)); q == "" {
 		return out
 	}
-	e.St.EachAgentMsg(func(chat int64, body string) {
-		if out[chat] == "" && strings.Contains(strings.ToLower(body), q) {
+	open := map[int64]bool{}
+	e.mu.Lock()
+	l, err := e.list(dev)
+	if err == nil {
+		for _, c := range e.St.AgentConvs() {
+			open[c.ID] = !e.hidden(c) && sees(l, e.holds(c.ID))
+		}
+	}
+	e.mu.Unlock()
+	e.St.EachAgentMsg(func(chat int64, body, ks string) {
+		if open[chat] && out[chat] == "" && strings.Contains(strings.ToLower(body), q) && sees(l, parse(ks)) {
 			out[chat] = around(body, q)
 		}
 	})
@@ -165,12 +215,12 @@ func (e *Engine) tellChat(id int64) {
 		e.tellSpace()
 	}
 	if c, ok := e.St.AgentConv(id); ok && !e.hidden(c) {
-		e.Tell("chat", asMap(map[string]any{"chat": e.view(c, e.St.AgentModels())}))
+		e.tell(id, "chat", asMap(map[string]any{"chat": e.view(c, e.St.AgentModels())}))
 	}
 }
 
 func (e *Engine) tellMsg(m store.AgentMsg) {
-	e.Tell("message", asMap(map[string]any{"chat": m.Chat, "message": m}))
+	e.tell(m.Chat, "message", asMap(map[string]any{"chat": m.Chat, "message": m}))
 }
 
 func asMap(v any) map[string]any {

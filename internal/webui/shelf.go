@@ -5,6 +5,7 @@ package webui
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/agents"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/davhub"
@@ -26,8 +28,8 @@ import (
 )
 
 // shelf reads the things that are in the AI workspace (docs/agents.md) where they are: the calendar, mail, Files with the folders of
-// other services, feeds, and the chats of the connected networks. All of them are read by every paired device. Text messages and the
-// owner's own phone lines are not among them, and nothing here writes.
+// other services, feeds, and the chats of the connected networks and the text messages. Who may read what is the engine's to know
+// (internal/agents, sight.go). The owner's own phone lines are not among them, and nothing here writes.
 type shelf struct {
 	st    *store.Store
 	hub   *davhub.Client
@@ -46,7 +48,7 @@ var (
 	errNoText  = errors.New("It has no text that can be read: only files of plain text can be put in.")
 	errNoHub   = errors.New("Mail and calendar are not set up on this server.")
 	errFolder  = errors.New("A folder can't be put in. Take the files.")
-	notInChats = []string{"sms", "sip", "agent"}
+	notInChats = []string{"sms", "sip", "agent"} // text messages are had from their own table
 )
 
 func (s *shelf) Name(ctx context.Context, i store.WorkspaceItem) (name, source string, err error) {
@@ -113,7 +115,14 @@ func (s *shelf) Text(ctx context.Context, i store.WorkspaceItem, zone *time.Loca
 			return "", err
 		}
 		// the newest first: when only the beginning is given, it is that
-		ls := s.st.ChatBefore(c.Conn, c.Peer, 0, shelfLines)
+		var ls []store.ChatLine
+		if c.Conn == smsConn {
+			for _, m := range s.st.SMSThread(c.Peer, shelfLines) {
+				ls = append(ls, store.ChatLine{Dir: m.Dir, Body: m.Body, TS: m.TS, PeerName: m.Number})
+			}
+		} else {
+			ls = s.st.ChatBefore(c.Conn, c.Peer, 0, shelfLines)
+		}
 		slices.Reverse(ls)
 		var b strings.Builder
 		b.WriteString("The newest message is first.\n")
@@ -190,20 +199,32 @@ type shelfChat struct {
 	LastTS int64  `json:"last_ts"`
 }
 
-// Chats are the newest chats of the connected networks.
-func (s *shelf) Chats() []shelfChat {
+// smsConn stands for the text messages in a chat's ref. They are named by their number: the names are in the contacts, which are
+// another kind.
+const smsConn = "sms"
+
+// Chats are the newest conversations that a device with this list may read: text messages, and the chats of the connected networks.
+func (s *shelf) Chats(l access.List) []shelfChat {
 	out := []shelfChat{}
-	for _, c := range s.st.ChatConvs(notInChats...) {
-		if len(out) == shelfChats {
-			break
+	if l.Allows(access.Chat, access.Read) {
+		for _, c := range s.st.ChatConvs(notInChats...) {
+			out = append(out, shelfChat{c.Conn + " " + c.Peer, cmpText(c.PeerName, c.Peer), s.network(c.Conn), c.LastTS})
 		}
-		out = append(out, shelfChat{c.Conn + " " + c.Peer, cmpText(c.PeerName, c.Peer), s.network(c.Conn), c.LastTS})
 	}
-	return out
+	if l.Allows(access.SMS, access.Read) {
+		for _, c := range s.st.SMSConversations() {
+			out = append(out, shelfChat{smsConn + " " + c.Key, c.Number, s.network(smsConn), c.LastTS})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b shelfChat) int { return cmp.Compare(b.LastTS, a.LastTS) })
+	return out[:min(len(out), shelfChats)]
 }
 
 // network is what a connection is called.
 func (s *shelf) network(conn string) string {
+	if conn == smsConn {
+		return "Text messages"
+	}
 	if s.chat != nil {
 		for _, n := range s.chat.Conns() {
 			if n.ID == conn {
@@ -217,6 +238,13 @@ func (s *shelf) network(conn string) string {
 // conv is a chat by its ref: the connection and the address, with a space between.
 func (s *shelf) conv(ref string) (store.ChatConv, string, error) {
 	conn, peer, _ := strings.Cut(ref, " ")
+	if conn == smsConn {
+		for _, c := range s.st.SMSConversations() {
+			if c.Key == peer {
+				return store.ChatConv{Conn: conn, Peer: peer, PeerName: c.Number}, s.network(conn), nil
+			}
+		}
+	}
 	for _, c := range s.st.ChatConvs(notInChats...) {
 		if c.Conn == conn && c.Peer == peer {
 			return c, s.network(conn), nil

@@ -49,6 +49,8 @@ agents.
 - To play music on another device, a device needs **Music** and **Other devices**, and the other device needs **Music**.
 - What the browser downloads is kept in **Files → Downloads**. A device with **Browser** can open that folder there
   without **Files** as well.
+- The [AI workspace](agents.md#which-devices-see-it) can hold mail, files, text messages and more. A device sees it only
+  with **AI models** and access to every kind that is in it.
 - **AI models** also shows your [agents](agents.md) and lets the device write to them. When you switch it off while an agent
   answers that device, the answer ends.
 - A device can limit itself further in its own settings. The server follows the stricter of the two.

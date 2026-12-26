@@ -265,6 +265,25 @@ func (l List) Check(k Kind, need Level) *Refusal {
 	return refuse(l, k, need, "This device", "Settings, Devices")
 }
 
+// CheckRead is Check for several kinds that lie together: a device sees them all or nothing of it. what is where they are, "the AI
+// workspace". The sentence names every kind that is missing.
+func (l List) CheckRead(ks []Kind, what string) *Refusal {
+	var out []string
+	for _, i := range kinds { // in their order
+		if slices.Contains(ks, i.kind) && !l.Allows(i.kind, i.levels[0]) {
+			out = append(out, i.name)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	names := out[len(out)-1]
+	if len(out) > 1 {
+		names = strings.Join(out[:len(out)-1], ", ") + " and " + names
+	}
+	return &Refusal{"To see " + what + ", this device also needs access to " + names + ". You can change that in Settings, Devices."}
+}
+
 // CheckLogin is Check for a phone login.
 func (l List) CheckLogin(k Kind, need Level) *Refusal {
 	if l.Allows(k, need) {

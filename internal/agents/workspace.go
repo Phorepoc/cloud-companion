@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/aigw"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 	"github.com/phorepoc/cloud-companion/internal/store"
@@ -24,8 +25,9 @@ import (
 // smart feature they may use. Only its agents, in it, are asked with tools, and every tool reads or prepares: this file has no way to
 // send, save, change or delete anything of the owner's. A prepared event is a button under the answer, and the owner's click.
 //
-// Every paired device sees the conversation, so nothing goes in that only admin devices may see: Shelf knows no kind for it. What is
-// taken out is not there from the next call of a tool on: each looks at the store again, and nothing of it is kept with the messages.
+// There is one workspace, and several devices look at it. A device sees it with its conversation only if it may read every kind that is
+// in it (sight.go), and puts in only what it may read. What is taken out is not there from the next call of a tool on: each looks at
+// the store again, and nothing of it is kept with the messages but its kind.
 
 const (
 	workspaceTitle = "AI workspace"
@@ -56,7 +58,7 @@ var (
 // Kinds are the things that can be put in.
 var Kinds = []string{"event", "mail", "file", "post", "chat", "text"}
 
-// Shelf is where the things in the workspace are read from (internal/webui). It only reads, and only what every paired device may read.
+// Shelf is where the things in the workspace are read from (internal/webui). It only reads, and doesn't ask for whom: the engine does.
 // An error is a sentence for the owner; ErrGone when the thing is not there any more.
 type Shelf interface {
 	// Name says what a thing is called and where it is from, and fails when it can't be read.
@@ -73,10 +75,9 @@ type Window struct {
 	Name    string `json:"name"`
 	Text    string `json:"text"`
 	Picture bool   `json:"picture"`
-}
 
-// closed are the windows only admin devices have: they can't be put in.
-var closed = []string{"settings", "android"}
+	kinds kinds // what it shows
+}
 
 // Button is what an answer prepared: an event for the calendar's form.
 type Button struct {
@@ -110,7 +111,8 @@ type Item struct {
 type Workspace struct {
 	On      bool   `json:"on"`
 	CanBeOn bool   `json:"can_be_on"`
-	Chat    *Chat  `json:"chat,omitempty"` // its conversation, once it has one
+	Missing string `json:"missing,omitempty"` // why this device sees nothing of it: then there is nothing below
+	Chat    *Chat  `json:"chat,omitempty"`    // its conversation, once it has one
 	Items   []Item `json:"items"`
 	Apps    []App  `json:"apps"`
 	Offered []App  `json:"offered"`
@@ -131,6 +133,9 @@ type space struct {
 	windows  []Window         // that came with the newest question
 	problems map[int64]string // things that could not be read the last time
 	noTools  map[string]bool  // models whose service refused tools
+	kinds    kinds            // of the things and apps in it, once they are known
+	known    bool
+	shown    string // what the devices that don't see it were last told of: whether it is on, and its kinds
 }
 
 func (e *Engine) loadSpace() {
@@ -142,6 +147,36 @@ func (e *Engine) loadSpace() {
 		s.zone = z
 	}
 	s.problems, s.noTools = map[int64]string{}, map[string]bool{}
+	s.shown = e.outside()
+}
+
+// outside is all that a device knows of the workspace that doesn't see it. The lock is held.
+func (e *Engine) outside() string { return fmt.Sprint(e.space.on, e.spaceHolds()) }
+
+// spaceHolds is of which kinds the workspace and its conversation hold something. The lock is held.
+func (e *Engine) spaceHolds() kinds {
+	if !e.space.on {
+		return nil
+	}
+	if e.space.chat != 0 {
+		return e.holds(e.space.chat)
+	}
+	return e.lies()
+}
+
+// inSpace says why a device can't use the workspace, and gives its list. The lock is held.
+func (e *Engine) inSpace(dev string) (access.List, error) {
+	l, err := e.list(dev)
+	if err != nil {
+		return l, err
+	}
+	if !e.space.on {
+		return l, ErrOff
+	}
+	if no := l.CheckRead(e.spaceHolds(), thisSpace); no != nil {
+		return l, no
+	}
+	return l, nil
 }
 
 // isSpace: chat is the AI workspace's conversation, and it is on. The lock is held.
@@ -150,10 +185,13 @@ func (e *Engine) isSpace(chat int64) bool { return e.space.on && chat != 0 && e.
 // hidden: nothing was said yet in the AI workspace, so it does not stand among the conversations. The lock is held.
 func (e *Engine) hidden(c store.AgentConv) bool { return e.isSpace(c.ID) && c.LastRole == "" }
 
-// Workspace is what is in it now.
-func (e *Engine) Workspace() Workspace {
+// Workspace is what is in it now, for a device.
+func (e *Engine) Workspace(dev string) Workspace {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if _, err := e.inSpace(dev); err != nil && err != ErrOff {
+		return Workspace{On: e.space.on, CanBeOn: len(e.St.Agents()) > 0, Missing: err.Error(), Items: []Item{}, Apps: []App{}, Offered: []App{}}
+	}
 	return e.spaceView()
 }
 
@@ -178,9 +216,15 @@ func (e *Engine) spaceView() Workspace {
 	return w
 }
 
-// tellSpace tells what is in it. The lock is held.
+// tellSpace tells what is in it to the devices that see it. The others hear that something is different for them, and nothing of what:
+// they ask, and get what they may know. The lock is held.
 func (e *Engine) tellSpace() {
-	e.Tell("workspace", asMap(map[string]any{"workspace": e.spaceView()}))
+	is := e.spaceHolds()
+	e.Tell("workspace", asMap(map[string]any{"workspace": e.spaceView()}), func(l access.List) bool { return sees(l, is) })
+	if now := e.outside(); now != e.space.shown {
+		e.space.shown = now
+		e.Tell("workspace", nil, func(l access.List) bool { return !sees(l, is) })
+	}
 }
 
 // SetWorkspace turns it on or off. Off, everything is taken out; what was said stays, as an ordinary group.
@@ -217,6 +261,7 @@ func (e *Engine) closeSpace() error {
 		if c.LastRole == "" {
 			e.kill(chat)
 			e.St.DeleteAgentConv(chat)
+			e.forget(chat)
 		} else {
 			e.tellChat(chat)
 		}
@@ -230,7 +275,7 @@ func (e *Engine) emptySpace() error {
 	if err := e.St.EmptyWorkspace(); err != nil {
 		return err
 	}
-	e.space.chat, e.space.windows, e.space.problems = 0, nil, map[int64]string{}
+	e.space.chat, e.space.windows, e.space.problems, e.space.known = 0, nil, map[int64]string{}, false
 	return e.St.SetSetting(settingChat, "")
 }
 
@@ -261,13 +306,23 @@ func inside(c store.AgentConv) []string {
 	return l
 }
 
-// AddToWorkspace puts agents, things and apps in, all or none. What is there already is there once.
-func (e *Engine) AddToWorkspace(ctx context.Context, agents []string, items []NewItem, apps []string) error {
+// may says why a device with this list can't put these in: it may not read them itself.
+func (s kinds) may(l access.List) error {
+	for _, k := range s {
+		if no := l.Check(k, k.Levels()[0]); no != nil {
+			return no
+		}
+	}
+	return nil
+}
+
+// AddToWorkspace puts agents, things and apps in for a device, all or none. What is there already is there once.
+func (e *Engine) AddToWorkspace(ctx context.Context, dev string, agents []string, items []NewItem, apps []string) error {
 	e.mu.Lock()
-	on := e.space.on
+	list, err := e.inSpace(dev)
 	e.mu.Unlock()
-	if !on {
-		return ErrOff
+	if err != nil {
+		return err
 	}
 	if len(items) > MaxItems {
 		return tooMany
@@ -277,14 +332,25 @@ func (e *Engine) AddToWorkspace(ctx context.Context, agents []string, items []Ne
 			return errors.New("This app has no smart feature.")
 		}
 	}
+	var new kinds
+	if len(apps) > 0 {
+		new = kinds{access.Calendar}
+	}
+	for _, n := range items {
+		if !slices.Contains(Kinds, n.Kind) {
+			return errors.New("This can't be put into the AI workspace.")
+		}
+		new = both(new, kindOf(store.WorkspaceItem{Kind: n.Kind, Ref: n.Ref}))
+	}
+	if err := new.may(list); err != nil {
+		return err
+	}
 	// what things are called is looked up here, not believed; without the lock, for it may take a while
 	var in []store.WorkspaceItem
 	for _, n := range items {
 		i := store.WorkspaceItem{Kind: n.Kind, Ref: n.Ref}
-		switch {
-		case !slices.Contains(Kinds, n.Kind):
-			return errors.New("This can't be put into the AI workspace: every paired device sees what is said there.")
-		case n.Kind == "text":
+		switch n.Kind {
+		case "text":
 			t := strings.TrimSpace(noNUL(n.Text))
 			if t == "" || !utf8.ValidString(t) {
 				return errors.New("There is no text in it.")
@@ -308,8 +374,11 @@ func (e *Engine) AddToWorkspace(ctx context.Context, agents []string, items []Ne
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.space.on {
-		return ErrOff
+	if list, err = e.inSpace(dev); err == nil {
+		err = new.may(list) // it can be another one by now
+	}
+	if err != nil {
+		return err
 	}
 	c, err := e.spaceChat()
 	if err != nil {
@@ -344,6 +413,8 @@ func (e *Engine) AddToWorkspace(ctx context.Context, agents []string, items []Ne
 	if err := e.St.AddToWorkspace(in, apps); err != nil {
 		return err
 	}
+	e.space.known = false
+	e.grown(c.ID)
 	if len(members) > len(inside(c)) {
 		if err := e.St.SetAgentMembers(c.ID, members); err != nil {
 			return err
@@ -356,15 +427,16 @@ func (e *Engine) AddToWorkspace(ctx context.Context, agents []string, items []Ne
 var tooMany = fmt.Errorf("There is room for %d things. Take some out first.", MaxItems)
 
 // TakeOut takes agents, things, apps and windows out. The agents can't read them any more, also while they write.
-func (e *Engine) TakeOut(agents []string, items []int64, apps, windows []string) error {
+func (e *Engine) TakeOut(dev string, agents []string, items []int64, apps, windows []string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.space.on {
-		return ErrOff
+	if _, err := e.inSpace(dev); err != nil {
+		return err
 	}
 	if err := e.St.TakeOutOfWorkspace(items, apps); err != nil {
 		return err
 	}
+	e.space.known = false
 	e.space.windows = slices.DeleteFunc(e.space.windows, func(w Window) bool { return slices.Contains(windows, w.ID) })
 	for _, i := range items {
 		delete(e.space.problems, i)
@@ -395,10 +467,20 @@ func (e *Engine) AskWorkspace(text, zone string, windows []Window, o Origin) (in
 	if len(windows) > MaxWindows {
 		return 0, fmt.Errorf("There is room for %d windows. Move some out first.", MaxWindows)
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	l, err := e.inSpace(o.Dev)
+	if err != nil {
+		return 0, err
+	}
 	var ws []Window
 	for _, w := range windows {
-		if slices.Contains(closed, w.ID) || w.ID == "" {
-			return 0, errors.New("This window can't be in the AI workspace: only admin devices see it, and every paired device sees what is said here.")
+		var ok bool
+		if w.kinds, ok = e.windowKinds(w.ID, l); !ok {
+			return 0, errors.New("This window can't be in the AI workspace.")
+		}
+		if err := w.kinds.may(l); err != nil {
+			return 0, err
 		}
 		w.ID, w.Name, w.Text = one(w.ID, 60), one(w.Name, 100), cutText(tidy(w.Text), MaxPiece)
 		if w.Picture {
@@ -406,16 +488,10 @@ func (e *Engine) AskWorkspace(text, zone string, windows []Window, o Origin) (in
 		}
 		ws = append(ws, w)
 	}
-	e.mu.Lock()
-	if !e.space.on {
-		e.mu.Unlock()
-		return 0, ErrOff
-	}
 	c, err := e.spaceChat()
 	if err == nil && len(present(c)) == 0 {
 		err = errors.New("There is no agent here. Put one in first.")
 	}
-	e.mu.Unlock()
 	if err != nil {
 		return 0, err
 	}
@@ -423,7 +499,7 @@ func (e *Engine) AskWorkspace(text, zone string, windows []Window, o Origin) (in
 	if z, err := time.LoadLocation(zone); err == nil && zone != "" && zone != "Local" && len(zone) < 64 {
 		o.zone = z
 	}
-	return c.ID, e.Send(c.ID, text, o)
+	return c.ID, e.sendTo(c.ID, text, o)
 }
 
 // takes keeps what came with a message in the workspace. One written elsewhere (Chats, another client) brings no windows. The lock is held.
@@ -482,6 +558,10 @@ func (e *Engine) work(ctx context.Context, r *run, model string, room int, withT
 		return nil
 	}
 	items, apps, windows := e.St.WorkspaceItems(), e.St.WorkspaceApps(), slices.Clone(e.space.windows)
+	if e.look(r.asker, r.chat) != nil { // the device that asked may not read all of it now
+		e.refuse(r, r.asker)
+		items, apps, windows = nil, nil, nil
+	}
 	zone, answer := e.space.zone, r.msg.ID
 	withTools = withTools && !e.space.noTools[model]
 	e.mu.Unlock()
@@ -679,7 +759,8 @@ func (w *work) item(ctx context.Context, i store.WorkspaceItem) (string, error) 
 	return t, err
 }
 
-// call runs a tool. What is taken out, and everything when the workspace is not this conversation's any more, is not there.
+// call runs a tool. What is taken out is not there, and nothing is when the workspace is not this conversation's any more, or the
+// device that asked may not read all of it now.
 func (w *work) call(ctx context.Context, c aigw.Call) string {
 	res, err := w.does(ctx, c)
 	if err != nil {
@@ -702,7 +783,7 @@ func (w *work) call(ctx context.Context, c aigw.Call) string {
 func (w *work) does(ctx context.Context, c aigw.Call) (any, error) {
 	e := w.e
 	e.mu.Lock()
-	here, zone := e.isSpace(w.run.chat) && !w.run.dead && !w.run.stopped && w.run.msg.ID == w.msg, e.space.zone
+	here, zone := e.isSpace(w.run.chat) && !w.run.dead && !w.run.stopped && w.run.msg.ID == w.msg && e.look(w.run.asker, w.run.chat) == nil, e.space.zone
 	items, apps, windows := e.St.WorkspaceItems(), e.St.WorkspaceApps(), slices.Clone(e.space.windows)
 	e.mu.Unlock()
 	if !here {

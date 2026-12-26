@@ -404,7 +404,7 @@ func TestEventsGoByTheList(t *testing.T) {
 		r.srv.PublishOthers("x", topic, "test", nil)
 		r.srv.publishExcept(nil, topic, "test", nil)
 		if topic == "agents" { // the one that goes this way
-			r.srv.PublishInOrder(topic, "test", nil)
+			r.srv.PublishInOrder(topic, "test", nil, nil)
 			eventually(t, "in order", func() bool { return told(yes) == 4 })
 		}
 		if told(yes) == 0 || told(no) != 0 {

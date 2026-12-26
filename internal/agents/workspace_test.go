@@ -75,14 +75,14 @@ func inSpace(t *testing.T, more ...string) (*rig, *fakeShelf, store.Agent) {
 
 func (r *rig) add(agents []string, items []NewItem, apps ...string) {
 	r.t.Helper()
-	if err := r.AddToWorkspace(r.t.Context(), agents, items, apps); err != nil {
+	if err := r.AddToWorkspace(r.t.Context(), r.dev, agents, items, apps); err != nil {
 		r.t.Fatal(err)
 	}
 }
 
 func (r *rig) question(s string, ws ...Window) int64 {
 	r.t.Helper()
-	id, err := r.AskWorkspace(s, "Europe/Berlin", ws, Origin{Via: "Laptop"})
+	id, err := r.AskWorkspace(s, "Europe/Berlin", ws, Origin{Via: "Laptop", Dev: r.dev})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -118,37 +118,37 @@ func last(q aigw.Question) string { return q.Messages[len(q.Messages)-1].Content
 
 func TestTheWorkspaceIsOffAndEmptyAtFirst(t *testing.T) {
 	r := newRig(t)
-	if w := r.Workspace(); w.On || w.CanBeOn || w.Chat != nil || len(w.Items) != 0 {
+	if w := r.Workspace(r.dev); w.On || w.CanBeOn || w.Chat != nil || len(w.Items) != 0 {
 		t.Fatalf("%+v", w)
 	}
 	if err := r.SetWorkspace(true); err != ErrNoAgents {
 		t.Fatal(err)
 	}
 	a := r.agent("Ada")
-	if err := r.AddToWorkspace(t.Context(), []string{a.ID}, nil, nil); err != ErrOff {
+	if err := r.AddToWorkspace(t.Context(), r.dev, []string{a.ID}, nil, nil); err != ErrOff {
 		t.Fatal(err)
 	}
-	if _, err := r.AskWorkspace("Hi", "", nil, Origin{}); err != ErrOff {
+	if _, err := r.AskWorkspace("Hi", "", nil, Origin{Dev: r.dev}); err != ErrOff {
 		t.Fatal(err)
 	}
 	if err := r.SetWorkspace(true); err != nil {
 		t.Fatal(err)
 	}
-	if w := r.Workspace(); !w.On || !w.CanBeOn || w.Chat != nil || len(w.Apps) != 0 || len(w.Offered) != 1 || w.Offered[0].App != "calendar" {
+	if w := r.Workspace(r.dev); !w.On || !w.CanBeOn || w.Chat != nil || len(w.Apps) != 0 || len(w.Offered) != 1 || w.Offered[0].App != "calendar" {
 		t.Fatalf("%+v", w)
 	}
-	if _, err := r.AskWorkspace("Hi", "", nil, Origin{}); err == nil || !strings.Contains(err.Error(), "no agent") {
+	if _, err := r.AskWorkspace("Hi", "", nil, Origin{Dev: r.dev}); err == nil || !strings.Contains(err.Error(), "no agent") {
 		t.Fatal(err)
 	}
 	// it is the same after a restart
-	if e := New(r.st, r.gw, r.tell, quietLog()); !e.Workspace().On {
+	if e := New(r.st, r.gw, r.tell, quietLog()); !e.Workspace(r.dev).On {
 		t.Fatal("off after a restart")
 	}
 }
 
 func TestItStandsAmongTheChatsOnceSomethingWasSaid(t *testing.T) {
 	r, _, _ := inSpace(t)
-	here := func() bool { return slices.ContainsFunc(r.Chats(), func(c Chat) bool { return c.Workspace }) }
+	here := func() bool { return slices.ContainsFunc(r.Chats(r.dev), func(c Chat) bool { return c.Workspace }) }
 	r.evMu.Lock()
 	for _, e := range r.events {
 		if e.kind == "chat" && e.data["chat"].(map[string]any)["workspace"] == true {
@@ -157,7 +157,7 @@ func TestItStandsAmongTheChatsOnceSomethingWasSaid(t *testing.T) {
 	}
 	r.events = nil
 	r.evMu.Unlock()
-	if w := r.Workspace(); here() || w.Chat == nil || len(w.Chat.Members) != 1 || w.Chat.Name != "AI workspace" {
+	if w := r.Workspace(r.dev); here() || w.Chat == nil || len(w.Chat.Members) != 1 || w.Chat.Name != "AI workspace" {
 		t.Fatalf("%+v", w)
 	}
 	c := r.question("Hello")
@@ -175,19 +175,19 @@ func TestWhatCanBePutIn(t *testing.T) {
 	r, _, a := inSpace(t)
 	for _, n := range []NewItem{{Kind: "sms", Ref: "1"}, {Kind: "settings", Ref: "ai"}, {Kind: "", Ref: "x"}, file("nowhere"), file(""), {Kind: "text", Text: " \n"},
 		{Kind: "text", Text: strings.Repeat("ä", MaxPiece+1)}, {Kind: "text", Text: "\xff"}} {
-		if err := r.AddToWorkspace(t.Context(), nil, []NewItem{file("trip.txt"), n}, nil); err == nil {
+		if err := r.AddToWorkspace(t.Context(), r.dev, nil, []NewItem{file("trip.txt"), n}, nil); err == nil {
 			t.Errorf("%.40v was put in", n)
 		}
 	}
-	if r.AddToWorkspace(t.Context(), []string{"nobody"}, []NewItem{file("trip.txt")}, nil) == nil || r.AddToWorkspace(t.Context(), nil, []NewItem{file("trip.txt")}, []string{"mail"}) == nil {
+	if r.AddToWorkspace(t.Context(), r.dev, []string{"nobody"}, []NewItem{file("trip.txt")}, nil) == nil || r.AddToWorkspace(t.Context(), r.dev, nil, []NewItem{file("trip.txt")}, []string{"mail"}) == nil {
 		t.Error("no such agent, no such feature")
 	}
-	if w := r.Workspace(); len(w.Items) != 0 {
+	if w := r.Workspace(r.dev); len(w.Items) != 0 {
 		t.Fatalf("a part of it was put in: %+v", w.Items)
 	}
 	r.add([]string{a.ID}, []NewItem{file("trip.txt"), file("trip.txt"), {Kind: "text", Text: "Dropped\nhere"}}, "calendar")
 	r.add([]string{a.ID}, []NewItem{file("trip.txt"), {Kind: "text", Text: "Dropped\nhere"}}, "calendar")
-	w := r.Workspace()
+	w := r.Workspace(r.dev)
 	if len(w.Items) != 2 || w.Items[0].Name != "The trip.txt" || w.Items[0].Source != "Somewhere" || w.Items[1].Name != "Dropped here" || len(w.Apps) != 1 || len(w.Chat.Members) != 1 {
 		t.Fatalf("%+v", w)
 	}
@@ -195,21 +195,21 @@ func TestWhatCanBePutIn(t *testing.T) {
 	for i := range MaxItems - 1 {
 		many = append(many, NewItem{Kind: "text", Text: fmt.Sprint("no ", i)})
 	}
-	if err := r.AddToWorkspace(t.Context(), nil, many, nil); err != tooMany {
+	if err := r.AddToWorkspace(t.Context(), r.dev, nil, many, nil); err != tooMany {
 		t.Fatal(err)
 	}
 	for i := range MaxMembers - 1 {
 		r.add([]string{r.agent(fmt.Sprint("A", i)).ID}, nil)
 	}
-	if err := r.AddToWorkspace(t.Context(), []string{r.agent("More").ID}, nil, nil); err == nil {
+	if err := r.AddToWorkspace(t.Context(), r.dev, []string{r.agent("More").ID}, nil, nil); err == nil {
 		t.Fatal("more agents than fit")
 	}
-	for _, id := range closed {
-		if _, err := r.AskWorkspace("Hi", "", []Window{{ID: id, Name: id, Text: "x"}}, Origin{}); err == nil {
+	for _, id := range []string{"settings", "home", ""} {
+		if _, err := r.AskWorkspace("Hi", "", []Window{{ID: id, Name: id, Text: "x"}}, Origin{Dev: r.dev}); err == nil {
 			t.Errorf("the window %s was taken", id)
 		}
 	}
-	if _, err := r.AskWorkspace("Hi", "", make([]Window, MaxWindows+1), Origin{}); err == nil {
+	if _, err := r.AskWorkspace("Hi", "", make([]Window, MaxWindows+1), Origin{Dev: r.dev}); err == nil {
 		t.Error("too many windows")
 	}
 }
@@ -219,7 +219,7 @@ func TestWhatCanBePutIn(t *testing.T) {
 func TestWhatAnAgentIsGivenOfTheWorkspace(t *testing.T) {
 	r, _, _ := inSpace(t)
 	r.add(nil, []NewItem{file("trip.txt")}, "calendar")
-	c := r.question("When does it leave?", Window{ID: "files", Name: "Files", Text: "a.txt b.txt"}, Window{ID: "browser", Name: "Browser", Text: "secret", Picture: true})
+	c := r.question("When does it leave?", Window{ID: "files", Name: "Files", Text: "a.txt b.txt"}, Window{ID: "browse", Name: "Browser", Text: "secret", Picture: true})
 	r.quiet(c)
 	q := r.gw.questions()[0]
 	if l := toolNames(q); !reflect.DeepEqual(l, []string{readItem, readWindow, listEvents, freeTime, readEvent, prepareEvent}) {
@@ -286,7 +286,7 @@ func TestAPhoneLoginHasNoWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.add([]string{a.ID}, []NewItem{file("trip.txt")}, "calendar")
-	for _, to := range []string{"agent.ai-workspace", "agent.workspace", fmt.Sprint("agent.", r.Workspace().Chat.ID)} {
+	for _, to := range []string{"agent.ai-workspace", "agent.workspace", fmt.Sprint("agent.", r.Workspace(r.dev).Chat.ID)} {
 		if h.Send(t.Context(), "n9", to, "Hi") == nil {
 			t.Error("reached", to)
 		}
@@ -298,7 +298,7 @@ func TestAPhoneLoginHasNoWorkspace(t *testing.T) {
 	if qs := r.gw.questions(); len(qs) != 1 || len(qs[0].Tools) != 0 || qs[0].Run != nil || last(qs[0]) != "Read the file" {
 		t.Fatalf("%+v", qs)
 	}
-	if v, ms := r.chat(r.Workspace().Chat.ID); len(ms) != 0 || v.Unread != 0 {
+	if v, ms := r.chat(r.Workspace(r.dev).Chat.ID); len(ms) != 0 || v.Unread != 0 {
 		t.Fatalf("%+v", ms)
 	}
 }
@@ -307,7 +307,7 @@ func TestTheToolsRead(t *testing.T) {
 	r, f, _ := inSpace(t)
 	f.put("long.txt", strings.Repeat("ä line of it\n", 5000)+"THE END")
 	r.add(nil, []NewItem{file("trip.txt"), file("long.txt")})
-	id := r.Workspace().Items[1].Item
+	id := r.Workspace(r.dev).Items[1].Item
 	r.gw.say = uses(fmt.Sprintf(`read_item {"item":%d}`, id), fmt.Sprintf(`read_item {"item":"%d","part":2}`, id), fmt.Sprintf(`read_item {"item":%d,"search":"the end"}`, id),
 		fmt.Sprintf(`read_item {"item":%d,"part":99}`, id), `read_window {"window":"files","search":"b.t"}`, `read_window {"window":"feeds"}`, `read_item {"item":999}`, `read_item [1]`, `rm {}`)
 	c := r.question("Read", Window{ID: "files", Name: "Files", Text: "a.txt b.txt"})
@@ -342,7 +342,7 @@ func TestAnEventIsRead(t *testing.T) {
 func TestWhatIsTakenOutIsNotRead(t *testing.T) {
 	r, _, _ := inSpace(t)
 	r.add(nil, []NewItem{file("trip.txt"), file("plan.txt")}, "calendar")
-	items := r.Workspace().Items
+	items := r.Workspace(r.dev).Items
 	var got []string
 	r.gw.say = func(ctx context.Context, q aigw.Question, w func(string)) error {
 		call := func(name, args string) {
@@ -351,7 +351,7 @@ func TestWhatIsTakenOutIsNotRead(t *testing.T) {
 		read := fmt.Sprintf(`{"item":%d}`, items[0].Item)
 		call(readItem, read)
 		call(readWindow, `{"window":"files"}`)
-		if err := r.TakeOut(nil, []int64{items[0].Item}, []string{"calendar"}, []string{"files"}); err != nil {
+		if err := r.TakeOut(r.dev, nil, []int64{items[0].Item}, []string{"calendar"}, []string{"files"}); err != nil {
 			t.Error(err)
 		}
 		call(readItem, read)
@@ -395,7 +395,7 @@ func TestAnAgentThatIsTakenOut(t *testing.T) {
 	}
 	c := r.question("Hi")
 	r.until("Ada writes", func() bool { return len(r.gw.questions()) == 1 })
-	if err := r.TakeOut([]string{a.ID}, nil, nil, nil); err != nil {
+	if err := r.TakeOut(r.dev, []string{a.ID}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.quiet(c); !strings.Contains(s, "Ada: I [stopped]") || !strings.HasSuffix(s, "Bob: Bob here") {
@@ -404,14 +404,14 @@ func TestAnAgentThatIsTakenOut(t *testing.T) {
 	if !strings.Contains(late, "error") || strings.Contains(late, "train") {
 		t.Fatal(late)
 	}
-	if err := r.TakeOut([]string{r.St.Agents()[1].ID}, nil, nil, nil); err != nil {
+	if err := r.TakeOut(r.dev, []string{r.St.Agents()[1].ID}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.AskWorkspace("Hi", "", nil, Origin{}); err == nil {
+	if _, err := r.AskWorkspace("Hi", "", nil, Origin{Dev: r.dev}); err == nil {
 		t.Fatal("nobody is there to answer")
 	}
-	if len(r.Chats()) != 3 { // the workspace's stays with what was said
-		t.Fatalf("%+v", r.Chats())
+	if len(r.Chats(r.dev)) != 3 { // the workspace's stays with what was said
+		t.Fatalf("%+v", r.Chats(r.dev))
 	}
 }
 
@@ -482,7 +482,7 @@ func TestAnAnswerThatFailsOffersNothing(t *testing.T) {
 		t.Fatalf("%+v", ms[1])
 	}
 	fail = false
-	if err := r.Retry(c, ms[1].ID, ""); err != nil {
+	if err := r.Retry(r.dev, c, ms[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	r.quiet(c)
@@ -598,13 +598,13 @@ func TestAThingThatIsGone(t *testing.T) {
 	if s := last(r.gw.questions()[0]); !strings.Contains(s, "It is not there any more") {
 		t.Fatal(s)
 	}
-	if p := r.Workspace().Items[0].Problem; p != ErrGone.Error() {
+	if p := r.Workspace(r.dev).Items[0].Problem; p != ErrGone.Error() {
 		t.Fatal(p)
 	}
 	f.put("trip.txt", "Back again")
 	r.question("Hi")
 	r.quiet(c)
-	if w := r.Workspace(); w.Items[0].Problem != "" || !strings.Contains(last(r.gw.questions()[1]), "Back again") {
+	if w := r.Workspace(r.dev); w.Items[0].Problem != "" || !strings.Contains(last(r.gw.questions()[1]), "Back again") {
 		t.Fatalf("%+v", w)
 	}
 }
@@ -612,7 +612,7 @@ func TestAThingThatIsGone(t *testing.T) {
 func TestTheEndOfAWorkspace(t *testing.T) {
 	r, _, a := inSpace(t)
 	r.add(nil, []NewItem{file("trip.txt")}, "calendar")
-	first := r.Workspace().Chat.ID
+	first := r.Workspace(r.dev).Chat.ID
 	// never used: switched off, its conversation is gone
 	if err := r.SetWorkspace(false); err != nil {
 		t.Fatal(err)
@@ -621,21 +621,21 @@ func TestTheEndOfAWorkspace(t *testing.T) {
 		t.Fatal("an empty conversation stays")
 	}
 	r.SetWorkspace(true)
-	if w := r.Workspace(); w.Chat != nil || len(w.Items)+len(w.Apps) != 0 {
+	if w := r.Workspace(r.dev); w.Chat != nil || len(w.Items)+len(w.Apps) != 0 {
 		t.Fatalf("%+v", w)
 	}
 	r.add([]string{a.ID}, []NewItem{file("trip.txt")})
 	c := r.question("Hi")
 	r.quiet(c)
 	title := "Mine"
-	if err := r.SetGroup(c, &title, nil); err == nil {
+	if err := r.SetGroup(r.dev, c, &title, nil); err == nil {
 		t.Fatal("it was renamed")
 	}
 	// its conversation deleted: it is empty, and the next use begins a new one
-	if err := r.DeleteChat(c); err != nil {
+	if err := r.DeleteChat(r.dev, c); err != nil {
 		t.Fatal(err)
 	}
-	if w := r.Workspace(); !w.On || w.Chat != nil || len(w.Items) != 0 {
+	if w := r.Workspace(r.dev); !w.On || w.Chat != nil || len(w.Items) != 0 {
 		t.Fatalf("%+v", w)
 	}
 	r.add([]string{a.ID}, nil)
@@ -648,7 +648,7 @@ func TestTheEndOfAWorkspace(t *testing.T) {
 	if err := r.Delete(a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if w := r.Workspace(); w.On || w.CanBeOn {
+	if w := r.Workspace(r.dev); w.On || w.CanBeOn {
 		t.Fatalf("%+v", w)
 	}
 }

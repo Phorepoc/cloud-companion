@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/agents"
 	"github.com/phorepoc/cloud-companion/internal/aigw"
 	"github.com/phorepoc/cloud-companion/internal/chat"
@@ -34,7 +35,9 @@ func TestTheChatFrameHasNoAgents(t *testing.T) {
 	r.srv.Chat = chat.NewHub(r.st)
 	r.srv.WatchChat()
 	ai := &fixedAI{}
-	e := agents.New(r.st, ai, func(kind string, d map[string]any) { r.srv.PublishInOrder("agents", kind, d) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := agents.New(r.st, ai, func(kind string, d map[string]any, may func(access.List) bool) {
+		r.srv.PublishInOrder("agents", kind, d, may)
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer e.Close()
 	r.srv.Chat.Add(&agents.Conn{E: e})
 	r.st.AddSIPUser("n9")

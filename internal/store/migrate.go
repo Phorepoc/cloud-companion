@@ -234,17 +234,21 @@ var migrations = []migration{
 			`CREATE TABLE IF NOT EXISTS agent_msgs(id BIGINT AUTO_INCREMENT PRIMARY KEY, chat BIGINT NOT NULL, role VARCHAR(8) NOT NULL, sender VARCHAR(32), body LONGTEXT, ts BIGINT, state VARCHAR(16), error TEXT, via VARCHAR(255), INDEX agent_msgs_chat(chat, id))`,
 			`CREATE TABLE IF NOT EXISTS agent_points(id BIGINT AUTO_INCREMENT PRIMARY KEY, chat BIGINT NOT NULL, agent VARCHAR(32), kind VARCHAR(8) NOT NULL, upto BIGINT, summary LONGTEXT, created BIGINT, INDEX agent_points_chat(chat, id))`},
 	}},
-	// 14: the AI workspace (docs/agents.md): what its agents may read, and what an answer prepared for the owner to open
-	{version: 14, name: "AI workspace", stmts: map[Dialect][]string{
+	// 14: the AI workspace (docs/agents.md): what its agents may read, what an answer prepared for the owner to open, and of which
+	// kinds of the owner's data a message may tell something (internal/agents, sight.go)
+	{version: 14, name: "AI workspace", tolerate: true, stmts: map[Dialect][]string{
 		SQLite: {`CREATE TABLE IF NOT EXISTS workspace_items(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, ref TEXT NOT NULL, name TEXT, source TEXT, body TEXT, added INTEGER)`,
 			`CREATE TABLE IF NOT EXISTS workspace_apps(app TEXT PRIMARY KEY, added INTEGER)`,
-			`ALTER TABLE agent_msgs ADD COLUMN buttons TEXT`},
+			`ALTER TABLE agent_msgs ADD COLUMN buttons TEXT`,
+			`ALTER TABLE agent_msgs ADD COLUMN kinds TEXT`},
 		Postgres: {`CREATE TABLE IF NOT EXISTS workspace_items(id BIGSERIAL PRIMARY KEY, kind TEXT NOT NULL, ref TEXT NOT NULL, name TEXT, source TEXT, body TEXT, added BIGINT)`,
 			`CREATE TABLE IF NOT EXISTS workspace_apps(app TEXT PRIMARY KEY, added BIGINT)`,
-			`ALTER TABLE agent_msgs ADD COLUMN buttons TEXT`},
+			`ALTER TABLE agent_msgs ADD COLUMN buttons TEXT`,
+			`ALTER TABLE agent_msgs ADD COLUMN kinds TEXT`},
 		MySQL: {`CREATE TABLE IF NOT EXISTS workspace_items(id BIGINT AUTO_INCREMENT PRIMARY KEY, kind VARCHAR(16) NOT NULL, ref TEXT NOT NULL, name TEXT, source TEXT, body LONGTEXT, added BIGINT)`,
 			`CREATE TABLE IF NOT EXISTS workspace_apps(app VARCHAR(32) PRIMARY KEY, added BIGINT)`,
-			`ALTER TABLE agent_msgs ADD COLUMN buttons LONGTEXT`},
+			`ALTER TABLE agent_msgs ADD COLUMN buttons LONGTEXT`,
+			`ALTER TABLE agent_msgs ADD COLUMN kinds TEXT`},
 	}},
 }
 

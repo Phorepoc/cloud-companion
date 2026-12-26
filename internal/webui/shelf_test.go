@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/davhub"
 	fakehub "github.com/phorepoc/cloud-companion/internal/fakes/hub"
@@ -91,6 +92,7 @@ func TestTheShelfReads(t *testing.T) {
 	r.write(r.dir, "long.txt", "x"+strings.Repeat("ä", shelfFile))
 	r.st.ChatLog(store.ChatLine{Conn: "xmpp:a", Peer: "bob@x.example", PeerName: "Bob", Dir: "in", Body: "First", TS: 1798761600})
 	r.st.ChatLog(store.ChatLine{Conn: "xmpp:a", Peer: "bob@x.example", Dir: "out", Body: "Second", TS: 1798761660})
+	r.st.SMSUpload("d", []store.SMS{{DevMsgID: "1", Number: "+49 171 2345678", Dir: "in", Body: "See you at 7", TS: 1798761600}, {DevMsgID: "2", Number: "+49 171 2345678", Dir: "out", Body: "Fine", TS: 1798761660}})
 	posts := r.e.Shelf.(*shelf).feeds.f.All(t.Context(), r.e.Shelf.(*shelf).feeds.list()).Posts
 	var inbox string
 	folders, _ := r.hub.MailFolders()
@@ -107,6 +109,7 @@ func TestTheShelfReads(t *testing.T) {
 		kind, ref, name, source string
 		in                      []string
 	}{
+		{"chat", "sms 712345678", "+49 171 2345678", "Text messages", []string{"The user, Fri 1 Jan 2027", ": Fine\n\n", ": See you at 7"}},
 		{"file", "notes/plan.txt", "plan.txt", "Files", []string{"Bring bread, ö"}},
 		{"file", "~" + r.acc + "/far.md", "far.md", "My NAS", []string{"From afar"}},
 		{"file", "long.txt", "long.txt", "Files", []string{"xää", "Only its first 256 KB"}},
@@ -143,11 +146,10 @@ func TestTheShelfRefuses(t *testing.T) {
 	out := t.TempDir()
 	r.write(out, "secret.txt", "secret")
 	os.Symlink(out, filepath.Join(r.dir, "away"))
-	r.st.ChatLog(store.ChatLine{Conn: "sms", Peer: "+4912345", Dir: "in", Body: "Your code is 123"})
 	r.st.ChatLog(store.ChatLine{Conn: "sip", Peer: "n9", Dir: "in", Body: "Hi"})
 	for _, c := range [][2]string{{"file", "pic.jpg"}, {"file", "nul.txt"}, {"file", "empty.txt"}, {"file", "sub"}, {"file", "none.txt"}, {"file", "../secret.txt"}, {"file", "away/secret.txt"}, {"file", "/etc/passwd"},
 		{"file", "~nobody/x"}, {"file", "~" + r.acc + "/none"}, {"file", "~" + r.acc + "/empty.txt"}, {"file", "~" + r.acc}, {"file", ".phe-shares"}, {"mail", "nope"}, {"event", "/dav/card/x.vcf"}, {"event", "/etc/passwd"},
-		{"event", "https://elsewhere.example/x"}, {"post", "nope"}, {"chat", "xmpp:a bob"}, {"chat", "sms +4912345"}, {"chat", "sip n9"}, {"chat", ""}, {"sms", "1"}, {"contact", "x"}} {
+		{"event", "https://elsewhere.example/x"}, {"post", "nope"}, {"chat", "xmpp:a bob"}, {"chat", "sms 4912345"}, {"chat", "sip n9"}, {"chat", ""}, {"sms", "1"}, {"contact", "x"}} {
 		if name, _, text, err := r.text(c[0], c[1]); err == nil || text != "" {
 			t.Errorf("%s %s: %q %q", c[0], c[1], name, text)
 		} else if s := err.Error(); !strings.HasSuffix(s, ".") || strings.Contains(s, "/") {
@@ -185,6 +187,16 @@ func TestTheWorkspaceAPI(t *testing.T) {
 		t.Fatal(code, j)
 	}
 
+	r.st.SMSUpload("d", []store.SMS{{DevMsgID: "1", Number: "+491", Dir: "in", Body: "Hello", TS: 101}})
+	short := access.Ordinary()
+	delete(short.Kinds, access.Chat)
+	delete(short.Kinds, access.Files)
+	sid, skey, _ := r.st.NewDevice("Short", short)
+	less := &fakeDevice{sid, skey, r.srv}
+	if code, j := less.call(t, "GET", ws+"/chats", nil); code != 200 || fmt.Sprint(j["chats"]) != "[map[last_ts:101 name:+491 ref:sms 491 source:Text messages]]" {
+		t.Fatal(code, j)
+	}
+
 	made, err := r.hub.SaveEvent(proto.Event{Title: "Swim", Start: "2027-01-31T10:00:00Z", End: "2027-01-31T11:30:00Z"})
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +205,7 @@ func TestTheWorkspaceAPI(t *testing.T) {
 	r.sent = nil
 	r.mu.Unlock()
 	r.write(r.dir, "plan.txt", "Bring bread")
-	// a device that is no admin uses it as well
+	// a device that doesn't manage uses it as well
 	phone := func(path string, body map[string]any) map[string]any {
 		t.Helper()
 		code, j := r.phone.call(t, "POST", ws+path, body)
@@ -205,6 +217,16 @@ func TestTheWorkspaceAPI(t *testing.T) {
 	w := phone("/add", map[string]any{"agents": []any{a["id"]}, "apps": []string{"calendar"}, "items": []any{map[string]any{"kind": "file", "ref": "plan.txt"}, map[string]any{"kind": "event", "ref": made.Href}}})
 	if s := fmt.Sprint(w["items"]); s != "[map[item:1 kind:file name:plan.txt source:Files] map[item:2 kind:event name:Swim source:Calendar]]" {
 		t.Fatal(s)
+	}
+	// one that may not read all of it hears which kinds are missing, and nothing else
+	const missing = "To see the AI workspace, this device also needs access to files. You can change that in Settings, Devices."
+	if code, j := less.call(t, "GET", ws, nil); code != 200 || j["missing"] != missing || j["chat"] != nil || strings.Contains(fmt.Sprint(j), "plan") {
+		t.Fatal(code, j)
+	}
+	for _, op := range []string{"/add", "/remove", "/ask"} {
+		if code, j := less.call(t, "POST", ws+op, map[string]any{"text": "Hi"}); code != 403 || j["error"] != missing || j["code"] != access.Code {
+			t.Errorf("%s: %d %v", op, code, j)
+		}
 	}
 	var mu sync.Mutex
 	var asked []string
