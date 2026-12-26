@@ -3,6 +3,7 @@
 <!-- Feeds, after the Etesian phone's Feeds app: the feeds (All posts first), then the posts of all of them or of one, then one
      post in the reader. A post opens here, never straight to its web page: Open in browser (or a link in the post) does that.
      Read and unread follow the person between browsers (desktop/feeds.ts). A device that can change feeds adds and removes them; one that can
+     change them and uses the AI models chooses an agent that sums them up (Daily summary); one that can
      manage Cloud Companion shares them with feed readers (Share: off, public or private with a token, as catalogues are; internal/webui/feedshare.go). -->
 <template>
   <q-page class="ph-feeds" data-test="feeds">
@@ -12,8 +13,11 @@
       <XFeedList :feeds="sources" @open="openFeed" />
       <p v-if="!feedList.length" class="ph-feeds__note">{{ may('feeds', 'change') ? 'No feeds yet. Add one with +.' : 'No feeds yet.' }}</p>
     </template>
-    <XFeedPosts v-else-if="feedsAt.view === 'posts'" :title="feedTitle" :show-feed="feedsAt.feed === 'all'" :posts="shown" @open="openPost" />
-    <XFeedReader v-else-if="post" :post="asPost(post)" @link="openLink" />
+    <template v-else-if="feedsAt.view === 'posts'">
+      <FeedSummaryBox v-if="feedsAt.feed === 'all'" @open="openPost" />
+      <XFeedPosts :title="feedTitle" :show-feed="feedsAt.feed === 'all'" :posts="shown" @open="openPost" />
+    </template>
+    <XFeedReader v-else-if="post" ref="reader" :key="post.id" :post="asPost(post)" @link="openLink" />
     <p v-else class="ph-feeds__note">This post is no longer in its feed.</p>
 
     <q-dialog v-model="adding">
@@ -29,6 +33,7 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <FeedSummaryDialog v-model="summing" />
     <q-dialog v-model="sharing">
       <q-card class="ph-feeds__add" data-test="feeds-share">
         <q-card-section><b>Share with feed readers</b></q-card-section>
@@ -56,12 +61,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useChrome, XFeedList, XFeedPosts, XFeedReader, type FeedPost, type FeedSource } from '@etesian-design/shell'
 import { apiCall, state } from '../cloud'
 import { may, mine } from '../access'
+import FeedSummaryBox from '../components/FeedSummaryBox.vue'
+import FeedSummaryDialog from '../components/FeedSummaryDialog.vue'
+import { canSetSummary, followSummary } from '../desktop/summary'
 import { onResume, toast } from '../toast'
-import { feedList, posts, feedErrors, feedsError, loadFeeds, addFeed, removeFeed, openLink, isUnread, markRead, unreadOf, feedsAt, showPost, type Post } from '../desktop/feeds'
+import { feedList, posts, feedErrors, feedsError, loadFeeds, addFeed, removeFeed, openLink, isUnread, markRead, unreadOf, feedsAt, showPost, putPictures, type Post } from '../desktop/feeds'
 
 const when = (p: Post) => { const d = new Date(p.published); return isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
 const asPost = (p: Post): FeedPost => ({ id: p.id, title: p.title || '(no title)', feed: p.feed, when: when(p), unread: isUnread(p), html: p.html, link: p.link })
@@ -81,6 +89,14 @@ const inFeed = computed(() => posts.value.filter((p) => feedsAt.feed === 'all' |
 const shown = computed(() => inFeed.value.map(asPost))
 const post = computed(() => posts.value.find((p) => p.id === feedsAt.post))
 
+// the pictures of the open post; its text is drawn anew only when it changed
+const reader = ref<ComponentPublicInstance | null>(null)
+watch([reader, () => post.value?.html, () => JSON.stringify(post.value?.pictures)], (_, __, done) => {
+  const body = (reader.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>('.x-fr__body')
+  if (body && post.value) done(putPictures(post.value, body))
+}, { flush: 'post' })
+
+const summing = ref(false)
 function openFeed(id: string) { Object.assign(feedsAt, { view: 'posts', feed: id }) }
 function openPost(id: string) { const p = posts.value.find((x) => x.id === id); if (p) showPost(p) }
 function back() { feedsAt.view = feedsAt.view === 'post' ? 'posts' : 'feeds' }
@@ -115,13 +131,14 @@ function copy(t: string) { navigator.clipboard?.writeText(t).then(() => toast('A
 const chrome = useChrome(() => ({
   title: feedsAt.view === 'feeds' ? 'Feeds' : feedsAt.view === 'posts' ? feedTitle.value : post.value?.feed || 'Feeds',
   back: feedsAt.view !== 'feeds',
-  tools: feedsAt.view === 'feeds' ? [...(change.value ? [{ icon: 'add', label: 'Add feed' }] : []), ...(mine.manage ? [{ icon: 'share', label: 'Share' }] : []), { icon: 'refresh', label: 'Refresh' }]
+  tools: feedsAt.view === 'feeds' ? [...(change.value ? [{ icon: 'add', label: 'Add feed' }] : []), ...(canSetSummary.value ? [{ icon: 'clock', label: 'Daily summary' }] : []), ...(mine.manage ? [{ icon: 'share', label: 'Share' }] : []), { icon: 'refresh', label: 'Refresh' }]
     : feedsAt.view === 'posts' ? [{ icon: 'refresh', label: 'Refresh' }, ...(change.value ? [{ icon: 'check', label: 'Mark all as read' }] : []), ...(change.value && feedsAt.feed !== 'all' ? [{ icon: 'delete', label: 'Remove feed' }] : [])]
       : [{ icon: 'globe', label: 'Open in browser' }, ...(change.value ? [{ icon: 'undo', label: 'Mark as unread' }] : [])],
 }))
 chrome.on('back', back)
 chrome.on('tool', async (l) => {
   if (l === 'Add feed') { addFail.value = ''; adding.value = true }
+  else if (l === 'Daily summary') summing.value = true
   else if (l === 'Share') openShare()
   else if (l === 'Refresh') loadFeeds()
   else if (l === 'Mark all as read') markRead(inFeed.value.map((p) => p.id))
@@ -150,12 +167,14 @@ function remove(url: string) {
 
 onResume<string>('feeds.remove', async (url) => { await loadFeeds(); await removeFeed(url) })
 onMounted(loadFeeds)
+onMounted(followSummary)
 watch(() => state.status === 'online', (on) => { if (on) loadFeeds() })
 </script>
 
 <style scoped>
 .ph-feeds { background: var(--hd-c-bg); }
 .ph-feeds :deep(.x-fr) { max-width: 760px; }
+.ph-feeds :deep(.x-fr__body img) { display: block; margin: 12px 0; border-radius: 4px; }
 .ph-feeds__note { margin: 16px; color: var(--hd-c-fg-secondary); }
 .ph-feeds__add { width: min(420px, 92vw); }
 .ph-feeds__hint { margin: 0 0 8px; color: var(--hd-c-fg-secondary); }

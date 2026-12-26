@@ -5,11 +5,13 @@
 // server's /phe/feeds (internal/webui/feeds.go): the owner's RSS and Atom feeds, newest posts first.
 import { reactive, ref } from 'vue'
 import { may } from '../access'
-import { apiCall } from '../cloud'
+import { apiBlob, apiCall } from '../cloud'
 import { getPref, loadPrefs, setPref } from '../prefs'
 
 export interface Feed { url: string; title: string }
-export interface Post { id: string; feed: string; feedURL: string; title: string; link: string; published: string; summary?: string; html?: string }
+/** A picture of a post. Its place in the post's html is the span with data-picture=id; one without a place is the post's own picture. */
+export interface PostPicture { id: string; alt?: string; width?: number; height?: number }
+export interface Post { id: string; feed: string; feedURL: string; title: string; link: string; published: string; summary?: string; html?: string; pictures?: PostPicture[] }
 
 export const feedList = ref<Feed[]>([])
 export const posts = ref<Post[]>([])
@@ -52,6 +54,32 @@ export function markRead(ids: string[], on = true) {
   read.value = s; saveRead()
 }
 export const unreadOf = (feedURL?: string) => posts.value.filter((p) => (!feedURL || p.feedURL === feedURL) && isUnread(p)).length
+
+/** Puts a post's pictures where they belong in its text. They come from this server (never from the site, which would learn of the reader),
+ *  and one that can't be had is left out. Call what it returns when the text is gone. */
+export function putPictures(p: Post, body: HTMLElement): () => void {
+  const urls: string[] = [], added: HTMLElement[] = []
+  let over = false
+  for (const pic of p.pictures ?? []) {
+    let place = [...body.querySelectorAll<HTMLElement>('span[data-picture]')].find((e) => e.dataset.picture === pic.id)
+    if (!place) { // before the text, in their order
+      place = document.createElement('span')
+      const last = added.at(-1)
+      if (last) last.after(place); else body.prepend(place)
+      added.push(place)
+    }
+    apiBlob(`/phe/feeds/posts/${encodeURIComponent(p.id)}/pictures/${encodeURIComponent(pic.id)}`).then((b) => {
+      if (over) return
+      const img = document.createElement('img')
+      img.src = URL.createObjectURL(b)
+      urls.push(img.src)
+      img.alt = pic.alt ?? ''
+      if (pic.width && pic.height) { img.width = pic.width; img.height = pic.height }
+      place.replaceChildren(img)
+    }, () => {})
+  }
+  return () => { over = true; for (const e of added) e.remove(); for (const u of urls) URL.revokeObjectURL(u) }
+}
 
 /** Where the Feeds page is: the list of feeds, one feed's posts (or all of them), or one post. */
 export const feedsAt = reactive<{ view: 'feeds' | 'posts' | 'post'; feed: string; post: string }>({ view: 'feeds', feed: 'all', post: '' })

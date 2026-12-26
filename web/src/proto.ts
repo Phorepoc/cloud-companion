@@ -140,6 +140,15 @@ export interface Agent {
   service: string
   picture?: string  // a data: URL
 }
+/** GET /phe/feeds/summary: what an agent wrote about the feeds (internal/news). */
+export interface FeedSummary {
+  agent: string       // who writes it; empty: nobody, and there is none
+  hour: number | null // when, by the clock of zone; null: only when asked
+  zone: string
+  busy: boolean
+  error?: string      // why there is no newer one
+  summary: { points: { text: string; stories: { id: string; title: string; source: string }[] }[]; ts: number; agent: string; chat?: number } | null
+}
 /** GET /phe/agents/models: what an agent can be. */
 export interface AgentModel { id: string; name: string; service: string; where: string }
 /** GET /phe/agents/chats: a conversation with one agent, or a group (internal/agents/view.go). */
