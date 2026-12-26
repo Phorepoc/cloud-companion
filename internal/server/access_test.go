@@ -157,10 +157,13 @@ func TestEveryFrameAndEventIsInTheTable(t *testing.T) {
 					return true
 				}
 				s, ok := c.Fun.(*ast.SelectorExpr)
-				if !ok || !slices.Contains([]string{"Publish", "PublishOthers", "publishExcept"}, s.Sel.Name) || len(c.Args) < 4 {
+				at := 1 // the topic
+				if ok && s.Sel.Name == "PublishInOrder" {
+					at = 0
+				} else if !ok || !slices.Contains([]string{"Publish", "PublishOthers", "publishExcept"}, s.Sel.Name) || len(c.Args) < 4 {
 					return true
 				}
-				l, ok := c.Args[1].(*ast.BasicLit)
+				l, ok := c.Args[at].(*ast.BasicLit)
 				if !ok {
 					t.Errorf("%s: an event whose topic isn't written out", f)
 					return true
@@ -201,7 +204,7 @@ func (r *accessNode) as(name string, l access.List) (*session, *syncIO) {
 		r.t.Fatal(err)
 	}
 	s.with(l)
-	send(r.t, s, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"sms", "chat", "mail", "contacts", "calendar", "feeds", "music", "files"},
+	send(r.t, s, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"sms", "chat", "mail", "contacts", "calendar", "feeds", "music", "files", "agents"},
 		Caps: []string{"sms.send", "media.play", "page.open", "notify"}})
 	return s, f
 }

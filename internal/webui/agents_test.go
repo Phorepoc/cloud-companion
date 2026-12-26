@@ -5,7 +5,11 @@ package webui
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -26,7 +30,7 @@ import (
 type agentsRig struct {
 	t            *testing.T
 	st           *store.Store
-	owner, phone *fakeDevice
+	owner, phone *fakeDevice // an admin device, and one that is not
 	srv          *httptest.Server
 	mu           sync.Mutex
 	kinds        []string
@@ -164,25 +168,117 @@ func TestAgentsAPI(t *testing.T) {
 	}
 }
 
-// Another paired device, and nobody at all, get nothing of the agents, and change nothing.
-func TestAgentsAreTheOwnersAlone(t *testing.T) {
+// A device that may use AI models sees the agents, writes to them and makes groups; one that can manage alone adds, changes and deletes
+// them. One with neither gets nothing. A request
+// with a v1 header, of a revoked device, with another key or without a signature gets and changes nothing.
+func TestWhoMayDoWhatWithAgents(t *testing.T) {
 	r := newAgentsRig(t)
-	a := r.ok("POST", "/phe/agents", map[string]any{"name": "Ada", "model": "local/small"})
-	c := fmt.Sprintf("/phe/agents/chats/%v", r.ok("POST", "/phe/agents/chats", map[string]any{"agent": a["id"]})["id"])
-	r.ok("POST", c+"/send", map[string]any{"text": "private"})
-	r.settled(c)
-	for _, q := range [][2]string{{"GET", "/phe/agents"}, {"POST", "/phe/agents"}, {"DELETE", fmt.Sprintf("/phe/agents/%v", a["id"])}, {"GET", "/phe/agents/models"}, {"GET", "/phe/agents/chats"},
-		{"GET", "/phe/agents/chats?q=private"}, {"POST", "/phe/agents/chats"}, {"GET", c}, {"PUT", c}, {"DELETE", c}, {"POST", c + "/send"}, {"POST", c + "/stop"}, {"POST", c + "/clear"}, {"POST", c + "/read"}} {
-		code, j := r.phone.call(t, q[0], q[1], map[string]any{"text": "x", "name": "x", "model": "local/small", "agent": a["id"]})
-		if code != 403 || j["code"] != access.Code || len(j) != 2 {
-			t.Errorf("%s %s: a device that is not the owner's got %d %v", q[0], q[1], code, j)
+	r.st.AddSIPUser("n9")
+	a := r.ok("POST", "/phe/agents", map[string]any{"name": "Ada", "model": "local/small", "logins": []string{"n9"}})
+	phone := func(method, path string, body any) map[string]any {
+		t.Helper()
+		code, j := r.phone.call(t, method, path, body)
+		if code != 200 {
+			t.Fatalf("%s %s: %d %v", method, path, code, j)
 		}
-		req, _ := http.NewRequest(q[0], r.srv.URL+q[1], strings.NewReader("{}"))
-		if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 403 {
-			t.Errorf("%s %s without a signature: %v %v", q[0], q[1], res, err)
+		return j
+	}
+	seen := phone("GET", "/phe/agents", nil)
+	if l := seen["agents"].([]any); len(l) != 1 || strings.Contains(fmt.Sprint(seen), "n9") {
+		t.Fatalf("%v", seen)
+	}
+	c := fmt.Sprintf("/phe/agents/chats/%v", phone("POST", "/phe/agents/chats", map[string]any{"agent": a["id"]})["id"])
+	phone("POST", c+"/send", map[string]any{"text": "Hello"})
+	r.settled(c)
+	if ms := phone("GET", c, nil)["messages"].([]any); len(ms) != 2 || ms[0].(map[string]any)["via"] != "Phone" {
+		t.Fatalf("%v", ms)
+	}
+	phone("POST", c+"/send", map[string]any{"text": "break"})
+	ms := r.settled(c)
+	phone("POST", c+"/retry", map[string]any{"message": ms[3].(map[string]any)["id"]})
+	r.settled(c)
+	phone("POST", c+"/clear", map[string]any{})
+	g := fmt.Sprintf("/phe/agents/chats/%v", phone("POST", "/phe/agents/chats", map[string]any{"members": []any{a["id"]}})["id"])
+	phone("PUT", g, map[string]any{"title": "Plans"})
+	phone("DELETE", g, nil)
+
+	manage := [][2]string{{"POST", "/phe/agents"}, {"DELETE", fmt.Sprintf("/phe/agents/%v", a["id"])}, {"GET", "/phe/agents/models"}}
+	all := append([][2]string{{"GET", "/phe/agents"}, {"GET", "/phe/agents/chats"}, {"GET", "/phe/agents/chats?q=Hello"}, {"POST", "/phe/agents/chats"}, {"GET", c}, {"PUT", c},
+		{"DELETE", c}, {"POST", c + "/send"}, {"POST", c + "/stop"}, {"POST", c + "/retry"}, {"POST", c + "/clear"}, {"POST", c + "/read"}}, manage...)
+	body := map[string]any{"id": a["id"], "text": "x", "name": "x", "model": "local/small", "agent": a["id"], "logins": []string{}}
+	refused := func(who string, code int, j map[string]any, q [2]string) {
+		t.Helper()
+		if code != 403 || len(j) != 1 && (j["code"] != access.Code || len(j) != 2) {
+			t.Errorf("%s %s, %s: %d %v", q[0], q[1], who, code, j)
 		}
 	}
-	if ms := r.settled(c); len(ms) != 2 {
+	for _, q := range manage {
+		code, j := r.phone.call(t, q[0], q[1], body)
+		refused("not to manage", code, j, q)
+	}
+	off := access.Ordinary()
+	delete(off.Kinds, access.AI)
+	oid, okey, _ := r.st.NewDevice("Without", off)
+	for _, q := range all {
+		code, j := (&fakeDevice{oid, okey, r.srv}).call(t, q[0], q[1], body)
+		refused("AI models off", code, j, q)
+	}
+	off.Manage = true // chooses what an agent is, and doesn't read what is said to it
+	mid, mkey, _ := r.st.NewDevice("Manages", off)
+	for _, q := range all[1 : len(all)-len(manage)] {
+		code, j := (&fakeDevice{mid, mkey, r.srv}).call(t, q[0], q[1], body)
+		refused("AI models off, manages", code, j, q)
+	}
+	if code, j := (&fakeDevice{mid, mkey, r.srv}).call(t, "GET", "/phe/agents", nil); code != 200 || !strings.Contains(fmt.Sprint(j), "n9") {
+		t.Errorf("a device that manages: %d %v", code, j)
+	}
+	// with a header of its own instead of the device's
+	with := func(q [2]string, auth string) (int, map[string]any) {
+		raw, _ := json.Marshal(body)
+		req, _ := http.NewRequest(q[0], r.srv.URL+q[1], bytes.NewReader(raw))
+		if auth != "" {
+			req.Header.Set("X-Phe-Auth", auth)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var j map[string]any
+		json.NewDecoder(res.Body).Decode(&j)
+		return res.StatusCode, j
+	}
+	v1 := func(d *fakeDevice, q [2]string) string {
+		path, _, _ := strings.Cut(q[1], "?")
+		head := fmt.Sprintf("%s.%d", d.id, time.Now().Unix())
+		m := hmac.New(sha256.New, d.key)
+		m.Write([]byte(head + "." + q[0] + " " + path))
+		return head + "." + hex.EncodeToString(m.Sum(nil))
+	}
+	req, _ := http.NewRequest("GET", r.srv.URL+"/phe/agents", nil)
+	req.Header.Set("X-Phe-Auth", v1(r.owner, all[0]))
+	if _, v2, ok := newAuth(r.st).signed(req); !ok || v2 {
+		t.Fatal("the v1 header of this test is not a good one")
+	}
+	for _, q := range all {
+		code, j := with(q, v1(r.owner, q))
+		refused("a v1 header", code, j, q)
+		code, j = with(q, "")
+		refused("no signature", code, j, q)
+		code, j = (&fakeDevice{r.owner.id, bytes.Repeat([]byte{7}, 32), r.srv}).call(t, q[0], q[1], body)
+		refused("another key", code, j, q)
+	}
+	if err := r.st.Revoke(r.phone.id); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range all {
+		code, j := r.phone.call(t, q[0], q[1], body)
+		refused("a revoked device", code, j, q)
+	}
+	if ms := r.settled(c); len(ms) != 4 {
 		t.Fatalf("%v", ms)
+	}
+	if l := r.ok("GET", "/phe/agents", nil)["agents"].([]any); len(l) != 1 || l[0].(map[string]any)["name"] != "Ada" || fmt.Sprint(l[0].(map[string]any)["logins"]) != "[n9]" {
+		t.Fatalf("%v", l)
 	}
 }

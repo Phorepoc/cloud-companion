@@ -19,32 +19,34 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// Only the owner's own connections get what is the owner's, also when another device asks for it.
-func TestPublishOwner(t *testing.T) {
+// Every device that syncs the topic gets its events in order; one that does not sync it gets none.
+func TestPublishInOrder(t *testing.T) {
 	r := newNodeRig(t)
-	owner, ownerIO := r.device("laptop", true)
-	other, otherIO := r.device("a friend's phone", false)
+	laptop, laptopIO := r.device("laptop", true)
+	phone, phoneIO := r.device("phone", false)
 	_, silentIO := r.device("tablet", true)
-	for _, s := range []*session{owner, other} {
+	for _, s := range []*session{laptop, phone} {
 		send(t, s, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"agents"}})
 	}
-	quiet := []int{count[proto.Push](otherIO), count[proto.Push](silentIO)}
-	before := count[proto.Push](ownerIO)
+	quiet := count[proto.Push](silentIO)
+	before := []int{count[proto.Push](laptopIO), count[proto.Push](phoneIO)}
 	for i := range 200 {
-		r.srv.PublishOwner("agents", "text", map[string]any{"n": i})
+		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i})
 	}
-	eventually(t, "all events", func() bool { return count[proto.Push](ownerIO) == before+200 })
-	n := 0
-	for _, f := range ownerIO.frames() {
-		if p, ok := f.(proto.Push); ok && p.Kind == "text" {
-			if p.Data["n"] != n {
-				t.Fatalf("event %v came at %d", p.Data["n"], n)
+	for i, io := range []*syncIO{laptopIO, phoneIO} {
+		eventually(t, "all events", func() bool { return count[proto.Push](io) == before[i]+200 })
+		n := 0
+		for _, f := range io.frames() {
+			if p, ok := f.(proto.Push); ok && p.Kind == "text" {
+				if p.Data["n"] != n {
+					t.Fatalf("event %v came at %d", p.Data["n"], n)
+				}
+				n++
 			}
-			n++
 		}
 	}
-	if count[proto.Push](otherIO) != quiet[0] || count[proto.Push](silentIO) != quiet[1] {
-		t.Fatal("a device got what is not for it")
+	if count[proto.Push](silentIO) != quiet {
+		t.Fatal("a device got what it did not ask for")
 	}
 }
 
@@ -67,7 +69,7 @@ func TestAConnectionThatHangsHoldsNobodyUp(t *testing.T) {
 	hung.c = &conn{io: slow}
 	before := count[proto.Push](goodIO)
 	for i := range feedMost + 200 {
-		r.srv.PublishOwner("agents", "text", map[string]any{"n": i})
+		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i})
 		if i%100 == 0 { // the good one keeps up
 			eventually(t, "the good one has it", func() bool { return count[proto.Push](goodIO) == before+i+1 })
 		}

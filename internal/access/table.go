@@ -26,6 +26,8 @@ type Need struct {
 	Level Level
 	// Or is a second kind (at On) that also opens it, for part of what it serves: the handler looks at which part.
 	Or Kind
+	// OrManage: a device that can manage gets it as well.
+	OrManage bool
 	// Signed asks for the stronger signature (v2: good once, over the query and the body too).
 	Signed bool
 	// Others: it reaches other devices, which needs Devices as well. A device always reaches itself.
@@ -36,6 +38,8 @@ type Need struct {
 
 func (n Need) signed() Need { n.Signed = true; return n }
 func (n Need) others() Need { n.Others = true; return n }
+
+func (n Need) orManage() Need { n.OrManage = true; return n }
 
 func data(k Kind, l Level) Need { return Need{Who: Data, Kind: k, Level: l} }
 
@@ -48,7 +52,7 @@ func (n Need) Check(l List) *Refusal {
 	case Manager:
 		return l.CheckManage()
 	case Data:
-		if n.Or != "" && l.Allows(n.Or, On) {
+		if n.Or != "" && l.Allows(n.Or, On) || n.OrManage && l.Manage {
 			return nil
 		}
 		return l.Check(n.Kind, n.Level)
@@ -166,16 +170,16 @@ var Routes = map[string]Need{
 	"POST /phe/ai/v1/chat/completions": {Who: Data, Kind: AI, Level: On, OrKey: true},
 
 	// agents
-	"GET /phe/agents":                  manager,
+	"GET /phe/agents":                  data(AI, On).signed().orManage(), // to choose what one is; not what is said to it
 	"POST /phe/agents":                 manager,
 	"DELETE /phe/agents/{id}":          manager,
 	"GET /phe/agents/models":           manager,
-	"GET /phe/agents/chats":            manager,
-	"POST /phe/agents/chats":           manager,
-	"GET /phe/agents/chats/{id}":       manager,
-	"PUT /phe/agents/chats/{id}":       manager,
-	"DELETE /phe/agents/chats/{id}":    manager,
-	"POST /phe/agents/chats/{id}/{op}": manager,
+	"GET /phe/agents/chats":            data(AI, On).signed(),
+	"POST /phe/agents/chats":           data(AI, On).signed(),
+	"GET /phe/agents/chats/{id}":       data(AI, On).signed(),
+	"PUT /phe/agents/chats/{id}":       data(AI, On).signed(),
+	"DELETE /phe/agents/chats/{id}":    data(AI, On).signed(),
+	"POST /phe/agents/chats/{id}/{op}": data(AI, On).signed(),
 
 	// the server
 	"/passkey/list":                               manager,
@@ -332,7 +336,7 @@ var Topics = map[string]Need{
 	"calendar": data(Calendar, Read), "feeds": data(Feeds, Read), "nodes": data(Devices, On),
 	"sms.send":   data(SMS, Read), // texts that wait for this phone to send
 	"media.play": data(Music, On),
-	"agents":     {Who: Manager},
+	"agents":     data(AI, On),
 }
 
 // Caps is what a command run on another device needs, besides Devices: from the one that asks (From) and from the one that runs it

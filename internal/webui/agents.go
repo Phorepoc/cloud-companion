@@ -3,11 +3,14 @@
 
 package webui
 
-// Agents (docs/agents.md): the owner's contacts that are a model, their conversations and groups (internal/agents). What each
-// address needs is in access.Routes; what happens is told as events of the topic "agents".
+// Agents (docs/agents.md): the owner's contacts that are a model, their conversations and groups (internal/agents). Whoever may use the
+// AI models sees the agents, writes to them and makes groups of them; what happens is told to all of these as events of the topic
+// "agents". Adding, changing and deleting an agent chooses a connected service, what it may spend, and the phone logins that reach it:
+// that is for a device that can manage Cloud Companion. What each address needs is in access.Routes.
 //
-//	GET  /phe/agents, POST /phe/agents, DELETE /phe/agents/{id}
-//	GET  /phe/agents/models                                     what an agent can be, and where each runs
+//	GET  /phe/agents
+//	POST /phe/agents, DELETE /phe/agents/{id}                   to manage
+//	GET  /phe/agents/models                                     to manage: what an agent can be, and where each runs
 //	GET  /phe/agents/chats[?q=words], POST /phe/agents/chats    the conversations; open one with an agent, or make a group
 //	GET, PUT, DELETE /phe/agents/chats/{id}                     its messages; a group's name and agents
 //	POST /phe/agents/chats/{id}/{send|stop|retry|goon|compact|clear|read|archive}
@@ -64,12 +67,13 @@ func (g *agentsAPI) read(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-func (g *agentsAPI) view(a store.Agent) map[string]any {
+// view is an agent as a device gets it. The phone logins that reach it are for one that manages.
+func (g *agentsAPI) view(a store.Agent, manage bool) map[string]any {
 	p := g.gw.Place(a.Model)
 	v := map[string]any{"id": a.ID, "name": a.Name, "address": agents.Address(a.Slug), "purpose": a.Purpose, "model": a.Model, "compact": a.Compact,
-		"logins": a.Logins, "where": p.String(), "service": p.Service}
-	if a.Logins == nil {
-		v["logins"] = []string{}
+		"where": p.String(), "service": p.Service}
+	if manage {
+		v["logins"] = append([]string{}, a.Logins...)
 	}
 	if len(a.Picture) > 0 {
 		v["picture"] = "data:" + http.DetectContentType(a.Picture) + ";base64," + base64.StdEncoding.EncodeToString(a.Picture)
@@ -92,13 +96,17 @@ func (g *agentsAPI) routes(mux *router) {
 	mux.HandleFunc("GET /phe/agents", func(w http.ResponseWriter, r *http.Request) {
 		out := []map[string]any{}
 		for _, a := range g.st.Agents() {
-			out = append(out, g.view(a))
+			out = append(out, g.view(a, callerOf(r).list.Manage))
 		}
-		logins := []string{} // the phone logins that an agent can be opened to
-		for _, u := range g.st.SIPUsers() {
-			logins = append(logins, u.Name)
+		v := map[string]any{"agents": out}
+		if callerOf(r).list.Manage {
+			logins := []string{} // the phone logins that an agent can be opened to
+			for _, u := range g.st.SIPUsers() {
+				logins = append(logins, u.Name)
+			}
+			v["logins"] = logins
 		}
-		reply(w, 200, map[string]any{"agents": out, "logins": logins})
+		reply(w, 200, v)
 	})
 	mux.HandleFunc("POST /phe/agents", g.save)
 	mux.HandleFunc("DELETE /phe/agents/{id}", func(w http.ResponseWriter, r *http.Request) { g.says(w, g.e.Delete(r.PathValue("id"))) })
@@ -249,7 +257,7 @@ func (g *agentsAPI) save(w http.ResponseWriter, r *http.Request) {
 		g.says(w, err)
 		return
 	}
-	reply(w, 200, g.view(a))
+	reply(w, 200, g.view(a, true))
 }
 
 var errPicture = errors.New("The picture must be a JPEG or PNG of at most 512 by 512 pixels.")

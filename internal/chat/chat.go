@@ -55,8 +55,8 @@ type optioner interface{ Options() []Option }
 // (bob@example.org and bob=example.org are one person).
 type filer interface{ Peer(peer string) string }
 
-// Private is a connection that keeps its conversations to itself (the owner's agents): nothing of it is in the history that devices
-// sync, no device lists it or answers in it there, and no rule leads to it. A login writes to "<id>.<peer>", and what comes back is for
+// Private is a connection that keeps its conversations to itself (the owner's agents): nothing of it is in the chat history
+// (it has its own), the chat frame does not list it or write to it, and no rule leads to it. A login writes to "<id>.<peer>", and what comes back is for
 // that login (ChatMessage.ToLogin). Which logins reach it is its own choice, so no kind of a login's list is asked for it.
 type Private interface {
 	// Reached says whether a login may write to a peer, and still take what came from it.

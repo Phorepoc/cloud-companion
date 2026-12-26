@@ -13,7 +13,7 @@ import (
 )
 
 // Agents (docs/agents.md, migration 13): contacts that are a model, their conversations with the owner, and what they are given of
-// them. They have tables of their own and are never in chat_log: a device that syncs "chat" need not be the owner's.
+// them. They have tables of their own and are never in chat_log: an answer grows and can be tried again, and a group has turns.
 //
 // Messages are always kept. A point says from where on an agent is given them: a "clear" is for everybody in the conversation, a
 // "compact" stands for one agent's older part and holds its summary. internal/agents reads them (Memory).
@@ -102,7 +102,13 @@ func yes(b bool) int {
 
 // ---- agents
 
-func (s *Store) Agents() []Agent { return s.agents("") }
+func (s *Store) Agents() []Agent {
+	l := s.agents("")
+	slices.SortStableFunc(l, func(a, b Agent) int {
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return l
+}
 
 // Agent returns one agent; ok is false when there is none with that id.
 func (s *Store) Agent(id string) (Agent, bool) {

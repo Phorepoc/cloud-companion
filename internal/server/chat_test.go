@@ -28,13 +28,13 @@ func (f *fixedAI) Ask(_ context.Context, _ aigw.Question, w func(string)) (bool,
 func (*fixedAI) Place(string) aigw.Place                  { return aigw.Place{Known: true} }
 func (*fixedAI) Room(context.Context, string) (int, bool) { return 32000, false }
 
-// A paired device that is not the owner's and syncs chat gets nothing of the agents: no list, no text, no way to write.
-func TestAnotherDeviceThatSyncsChatSeesNoAgents(t *testing.T) {
+// The chat frame has nothing of the agents, for no device: no list, no text, no way to write. They have their own history and requests.
+func TestTheChatFrameHasNoAgents(t *testing.T) {
 	r := newNodeRig(t)
 	r.srv.Chat = chat.NewHub(r.st)
 	r.srv.WatchChat()
 	ai := &fixedAI{}
-	e := agents.New(r.st, ai, func(kind string, d map[string]any) { r.srv.PublishOwner("agents", kind, d) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := agents.New(r.st, ai, func(kind string, d map[string]any) { r.srv.PublishInOrder("agents", kind, d) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer e.Close()
 	r.srv.Chat.Add(&agents.Conn{E: e})
 	r.st.AddSIPUser("n9")
@@ -42,18 +42,17 @@ func TestAnotherDeviceThatSyncsChatSeesNoAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, ownerIO := r.device("laptop", true)
-	other, otherIO := r.device("a friend's phone", false)
-	for _, s := range []*session{owner, other} {
-		send(t, s, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"chat", "agents"}})
-	}
-	before := count[proto.Push](otherIO)
+	laptop, laptopIO := r.device("laptop", true)
+	phone, phoneIO := r.device("phone", false)
+	send(t, laptop, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"chat", "agents"}})
+	send(t, phone, proto.TNode, proto.Node{T: proto.TNode, Sync: []string{"chat"}})
+	before := count[proto.Push](phoneIO)
 	if err := r.srv.Chat.Send(t.Context(), "n9", "agent.ada", "private words"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the answer is there", func() bool { return len(r.st.ChatFor("n9")) == 1 })
-	eventually(t, "the owner's laptop heard of it", func() bool {
-		for _, f := range ownerIO.frames() {
+	eventually(t, "the laptop heard of it", func() bool {
+		for _, f := range laptopIO.frames() {
 			if p, ok := f.(proto.Push); ok && p.Topic == "agents" && p.Kind == "message" {
 				return true
 			}
@@ -65,12 +64,12 @@ func TestAnotherDeviceThatSyncsChatSeesNoAgents(t *testing.T) {
 		{Op: "thread", Conn: "agent", Peer: a.ID}, {Op: "send", Conn: "agent", Peer: "ada", Body: "hi"}, {Op: "read", Conn: "agent", Peer: "ada"}} {
 		in.T = proto.TChat
 		raw, _ := proto.Marshal(in)
-		for _, s := range []*session{other, owner} {
+		for _, s := range []*session{laptop, phone} {
 			if err := s.chat(raw); err != nil {
 				t.Fatal(err)
 			}
 		}
-		res := last[proto.ChatRes](t, otherIO)
+		res := last[proto.ChatRes](t, phoneIO)
 		if len(res.Convs)+len(res.Messages)+len(res.Conns) != 0 || in.Op == "send" && res.Err == "" {
 			t.Errorf("%s: %+v", in.Op, res)
 		}
@@ -79,12 +78,12 @@ func TestAnotherDeviceThatSyncsChatSeesNoAgents(t *testing.T) {
 	if ai.asked != asked {
 		t.Error("a device started an agent by the chat frame")
 	}
-	if n := count[proto.Push](otherIO); n != before {
-		t.Errorf("the other device got %d events", n-before)
+	if n := count[proto.Push](phoneIO); n != before {
+		t.Errorf("the phone got %d events of chat", n-before)
 	}
-	for _, f := range otherIO.frames() {
+	for _, f := range phoneIO.frames() {
 		if b, _ := proto.Marshal(f); strings.Contains(string(b), "private") {
-			t.Errorf("%T has the owner's words", f)
+			t.Errorf("%T has the words", f)
 		}
 	}
 }

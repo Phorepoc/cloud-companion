@@ -32,7 +32,7 @@ import (
 // "push": the server takes other apps' messages for a phone at addresses of their own (unifiedpush.go).
 // "access": Welcome says what the device may do (manage, access), an access frame when that changes (docs/access.md).
 // "chatpage": a chat is read from its end and further back, and the chat connections are listed (chat.go).
-// "agents": the owner's agents and the conversations with them (docs/agents.md).
+// "agents": the owner's agents and the conversations with them (GET /phe/agents, topic "agents"; docs/agents.md).
 var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage", "access", "agents"}
 
 type Server struct {

@@ -152,10 +152,11 @@ func TestEveryRouteAsksForWhatItNeeds(t *testing.T) {
 	srv := httptest.NewServer(keepSignedBody(gate))
 	defer srv.Close()
 	dev := func(l access.List) *fakeDevice { d := r.device(l); d.srv = srv; return d }
-	without := func(k access.Kind, or access.Kind) *fakeDevice {
+	without := func(n access.Need) *fakeDevice {
 		l := access.Everything()
-		delete(l.Kinds, k)
-		delete(l.Kinds, or)
+		l.Manage = !n.OrManage
+		delete(l.Kinds, n.Kind)
+		delete(l.Kinds, n.Or)
 		return dev(l)
 	}
 	everything, stranger, nothing := dev(access.Everything()), &fakeDevice{"nobody", []byte("k"), srv}, dev(access.List{})
@@ -206,7 +207,7 @@ func TestEveryRouteAsksForWhatItNeeds(t *testing.T) {
 			if !need.OrKey {
 				refused(stranger, p, "for an unpaired device", "")
 			}
-			refused(without(need.Kind, need.Or), p, "without the kind", "This device ")
+			refused(without(need), p, "without the kind", "This device ")
 			if need.Level == access.Change {
 				l := access.Everything()
 				l.Kinds[need.Kind] = access.Read
@@ -215,6 +216,9 @@ func TestEveryRouteAsksForWhatItNeeds(t *testing.T) {
 			passes(dev(access.List{Kinds: map[access.Kind]access.Level{need.Kind: need.Level}}), p, "with just the kind")
 			if need.Or != "" {
 				passes(dev(access.List{Kinds: map[access.Kind]access.Level{need.Or: access.On}}), p, "with the other kind")
+			}
+			if need.OrManage {
+				passes(dev(access.List{Manage: true}), p, "for a device that can only manage")
 			}
 		}
 		passes(everything, p, "for a device with everything")

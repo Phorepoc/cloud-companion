@@ -175,9 +175,9 @@ func TestAgentSlug(t *testing.T) {
 	}
 }
 
-// A database at schema version 11 opens, keeps its chats and has room for agents.
-func TestMigration12AddsAgents(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "v11.db")
+// A database at schema version 12 opens, keeps its chats and has room for agents.
+func TestMigration13AddsAgents(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "v12.db")
 	st, err := Open(p)
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +190,7 @@ func TestMigration12AddsAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range []string{`DROP TABLE agents`, `DROP TABLE agent_logins`, `DROP TABLE agent_chats`, `DROP TABLE agent_members`, `DROP TABLE agent_msgs`, `DROP TABLE agent_points`,
-		`DELETE FROM schema_migrations WHERE version=12`} {
+		`DELETE FROM schema_migrations WHERE version=13`} {
 		if _, err := old.Exec(q); err != nil {
 			t.Fatal(q, err)
 		}

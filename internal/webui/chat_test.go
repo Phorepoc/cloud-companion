@@ -85,7 +85,7 @@ func TestNoRuleLeadsToTheAgents(t *testing.T) {
 	st := store.OpenTest(t)
 	hub := chat.NewHub(st)
 	hub.Add(&agents.Conn{})
-	mux := http.NewServeMux()
+	mux := newRouter(newAuth(st))
 	(&chatAPI{a: newAuth(st), st: st, hub: hub}).routes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
