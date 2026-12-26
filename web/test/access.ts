@@ -211,11 +211,13 @@ await laptop.getByRole('button', { name: 'Access of n9' }).filter({ hasText: 'Li
 step('a phone login: text messages read only, chats off, files as before')
 
 // ---- narrow, right to left, and signed out ----
+// a visit on a phone, too narrow for the desktop. The desktop keeps its address when a page is asked for and opens a window
+// instead, so it is left first: it would put its address back in the middle of the reload
 await kitchen.setViewportSize({ width: 390, height: 844 })
-await kitchen.goto(BASE + '/#/settings/browser') // a visit on a phone: too narrow for the desktop
 await kitchen.reload()
-await kitchen.waitForFunction(() => window.__phe?.mine.known)
-if (!kitchen.url().includes('/settings/browser')) await kitchen.goto(BASE + '/#/settings/browser')
+await kitchen.waitForFunction(() => location.hash !== '' && !location.hash.startsWith('#/desktop'))
+await kitchen.waitForSelector('.ph-classic')
+await kitchen.goto(BASE + '/#/settings/browser')
 await kitchen.waitForSelector('[data-test=my-access]')
 assert.equal(await kitchen.textContent('[data-test=my-files]'), 'Read only')
 assert.equal(await kitchen.textContent('[data-test=my-mail]'), 'Off')
