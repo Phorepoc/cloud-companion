@@ -33,7 +33,8 @@ import (
 // "access": Welcome says what the device may do (manage, access), an access frame when that changes (docs/access.md).
 // "chatpage": a chat is read from its end and further back, and the chat connections are listed (chat.go).
 // "agents": the owner's agents and the conversations with them (GET /phe/agents, topic "agents"; docs/agents.md).
-var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage", "access", "agents"}
+// "newssummary": an agent sums up the feeds (GET /phe/feeds/summary, event feeds/summary; docs/feeds.md).
+var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage", "access", "agents", "newssummary"}
 
 type Server struct {
 	Store   *store.Store

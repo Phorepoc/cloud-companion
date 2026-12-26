@@ -213,7 +213,12 @@ func TestEveryRouteAsksForWhatItNeeds(t *testing.T) {
 				l.Kinds[need.Kind] = access.Read
 				refused(dev(l), p, "with read only", "This device can only read ")
 			}
-			passes(dev(access.List{Kinds: map[access.Kind]access.Level{need.Kind: need.Level}}), p, "with just the kind")
+			just := map[access.Kind]access.Level{need.Kind: need.Level}
+			if need.And != "" {
+				refused(dev(access.List{Kinds: map[access.Kind]access.Level{need.Kind: need.Level}}), p, "without the second kind", "This device ")
+				just[need.And] = access.On
+			}
+			passes(dev(access.List{Kinds: just}), p, "with just the kind")
 			if need.Or != "" {
 				passes(dev(access.List{Kinds: map[access.Kind]access.Level{need.Or: access.On}}), p, "with the other kind")
 			}

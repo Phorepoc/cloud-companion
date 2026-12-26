@@ -26,6 +26,8 @@ type Need struct {
 	Level Level
 	// Or is a second kind (at On) that also opens it, for part of what it serves: the handler looks at which part.
 	Or Kind
+	// And is a second kind (at On) that it needs as well.
+	And Kind
 	// OrManage: a device that can manage gets it as well.
 	OrManage bool
 	// Signed asks for the stronger signature (v2: good once, over the query and the body too).
@@ -39,7 +41,8 @@ type Need struct {
 func (n Need) signed() Need { n.Signed = true; return n }
 func (n Need) others() Need { n.Others = true; return n }
 
-func (n Need) orManage() Need { n.OrManage = true; return n }
+func (n Need) and(k Kind) Need { n.And = k; return n }
+func (n Need) orManage() Need  { n.OrManage = true; return n }
 
 func data(k Kind, l Level) Need { return Need{Who: Data, Kind: k, Level: l} }
 
@@ -55,7 +58,10 @@ func (n Need) Check(l List) *Refusal {
 		if n.Or != "" && l.Allows(n.Or, On) || n.OrManage && l.Manage {
 			return nil
 		}
-		return l.Check(n.Kind, n.Level)
+		if no := l.Check(n.Kind, n.Level); no != nil || n.And == "" {
+			return no
+		}
+		return l.Check(n.And, On)
 	}
 	return &Refusal{"This is not open to devices."}
 }
@@ -161,6 +167,10 @@ var Routes = map[string]Need{
 	"POST /phe/feeds/add":    data(Feeds, Change),
 	"POST /phe/feeds/remove": data(Feeds, Change),
 	"POST /phe/feeds/mark":   data(Feeds, Change),
+	// the daily summary, which an agent writes
+	"GET /phe/feeds/summary":       data(Feeds, Read).and(AI).signed(),
+	"PUT /phe/feeds/summary":       data(Feeds, Change).and(AI).signed(),
+	"POST /phe/feeds/summary/{op}": data(Feeds, Change).and(AI).signed(),
 
 	// the cloud browser, Android, AI
 	"/phe/browser/ticket":              data(Browser, On),

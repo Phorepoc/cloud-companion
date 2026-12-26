@@ -44,6 +44,8 @@ type agentsAPI struct {
 	gw *aigw.Gateway
 	// shelf reads what is put in the AI workspace
 	shelf *shelf
+	// gone hears of an agent that was deleted (nil: nobody has to)
+	gone func(id string)
 }
 
 const (
@@ -119,7 +121,13 @@ func (g *agentsAPI) routes(mux *router) {
 		reply(w, 200, v)
 	})
 	mux.HandleFunc("POST /phe/agents", g.save)
-	mux.HandleFunc("DELETE /phe/agents/{id}", func(w http.ResponseWriter, r *http.Request) { g.says(w, g.e.Delete(r.PathValue("id"))) })
+	mux.HandleFunc("DELETE /phe/agents/{id}", func(w http.ResponseWriter, r *http.Request) {
+		err := g.e.Delete(r.PathValue("id"))
+		if err == nil && g.gone != nil {
+			g.gone(r.PathValue("id"))
+		}
+		g.says(w, err)
+	})
 
 	mux.HandleFunc("GET /phe/agents/models", func(w http.ResponseWriter, r *http.Request) {
 		ms, st := g.gw.Models(r.Context())

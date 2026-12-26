@@ -23,6 +23,7 @@ import (
 	"github.com/phorepoc/cloud-companion/internal/connectors"
 	"github.com/phorepoc/cloud-companion/internal/dlna"
 	"github.com/phorepoc/cloud-companion/internal/feeds"
+	"github.com/phorepoc/cloud-companion/internal/news"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 	"github.com/phorepoc/cloud-companion/internal/server"
 	"github.com/phorepoc/cloud-companion/internal/weather"
@@ -123,6 +124,12 @@ func routes(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) *ro
 	engine.Hold = s.Hold
 	ag := &agentsAPI{a: a, st: s.Store, gw: ai.gw, e: engine}
 	ag.routes(mux)
+	nw := news.New(s.Store, engine, func(ctx context.Context) []feeds.Post { return fe.f.All(ctx, fe.list()).Posts }, func() {
+		s.PublishInOrder("feeds", "summary", nil, func(l access.List) bool { return l.Allows(access.AI, access.On) })
+	}, s.Log)
+	(&newsAPI{st: s.Store, n: nw}).routes(mux)
+	ag.gone = nw.AgentGone
+	go nw.Run(context.Background())
 	if s.Chat != nil {
 		s.Chat.Add(&agents.Conn{E: engine})
 	}
