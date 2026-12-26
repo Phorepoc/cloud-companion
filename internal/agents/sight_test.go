@@ -305,3 +305,59 @@ func TestTheWorkspaceEndsAnswers(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+// A question that this server asks by itself brings its kind: the conversation is gone from a device that lacks it, and from the phone
+// logins, until it is cleared.
+func TestAQuestionThatTellsOfAKind(t *testing.T) {
+	r := newRig(t)
+	a := r.agent("Ada")
+	c := r.open(a)
+	list, at := without(access.Feeds), 0
+	dev := r.device(list)
+	r.send(c, "Hi")
+	r.quiet(c)
+	r.hears(list, &at)
+	unread, _ := r.chat(c)
+	got := make(chan store.AgentMsg, 2)
+	o := Origin{Server: true, Via: "Daily summary", Tells: []access.Kind{access.Feeds}, Over: func(m store.AgentMsg) { got <- m }}
+	if err := r.Send(c, "The news", o); err != nil {
+		t.Fatal(err)
+	}
+	if m := <-got; m.Body != "You said: The news" || m.Kinds != "feeds" || m.State != "" {
+		t.Errorf("%+v", m)
+	}
+	if v, _ := r.chat(c); v.Unread != unread.Unread+1 {
+		t.Errorf("%d unread, and %d before", v.Unread, unread.Unread)
+	}
+	if l := fmt.Sprint(r.hears(list, &at)); l != "[deleted]" {
+		t.Errorf("it heard %s", l)
+	}
+	if _, err := r.Chat(dev, c, 0, 9); refusal(err) != "To see this conversation, this device also needs access to feeds. You can change that in Settings, Devices." || len(r.Chats(dev)) != 0 {
+		t.Error(err)
+	}
+	if err := r.Send(c, "Hi", Origin{Login: "n9"}); err != ErrNotFound {
+		t.Errorf("a phone login: %v", err)
+	}
+	if err := r.Send(c, "The news", o); err != nil { // the next day
+		t.Fatal(err)
+	}
+	<-got
+	r.quiet(c)
+	if err := r.Clear(r.dev, c); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := r.Chat(dev, c, 0, 9); err != nil || len(p.Messages) != 2 || p.Missing == "" {
+		t.Errorf("%+v %v", p, err)
+	}
+	// a conversation that is deleted meanwhile
+	r.gw.say = func(ctx context.Context, _ aigw.Question, _ func(string)) error { <-ctx.Done(); return ctx.Err() }
+	if err := r.Send(c, "The news", o); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.DeleteChat(r.dev, c); err != nil {
+		t.Fatal(err)
+	}
+	if m := <-got; m.ID != 0 {
+		t.Errorf("%+v", m)
+	}
+}

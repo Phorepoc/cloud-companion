@@ -104,6 +104,9 @@ type run struct {
 	why     string                // why it was stopped, when it was not the owner
 	dead    bool                  // the conversation is deleted
 	done    func(agent, text string)
+	most    int                  // Origin.Most
+	last    store.AgentMsg       // the answer that ended last
+	over    func(store.AgentMsg) // Origin.Over
 	// in the AI workspace: what the answer prepared so far, and what the things said that were read
 	buttons []Button
 	texts   map[int64]string
@@ -429,6 +432,14 @@ type Origin struct {
 	Dev   string // a device's id
 	Login string
 	Done  func(agent, text string) // it is called under the engine's lock: it must not wait, nor call the engine
+	// Server: this server asks by itself, as the owner had set it up (internal/news); no device's list is looked at
+	Server bool
+	// Tells is of which kinds of the owner's data the text tells (sight.go)
+	Tells []access.Kind
+	// Most is how many characters the answer has at most, 0: as any other
+	Most int
+	// Over is called once, without a lock, when all that was asked for is over: with the last answer as it was left, no ID when there is none
+	Over func(store.AgentMsg)
 
 	// from AskWorkspace: the windows in it, and the time zone the owner is in
 	windows *[]Window
@@ -453,11 +464,16 @@ func (e *Engine) sendTo(chat int64, text string, o Origin) error {
 	if n := utf8.RuneCountInString(text); n > MaxText {
 		return fmt.Errorf("The message is too long: %d characters, and %d fit.", n, MaxText)
 	}
-	c, err := e.open(o.Dev, chat)
-	if err != nil {
-		return err
+	c, there := e.St.AgentConv(chat)
+	if !there {
+		return ErrNotFound
 	}
-	mine := store.AgentMsg{Role: store.RoleUser, Body: text, Via: o.Via, Sender: o.Login}
+	if !o.Server {
+		if err := e.look(o.Dev, chat); err != nil {
+			return err
+		}
+	}
+	mine := store.AgentMsg{Role: store.RoleUser, Body: text, Via: o.Via, Sender: o.Login, Kinds: kinds(o.Tells).String()}
 	r := e.runs[chat]
 	if c.Kind == store.AgentChat {
 		if r != nil {
@@ -470,11 +486,13 @@ func (e *Engine) sendTo(chat int64, text string, o Origin) error {
 		if err != nil {
 			return err
 		}
-		e.St.ReadAgentConv(chat)
+		if !o.Server { // the owner may not have looked
+			e.St.ReadAgentConv(chat)
+		}
 		e.tellMsg(ms[0])
 		round := &Round{}
 		round.Wrote([]string{c.Agent}, nil)
-		e.start(&run{chat: chat, dev: o.Dev, round: round, first: &ms[1], done: o.Done})
+		e.start(&run{chat: chat, dev: o.Dev, round: round, first: &ms[1], done: o.Done, most: o.Most, over: o.Over})
 		return nil
 	}
 	in := present(c)
@@ -664,6 +682,9 @@ func (e *Engine) start(r *run) {
 	go func() {
 		defer e.wg.Done()
 		e.loop(r)
+		if r.over != nil {
+			r.over(r.last)
+		}
 	}()
 }
 
@@ -734,6 +755,7 @@ func (e *Engine) loop(r *run) {
 					m.State = store.StateStopped
 					e.St.SetAgentMsg(m.ID, "", m.State, "")
 					e.tellMsg(*m)
+					r.last = *m
 				}
 				if r.group && ok {
 					e.St.SetAgentTurns(r.chat, r.round.String())
@@ -899,7 +921,10 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 			e.mu.Lock()
 			r.buttons = nil
 			e.mu.Unlock()
-		}, func() bool { return raw.Len() >= maxAnswer && utf8.RuneCountInString(raw.String()) >= maxAnswer })
+		}, func() bool {
+			return raw.Len() >= maxAnswer && utf8.RuneCountInString(raw.String()) >= maxAnswer ||
+				r.most > 0 && raw.Len() >= r.most && utf8.RuneCountInString(clean(raw.String())) >= r.most // what it thought doesn't count
+		})
 		<-e.slots
 		hear.Lock()
 		if over = true; later != nil {
@@ -945,6 +970,7 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 		}
 	}
 	e.tellMsg(*m)
+	r.last = *m
 	var named []string
 	if r.group && m.State == "" {
 		named = Addressed(text, in)

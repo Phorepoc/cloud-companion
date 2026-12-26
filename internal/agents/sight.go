@@ -228,9 +228,12 @@ func (e *Engine) eyes(chat int64) func(access.List) bool {
 	return func(l access.List) bool { return sees(l, is) }
 }
 
-// write adds messages, each with the kinds that the conversation holds now. The lock is held.
+// write adds messages, each with the kinds that the conversation holds now, and those that one of them brings. The lock is held.
 func (e *Engine) write(chat int64, ms ...store.AgentMsg) ([]store.AgentMsg, error) {
 	is := e.holds(chat)
+	for _, m := range ms {
+		is = both(is, parse(m.Kinds))
+	}
 	for i := range ms {
 		ms[i].Kinds = is.String()
 	}
