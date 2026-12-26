@@ -100,7 +100,11 @@ func (fa *feedsAPI) shareAllowed(w http.ResponseWriter, r *http.Request) bool {
 func (fa *feedsAPI) posts(r *http.Request) feeds.Result {
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	return fa.f.All(ctx, fa.list())
+	res := fa.f.All(ctx, fa.list())
+	for i := range res.Posts { // pictures are for the owner's devices: this server fetches nothing for a stranger
+		res.Posts[i] = res.Posts[i].Plain()
+	}
+	return res
 }
 
 func (fa *feedsAPI) serveIndex(w http.ResponseWriter, r *http.Request) {

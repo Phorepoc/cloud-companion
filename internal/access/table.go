@@ -154,8 +154,9 @@ var Routes = map[string]Need{
 	"GET /phe/photos/folders": data(Photos, On),
 
 	// feeds
-	"GET /phe/feeds":         data(Feeds, Read),
-	"GET /phe/feeds/state":   data(Feeds, Read),
+	"GET /phe/feeds":       data(Feeds, Read),
+	"GET /phe/feeds/state": data(Feeds, Read),
+	"GET /phe/feeds/posts/{post}/pictures/{picture}": data(Feeds, Read),
 	"POST /phe/feeds":        data(Feeds, Change).signed(),
 	"POST /phe/feeds/add":    data(Feeds, Change),
 	"POST /phe/feeds/remove": data(Feeds, Change),

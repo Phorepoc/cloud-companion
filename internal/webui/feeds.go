@@ -13,6 +13,7 @@ package webui
 //	POST /phe/feeds/remove   {url}: removes one feed
 //	GET  /phe/feeds/state    {read, starred}: post ids, the same marks the web app keeps (prefs feeds.read)
 //	POST /phe/feeds/mark     {op: read | unread | star | unstar, ids}
+//	GET  /phe/feeds/posts/{post}/pictures/{picture}   a picture of a post, by their ids: fetched here (internal/feeds)
 //
 // Shared with feed readers, off unless the owner turns it on: feedshare.go.
 
@@ -25,6 +26,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -227,6 +229,25 @@ func (fa *feedsAPI) routes(mux *router) {
 		}
 		fa.changed(dev)
 		reply(w, 200, map[string]any{"feeds": list})
+	})
+	mux.HandleFunc("GET /phe/feeds/posts/{post}/pictures/{picture}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
+		defer cancel()
+		b, kind, err := fa.f.Picture(ctx, fa.list(), r.PathValue("post"), r.PathValue("picture"))
+		switch {
+		case errors.Is(err, feeds.ErrNoPicture):
+			bad(w, 404, err.Error())
+			return
+		case err != nil:
+			bad(w, 502, feeds.ErrPicture.Error())
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", kind)
+		h.Set("Content-Length", strconv.Itoa(len(b)))
+		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		h.Set("Cache-Control", "private, max-age=3600")
+		w.Write(b)
 	})
 	mux.HandleFunc("GET /phe/feeds/state", func(w http.ResponseWriter, r *http.Request) {
 		marksMu.Lock()

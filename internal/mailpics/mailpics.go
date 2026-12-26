@@ -19,6 +19,8 @@
 //     sender's server names is ignored. SVG is refused: it can carry scripts and loads of its own.
 //   - A picture of the message itself (cid:) comes from the message, under the same size and type rules.
 //   - Whatever cannot be had under these rules is left out; the reader is told how many were.
+//
+// The pictures of feed posts (internal/feeds) are fetched with the same Fetcher.
 package mailpics
 
 import (
@@ -106,6 +108,8 @@ func checkURL(u *url.URL) error {
 // Fetcher gets remote pictures under the package's rules.
 type Fetcher struct {
 	c *http.Client
+	// Agent is the User-Agent it asks with
+	Agent string
 	// allowed decides at connect time; the tests swap it to reach their own local servers and nothing else
 	allowed func(netip.AddrPort) bool
 	// check decides before a request and at each redirect; swapped with allowed
@@ -113,12 +117,12 @@ type Fetcher struct {
 }
 
 func NewFetcher() *Fetcher {
-	f := &Fetcher{check: checkURL}
+	f := &Fetcher{check: checkURL, Agent: userAgent}
 	f.allowed = func(ap netip.AddrPort) bool { return !Refused(ap.Addr()) && (ap.Port() == 80 || ap.Port() == 443) }
 	d := &net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
 		if err != nil || !f.allowed(ap) {
-			return fmt.Errorf("mail pictures: %s is refused", address)
+			return fmt.Errorf("pictures: %s is refused", address)
 		}
 		return nil
 	}}
@@ -152,7 +156,7 @@ func (f *Fetcher) Get(ctx context.Context, raw string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", f.Agent)
 	req.Header.Set("Accept", "image/png,image/jpeg,image/gif,image/webp")
 	res, err := f.c.Do(req)
 	if err != nil {

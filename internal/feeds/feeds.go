@@ -39,7 +39,8 @@ type Post struct {
 	Link      string    `json:"link"`
 	Published time.Time `json:"published"`
 	Summary   string    `json:"summary,omitempty"`
-	HTML      string    `json:"html,omitempty"` // the post's content, made safe (internal/safehtml), at most maxHTML bytes
+	HTML      string    `json:"html,omitempty"`     // the post's content, made safe (internal/safehtml), at most maxHTML bytes
+	Pictures  []Picture `json:"pictures,omitempty"` // had from Picture (pictures.go); an empty <span data-picture="id"> in HTML is where one stands
 }
 
 // Result is the merged posts and the feeds that could not be read (address -> error).
@@ -58,8 +59,11 @@ const (
 // Service reads feeds and keeps them for a while.
 type Service struct {
 	HTTP *http.Client
-	mu   sync.Mutex
-	got  map[string]cached
+	// Fetch gets the pictures of posts
+	Fetch fetch
+	mu    sync.Mutex
+	got   map[string]cached
+	pics  pictures
 }
 
 type cached struct {
@@ -70,7 +74,7 @@ type cached struct {
 
 // New returns a Service with a 20 second HTTP client.
 func New() *Service {
-	return &Service{HTTP: &http.Client{Timeout: 20 * time.Second}, got: map[string]cached{}}
+	return &Service{HTTP: &http.Client{Timeout: 20 * time.Second}, Fetch: fetchPicture(), got: map[string]cached{}, pics: newPictures()}
 }
 
 // Check reports whether u can be a feed address (http or https, with a host).
@@ -203,7 +207,9 @@ func Parse(r io.Reader, feedURL string) (string, []Post, error) {
 	case "rss", "rdf":
 		title = clean(doc.Channel.Title)
 		for _, it := range append(doc.Channel.Items, doc.Items...) {
-			posts = append(posts, Post{Title: clean(it.Title), Link: abs(it.Link), Published: when(it.PubDate, it.Date), Summary: short(it.Description), HTML: content(it.Content, it.Description)})
+			p := Post{Title: clean(it.Title), Link: abs(it.Link), Published: when(it.PubDate, it.Date), Summary: short(it.Description)}
+			p.HTML, p.Pictures = content(p.Link, it.pictures(), it.Content, it.Description)
+			posts = append(posts, p)
 		}
 	case "feed":
 		title = clean(doc.Title)
@@ -215,7 +221,10 @@ func Parse(r io.Reader, feedURL string) (string, []Post, error) {
 					break
 				}
 			}
-			posts = append(posts, Post{Title: clean(e.Title), Link: abs(link), Published: when(e.Published, e.Updated), Summary: short(e.Summary + e.Content), HTML: content(e.Content, e.Summary)})
+			body := e.text()
+			p := Post{Title: clean(e.Title), Link: abs(link), Published: when(e.Published, e.Updated), Summary: short(e.Summary + body)}
+			p.HTML, p.Pictures = content(p.Link, e.pictures(), body, e.Summary)
+			posts = append(posts, p)
 		}
 	default:
 		return "", nil, errors.New("not a feed (RSS or Atom)")
@@ -232,12 +241,14 @@ func Parse(r io.Reader, feedURL string) (string, []Post, error) {
 }
 
 type rssItem struct {
-	Title       string `xml:"title"`
-	Link        string `xml:"link"`
-	PubDate     string `xml:"pubDate"`
-	Date        string `xml:"date"` // dc:date
-	Description string `xml:"description"`
-	Content     string `xml:"encoded"` // content:encoded, the whole post where the description is a teaser
+	Title       string  `xml:"title"`
+	Link        string  `xml:"link"`
+	PubDate     string  `xml:"pubDate"`
+	Date        string  `xml:"date"` // dc:date
+	Description string  `xml:"description"`
+	Content     string  `xml:"encoded"` // content:encoded, the whole post where the description is a teaser
+	Enclosures  []media `xml:"enclosure"`
+	mediaRSS
 }
 
 type atomEntry struct {
@@ -245,11 +256,12 @@ type atomEntry struct {
 	Links []struct {
 		Href string `xml:"href,attr"`
 		Rel  string `xml:"rel,attr"`
+		Type string `xml:"type,attr"`
 	} `xml:"link"`
 	Published string `xml:"published"`
 	Updated   string `xml:"updated"`
 	Summary   string `xml:"summary"`
-	Content   string `xml:"content"`
+	mediaRSS         // its own content is among Media: the one with a text
 }
 
 var layouts = []string{time.RFC1123Z, time.RFC1123, time.RFC3339, "Mon, 2 Jan 2006 15:04:05 -0700", "Mon, 2 Jan 2006 15:04:05 MST",
@@ -267,19 +279,23 @@ func when(vals ...string) time.Time {
 	return time.Time{}
 }
 
-// clean collapses whitespace in a title.
-// content is the fullest of the post's texts, made safe; a post too long for the reader is left to its page.
-func content(texts ...string) string {
+// content is the fullest of the post's texts, made safe, with the pictures in it, or one of the feed's own for the post (lead). A post
+// too long for the reader is left to its page.
+func content(link string, lead []media, texts ...string) (string, []Picture) {
 	for _, t := range texts {
 		if strings.TrimSpace(t) == "" {
 			continue
 		}
-		if h := safehtml.Sanitize(t); len(h) <= maxHTML {
-			return h
+		t, pics := illustrate(t, link)
+		if len(pics) == 0 {
+			pics = best(lead, link)
 		}
-		return ""
+		if h := safehtml.SanitizePlaces(t); len(h) <= maxHTML {
+			return h, pics
+		}
+		return "", pics[:min(len(pics), 1)]
 	}
-	return ""
+	return "", best(lead, link)
 }
 
 func postID(feedURL, link, title string) string {
@@ -287,6 +303,7 @@ func postID(feedURL, link, title string) string {
 	return hex.EncodeToString(h[:8])
 }
 
+// clean collapses whitespace in a title.
 func clean(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // short is the summary as plain text, at most 200 characters.
