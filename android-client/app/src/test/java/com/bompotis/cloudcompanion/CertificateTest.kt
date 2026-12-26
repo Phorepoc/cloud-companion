@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.fail
 import org.junit.Test
+import java.net.BindException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -27,7 +28,19 @@ import java.util.concurrent.TimeUnit
 class CertificateTest {
     private fun authority(name: String) = HeldCertificate.Builder().certificateAuthority(0).commonName(name).build()
     private fun signed(by: HeldCertificate, host: String = "localhost") = HeldCertificate.Builder().signedBy(by).addSubjectAlternativeName(host).commonName(host).build()
-    private fun server(c: HeldCertificate, port: Int = 0) = MockWebServer().apply { useHttps(HandshakeCertificates.Builder().heldCertificate(c).build().sslSocketFactory(), false); start(port) }
+    private fun server(c: HeldCertificate, port: Int = 0): MockWebServer {
+        for (left in 50 downTo 0) {
+            val s = MockWebServer().apply { useHttps(HandshakeCertificates.Builder().heldCertificate(c).build().sslSocketFactory(), false) }
+            try {
+                s.start(port)
+                return s
+            } catch (e: BindException) { // the port of the server before it may be taken for a moment
+                if (left == 0) throw e
+                Thread.sleep(100)
+            }
+        }
+        error("not reached")
+    }
     private fun phoneTrusting(a: HeldCertificate): OkHttpClient {
         val h = HandshakeCertificates.Builder().addTrustedCertificate(a.certificate).build()
         return OkHttpClient.Builder().sslSocketFactory(h.sslSocketFactory(), h.trustManager).connectTimeout(5, TimeUnit.SECONDS).build()
