@@ -12,7 +12,7 @@ sh web/test/pull.sh $DC
 $DC up -d ${PHE_UP:---build} phecloud fakes > "$OUT/workspace-up.log" 2>&1 || { tail -20 "$OUT/workspace-up.log"; exit 1; }
 trap '$DC down -v >/dev/null 2>&1' EXIT
 code() { docker exec phe-cloud-pk phecloud paircode "$@" 2>/dev/null; }
-A=$(code --admin); P=$(code)
+A=$(code --manage); P=$(code)
 docker run --rm --name phe-playwright-ws --cpus 2 --memory 2g --network container:phe-cloud-pk --ipc=host \
     -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODES="$A,$P" -e OUT=/out -e AI=http://talk:3100 -e IRC=irc -e BROWSER="${BROWSER:-chromium}" \
     mcr.microsoft.com/playwright:v1.49.1-noble sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning workspace.ts' \

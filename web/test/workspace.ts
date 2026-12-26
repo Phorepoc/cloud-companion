@@ -3,8 +3,8 @@
 //
 // The AI workspace on the desktop, through the real UI: filled by dragging, asked, and what an agent prepared saved by the person. The AI
 // service is a fake whose answers and tool calls this suite writes (internal/fakes/talk), and what it was asked is looked at. There are two
-// browsers: an admin device on the desktop, and one that is not an admin device.
-//   BASE=http://localhost:8080 CODES=<admin>,<plain> AI=http://talk:3100 IRC=irc OUT=/out node --experimental-strip-types workspace.ts
+// browsers: a device that manages Cloud Companion, and one with the list of a new device, which changes on the way.
+//   BASE=http://localhost:8080 CODES=<manages>,<new> AI=http://talk:3100 IRC=irc OUT=/out node --experimental-strip-types workspace.ts
 import { chromium, firefox, type Locator, type Page } from 'playwright'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -15,8 +15,8 @@ const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
 const AI = process.env.AI || 'http://talk:3100'
 const IRC = process.env.IRC || 'irc'
-const [ADMIN, PLAIN] = (process.env.CODES || '').split(',')
-assert(ADMIN && PLAIN, 'CODES=<admin>,<plain> is required')
+const [MANAGES, NEW] = (process.env.CODES || '').split(',')
+assert(MANAGES && NEW, 'CODES=<manages>,<new> is required')
 const t0 = Date.now()
 const step = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${s}`)
 
@@ -78,8 +78,8 @@ async function dragTo(p: Page, from: Locator, space: string, drop = true) {
 const ask = async (p: Page, text: string) => { await p.locator('.x-ai__ask input').fill(text); await p.locator('.x-ai__ask button').click() }
 const answer = (p: Page, words: RegExp, state = 'done') => until('the answer says ' + words, () => t(p, 'ai-answer').evaluateAll((l) => l.map((e) => [(e as HTMLElement).dataset.state, e.querySelector('.x-ai__say')?.textContent ?? ''])), (l) => { const m = l.at(-1); return !!m && m[0] === state && words.test(m[1]!) })
 
-const a = await pairIn(ADMIN, 'Desk')
-const b = await pairIn(PLAIN, 'Laptop')
+const a = await pairIn(MANAGES, 'Desk')
+const b = await pairIn(NEW, 'Laptop')
 
 // ---- what there is to put in
 const feed = createServer((_, res) => { res.setHeader('Content-Type', 'application/rss+xml'); res.end('<rss version="2.0"><channel><title>City paper</title><item><title>Tram line opens</title><link>https://paper.example/tram</link><guid>tram</guid><pubDate>Fri, 01 Jan 2027 10:00:00 GMT</pubDate><description>&lt;p&gt;Every ten minutes to the harbour.&lt;/p&gt;</description></item></channel></rss>') }).listen(8099)
@@ -102,7 +102,7 @@ assert.deepEqual(await names(a), ['Desktop 1'])
 assert.match((await call(a, 'PUT', '/phe/agents/workspace', { on: true })).no!, /Add an agent/)
 const ids: string[] = []
 for (const name of ['Ada', 'Ben']) ids.push((await call(a, 'POST', '/phe/agents', { name, model: 'local/small'.replace('local', (await call(a, 'GET', '/phe/agents/models')).ok.models[0].id.split('/')[0]), purpose: 'Helps me plan.' })).ok.id)
-assert.match((await call(b, 'PUT', '/phe/agents/workspace', { on: true })).no!, /admin/)
+assert.match((await call(b, 'PUT', '/phe/agents/workspace', { on: true })).no!, /can't manage/)
 await a.goto(BASE + '/#/desktop?open=settings/ai'); await a.reload()
 await t(a, 'ai-workspace-on').waitFor()
 await overview(a)
@@ -113,11 +113,11 @@ await overview(a)
 await card(a, 'ai').waitFor()
 assert.match(await card(a, 'ai').innerText(), /Drag agents, windows and events here/)
 await shot(a, 'row')
-step('the ordinary workspaces are there; the AI workspace comes when an admin device turns it on, and only once there is an agent')
+step('the ordinary workspaces are there; the AI workspace comes when a device that manages turns it on, and only once there is an agent')
 
 // ---- filled by dragging
 await dragTo(a, winCard(a, 'Settings'), 'ai', false)
-assert.match(await a.locator('.x-shell-hint').innerText(), /Settings can't be in the AI workspace: only admin devices see it, and every paired device sees what is said here/)
+assert.match(await a.locator('.x-shell-hint').innerText(), /^Settings can't be in the AI workspace\.$/)
 await a.mouse.up()
 await a.keyboard.press('Escape'); await a.locator('.x-win[data-win=settings] [aria-label=Close]').click()
 await overview(a)
@@ -199,7 +199,7 @@ await t(a, 'event-save').click(); await gone(t(a, 'event-form'))
 assert.deepEqual((await events()).sort(), [`Dentist ${at(9)}`, `Lunch with Ada ${at(12.5)}`])
 step('what it prepared is a button: the form opens filled in, and only Save saves')
 
-// ---- in Chats, also on a device that is not an admin device, in the classic layout
+// ---- in Chats, also on the other device, in the classic layout
 await overview(a); await card(a, 'ai').click()
 await t(a, 'ai-open-chats').click()
 await until('Chats shows it', () => t(a, 'agent-title').innerText().catch(() => ''), (x) => x === 'AI workspace')
@@ -221,7 +221,7 @@ await t(b, 'agent-button').click()
 await t(b, 'event-form').waitFor()
 await shot(b, 'classic-form')
 await t(b, 'event-cancel').click()
-step('the same conversation is in Chats, on every paired device, and the button works there too')
+step('the same conversation is in Chats, on the other device too, and the button works there too')
 
 // ---- the other device fills it as well: a file, a chat of a network, dropped text; what can't go in says why
 await openApp(b, 'Desktop'); await overview(b); await card(b, 'ai').click()
@@ -273,34 +273,109 @@ const reads = (await asked()).slice(-1)[0]!.messages.filter((m) => m.role === 't
 assert(!JSON.stringify(reads.at(-1)).includes('Porto'), 'it is gone')
 step('what is taken out can not be read any more, and is gone on both devices')
 
-// ---- a window never gives away what only admin devices see, nor a password
+// ---- a text conversation goes in like one of a network, and the Chats window shows them as well
 const sms = await call(b, 'POST', '/sms/sync', { messages: [{ id: 'm1', number: 'ROSABANK', dir: 'in', body: 'The code is 4471', ts: Math.floor(Date.now() / 1000) }] })
 assert.deepEqual(Object.keys(sms), ['ok'], JSON.stringify(sms))
 await a.keyboard.press('Escape'); await overview(a)
 await a.locator('.x-shell-ov').getByLabel('Refresh').click()
 const rosa = row(a, 'chat', 'ROSABANK')
 await rosa.waitFor()
-await dragTo(a, rosa, 'ai', false)
-assert.match(await a.locator('.x-shell-hint').innerText(), /^Text messages can't be in the AI workspace/)
-await a.mouse.up()
+await dragTo(a, rosa, 'ai')
+const rosaChip = (p: Page) => p.locator('.x-ai__chip', { hasText: 'ROSABANK' })
+await rosaChip(b).waitFor()
+assert.match(await rosaChip(b).innerText(), /ROSABANK\s+Text messages/)
 await dragTo(a, winCard(a, 'Files'), '1')
 await dragTo(a, winCard(a, 'Browser'), '1')
 await card(a, '1').click()
 await dragTo(a, winCard(a, 'Chats'), 'ai')
 await card(a, 'ai').click()
 await a.locator('.x-win[data-win=chats]').getByText('ROSABANK').first().waitFor()
-await a.locator('.x-ai__note', { hasText: 'Text messages in Chats are left out.' }).waitFor()
 await calls(['read_window', { window: 'chats' }])
-await next('I see our own conversation.')
+await next('Your bank sent a code.')
 await ask(a, '@Ada What does Chats show?')
-await answer(a, /our own conversation/)
+await answer(a, /sent a code/)
 const seen = (await asked()).at(-1)!.messages.filter((m) => m.role === 'tool').at(-1)!.content
-assert.match(seen, /AI workspace/)
-assert(!/ROSABANK|4471/.test(JSON.stringify((await asked()).slice(-2))), 'no text message is in what is asked')
-step('text messages can not be put in, and are left out of the Chats window')
+assert.match(seen, /ROSABANK/)
+assert.match(JSON.stringify((await asked()).at(-1)), /4471/, 'what is in it is given to the agent')
+await dragTo(a, winCard(a, 'Chats'), '1')
+await until('what is said is there too', () => t(b, 'ai-answer').last().innerText(), (x) => x.includes('sent a code'))
+await shot(a, 'texts')
+step('a text conversation can be put in, and the agents read it')
+
+// ---- a device whose list lacks one kind that is in it is told which, and gets nothing else
+const { dev, list } = await b.evaluate(() => ({ dev: window.__phe.state.dev, list: { ...window.__phe.mine.access } as Record<string, string> }))
+const allow = async (access: Record<string, string>) => assert('ok' in await call(a, 'PUT', `/phe/devices/${dev}/access`, { manage: false, access }))
+const without = (kind: string) => Object.fromEntries(Object.entries(list).filter(([k]) => k !== kind))
+const LACKS = /^To see the AI workspace, this device also needs access to text messages\. You can change that in Settings, Devices\.$/
+const told = async () => {
+  await t(b, 'ai-missing').waitFor()
+  assert.match(await t(b, 'ai-missing').innerText(), /also needs access to text messages\. You can change that in Settings, Devices\./)
+  assert.equal(await b.locator('.x-ai').count(), 0)
+  const w = (await call(b, 'GET', '/phe/agents/workspace')).ok
+  assert.deepEqual([w.on, w.items, w.apps, w.chat], [true, [], [], undefined])
+  assert.match(w.missing, LACKS)
+  const c = (await call(a, 'GET', '/phe/agents/workspace')).ok.chat.id
+  assert(!JSON.stringify((await call(b, 'GET', '/phe/agents/chats?q=code')).ok).includes('sent a code'))
+  for (const [m, path, body] of [['GET', `/phe/agents/chats/${c}`], ['POST', `/phe/agents/chats/${c}/send`, { text: 'Hi' }], ['POST', '/phe/agents/workspace/ask', { text: 'Hi', windows: [] }], ['POST', '/phe/agents/workspace/add', { agents: ids }]] as const) assert.match((await call(b, m, path, body)).no!, LACKS, path)
+}
+await allow(without('sms'))
+await told()
+await shot(b, 'missing')
+await b.emulateMedia({ colorScheme: 'dark' }); await shot(b, 'missing-dark'); await b.emulateMedia({ colorScheme: 'light' })
+await dragTo(b, app(b, 'Calendar'), 'ai', false)
+assert.match(await b.locator('.x-shell-hint').innerText(), LACKS)
+await b.mouse.up()
+await a.locator('[aria-label="Take ROSABANK out"]').click()
+await gone(rosaChip(a))
+await told()
+step('a device without text messages is told so, also once the conversation is taken out: what was said about it is there')
+
+// ---- Clear ends that: it sees the workspace again, and not the messages from before
+const space = (await call(a, 'GET', '/phe/agents/workspace')).ok.chat.id as number
+assert('ok' in await call(a, 'POST', `/phe/agents/chats/${space}/clear`, {}))
+await b.locator('.x-ai').waitFor()
+await has(b, all.filter((x) => x !== 'plan.txt'))
+await t(b, 'ai-asked').waitFor()
+assert.match(await t(b, 'ai-asked').innerText(), /And now\?/, 'the newest question it may read: not the one about the text messages')
+await next('A fresh start.')
+await ask(a, '@Ada Is it Friday?')
+await answer(a, /fresh start/)
+await answer(b, /fresh start/)
+await t(b, 'ai-open-chats').click()
+await until('Chats shows it', () => t(b, 'agent-title').innerText().catch(() => ''), (x) => x === 'AI workspace')
+assert.match(await t(b, 'agent-missing').innerText(), /^To see all older messages, this device also needs access to .*text messages/)
+assert(!(await b.locator('[data-test=thread]').innerText()).includes('sent a code'))
+await shot(b, 'older')
+assert.match(JSON.stringify((await call(a, 'GET', `/phe/agents/chats/${space}`)).ok), /sent a code/, 'the other one still has them')
+step('cleared, it is there again, without the messages from before')
+
+// ---- an event is prepared with the calendar to read; to save it takes more
+await allow({ ...list, calendar: 'read' })
+await calls(['prepare_event', { title: 'Pier walk', start: `${day}T18:00`, end: `${day}T19:00` }])
+await next('I prepared the walk.')
+await overview(b); await card(b, 'ai').click()
+await ask(b, '@Ada Plan a walk')
+await answer(b, /prepared the walk/)
+assert.equal(await t(b, 'ai-button').isDisabled(), true)
+assert.equal(await t(b, 'ai-button-why').innerText(), 'This device can only read the calendar. You can change that in Settings, Devices.')
+assert.equal(await t(a, 'ai-button').isEnabled(), true)
+await shot(b, 'calendar-read')
+await allow(list)
+await until('it can be pressed', () => t(b, 'ai-button').isEnabled(), (x) => x)
+
+// ---- the list changes in the middle of an answer
+await next('The harbour is open and so is the office', { hold: 14 })
+await ask(b, '@Ada What is open?')
+await answer(a, /The harbour/, 'writing')
+await allow(without('mail'))
+await answer(a, /the device that asked has no access to it now/, 'stopped')
+await t(b, 'ai-missing').waitFor()
+assert.match(await t(b, 'ai-missing').innerText(), /access to mail\./)
+await allow(list)
+await b.locator('.x-ai').waitFor()
+step('a prepared event needs the calendar to change; an answer ends when the device that asked loses a kind that is in it')
 
 // ---- a mail that is open stays open on the way to another workspace and back, and its formatted words are read; a password is not
-await dragTo(a, winCard(a, 'Chats'), '1')
 await dragTo(a, app(a, 'Mail'), 'ai')
 await winCard(a, 'Mail').click()
 const mail = a.locator('.x-win[data-win=mail]')
@@ -360,7 +435,7 @@ assert.equal(await winCard(a, 'Mail').count(), 1)
 await t(a, 'ai-answer').first().waitFor()
 
 // ---- turned off
-assert.match((await call(b, 'PUT', '/phe/agents/workspace', { on: false })).no!, /admin/)
+assert.match((await call(b, 'PUT', '/phe/agents/workspace', { on: false })).no!, /can't manage/)
 assert('ok' in await call(a, 'PUT', '/phe/agents/workspace', { on: false }))
 for (const p of [a, b]) await gone(card(p, 'ai'))
 assert.equal(await winCard(a, 'Mail').count(), 1, 'its windows are on the first workspace')
