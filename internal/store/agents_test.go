@@ -139,8 +139,8 @@ func TestAnswersCutByARestart(t *testing.T) {
 	st := OpenTest(t)
 	c, _ := st.NewAgentConv(AgentChat, "a", "", nil)
 	st.AddAgentMsgs(c, AgentMsg{Role: RoleAgent, Body: "half", State: StateWriting}, AgentMsg{Role: RoleAgent, Body: "whole"})
-	if n := st.CutAgentMsgs("restarted"); n != 1 {
-		t.Fatal(n)
+	if cut := st.CutAgentMsgs("restarted"); len(cut) != 1 || cut[0].Body != "half" {
+		t.Fatalf("%+v", cut)
 	}
 	if l := st.AgentMsgsBefore(c, 0, 9); l[0].State != StateFailed || l[0].Body != "half" || l[0].Error != "restarted" || l[1].State != "" {
 		t.Fatalf("%+v", l)

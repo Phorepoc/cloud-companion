@@ -18,7 +18,7 @@ go_test() {
 want() { case "$1" in all|"$2") return 0 ;; external) [ "$2" != sqlite ] && return 0 ;; esac; return 1; }
 K=${1:-all}
 # the packages whose tests open a store (store.OpenTest): grep -rl 'OpenTest(t)' internal --include=*_test.go
-DBPKGS='./internal/catalogue/ ./internal/chat/ ./internal/connectors/ ./internal/irc/ ./internal/matrix/ ./internal/nctalk/ ./internal/server/ ./internal/signal/ ./internal/sipgw/ ./internal/sipsvc/ ./internal/store/ ./internal/telegram/ ./internal/webui/ ./internal/xmpp/ ./internal/xmppgw/'
+DBPKGS='./internal/agents/ ./internal/catalogue/ ./internal/chat/ ./internal/connectors/ ./internal/irc/ ./internal/matrix/ ./internal/nctalk/ ./internal/server/ ./internal/signal/ ./internal/sipgw/ ./internal/sipsvc/ ./internal/store/ ./internal/telegram/ ./internal/webui/ ./internal/xmpp/ ./internal/xmppgw/'
 want "$K" postgres && docker run -d --name phe-pg-t --network $NET --cpus 1 --memory 512m -e POSTGRES_PASSWORD=pw postgres:16-alpine >/dev/null
 want "$K" mariadb && docker run -d --name phe-maria-t --network $NET --cpus 1 --memory 768m -e MARIADB_ROOT_PASSWORD=pw mariadb:11 >/dev/null
 fail=0

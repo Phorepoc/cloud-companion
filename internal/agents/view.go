@@ -1,0 +1,195 @@
+// Copyright The Phorepoc Authors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package agents
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+
+	"github.com/phorepoc/cloud-companion/internal/store"
+)
+
+// Member is an agent of a conversation, as clients get it. A name is what it is called there.
+type Member struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Gone bool   `json:"gone,omitempty"`
+}
+
+// Point is where the agents' memory begins: a line in the conversation.
+type Point struct {
+	Kind  string `json:"kind"`            // clear | compact
+	Upto  int64  `json:"upto"`            // the last message before it
+	Agent string `json:"agent,omitempty"` // of a compact: whose memory
+}
+
+// Chat is a conversation as clients get it.
+type Chat struct {
+	ID       int64    `json:"id"`
+	Kind     string   `json:"kind"`
+	Name     string   `json:"name"`
+	Title    string   `json:"title,omitempty"` // the name the owner gave a group
+	Members  []Member `json:"members"`
+	Archived bool     `json:"archived,omitempty"`
+	Unread   int      `json:"unread"`
+	Last     string   `json:"last"`
+	LastRole string   `json:"last_role,omitempty"`
+	LastFrom string   `json:"last_sender,omitempty"`
+	LastTS   int64    `json:"last_ts"`
+	State    string   `json:"state,omitempty"`   // writing | waiting | compacting | paused; empty: nothing goes on
+	Speaker  string   `json:"speaker,omitempty"` // the agent that writes
+	Next     []string `json:"next,omitempty"`    // the agents that have still to speak
+	Where    []string `json:"where"`             // where its agents run
+	Points   []Point  `json:"points,omitempty"`
+}
+
+// view is a conversation with what goes on in it; models are the agents' (store.AgentModels). The lock is held.
+func (e *Engine) view(c store.AgentConv, models map[string]string) Chat {
+	v := Chat{ID: c.ID, Kind: c.Kind, Title: c.Title, Archived: c.Archived, Unread: c.Unread, Last: snippet(c.Last), LastRole: c.LastRole, LastFrom: c.LastSender, LastTS: c.LastTS, Members: []Member{}, Where: []string{}}
+	round := ReadRound(c.Turns)
+	in := present(c)
+	var names []string
+	for _, m := range c.Members {
+		name := m.Name
+		for _, n := range in {
+			if n.ID == m.Agent && !m.Gone {
+				name = n.Name
+				names = append(names, name)
+			}
+		}
+		v.Members = append(v.Members, Member{m.Agent, name, m.Gone})
+		if model, ok := models[m.Agent]; ok && !m.Gone {
+			if w := e.GW.Place(model).String(); w != "" && !slices.Contains(v.Where, w) {
+				v.Where = append(v.Where, w)
+			}
+		}
+	}
+	if v.Name = c.Title; v.Name == "" {
+		v.Name = strings.Join(names, ", ")
+	}
+	if v.Name == "" {
+		v.Name = "Group"
+	}
+	if r := e.runs[c.ID]; r != nil {
+		round = r.round
+		v.State, v.Speaker = "writing", r.msg.Sender
+		if r.doing != "" {
+			v.State = r.doing
+		}
+	} else if round.Paused() {
+		v.State = "paused"
+	}
+	for _, t := range round.Waiting() {
+		v.Next = append(v.Next, t.Agent)
+	}
+	for _, p := range e.St.AgentPoints(c.ID) {
+		v.Points = append(v.Points, Point{p.Kind, p.Upto, p.Agent})
+	}
+	return v
+}
+
+func snippet(s string) string {
+	s = strings.Join(strings.Fields(clip(s, 600)), " ")
+	if r := []rune(s); len(r) > 140 {
+		return string(r[:140]) + "…"
+	}
+	return s
+}
+
+// Chats are all conversations, the one with the newest message first.
+func (e *Engine) Chats() []Chat {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out, models := []Chat{}, e.St.AgentModels()
+	for _, c := range e.St.AgentConvs() {
+		out = append(out, e.view(c, models))
+	}
+	return out
+}
+
+// Chat is one conversation with its newest messages before an id (0: the newest of all), and whether there are older ones.
+func (e *Engine) Chat(id, before int64, limit int) (c Chat, msgs []store.AgentMsg, more bool, err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	sc, ok := e.St.AgentConv(id)
+	if !ok {
+		return c, nil, false, ErrNotFound
+	}
+	msgs = e.St.AgentMsgsBefore(id, before, limit+1)
+	if len(msgs) > limit {
+		msgs, more = msgs[1:], true
+	}
+	if r := e.runs[id]; r != nil { // the one being written is saved now and then only
+		for i := range msgs {
+			if msgs[i].ID == r.msg.ID {
+				msgs[i] = r.msg
+			}
+		}
+	}
+	return e.view(sc, e.St.AgentModels()), msgs, more, nil
+}
+
+// Search is which conversations have q in a message, and the newest message that has it.
+func (e *Engine) Search(q string) map[int64]string {
+	out := map[int64]string{}
+	if q = strings.ToLower(strings.TrimSpace(q)); q == "" {
+		return out
+	}
+	e.St.EachAgentMsg(func(chat int64, body string) {
+		if out[chat] == "" && strings.Contains(strings.ToLower(body), q) {
+			out[chat] = around(body, q)
+		}
+	})
+	return out
+}
+
+func around(s, q string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if i := strings.Index(strings.ToLower(s), q); i > 40 && i < len(s) {
+		for i -= 40; i > 0 && s[i] != ' '; i-- {
+		}
+		s = "…" + strings.TrimSpace(s[i:])
+	}
+	return snippet(s)
+}
+
+// tellChat and tellMsg send what clients show. The lock is held, so events come in the order things happened.
+func (e *Engine) tellChat(id int64) {
+	if c, ok := e.St.AgentConv(id); ok {
+		e.Tell("chat", asMap(map[string]any{"chat": e.view(c, e.St.AgentModels())}))
+	}
+}
+
+func (e *Engine) tellMsg(m store.AgentMsg) {
+	e.Tell("message", asMap(map[string]any{"chat": m.Chat, "message": m}))
+}
+
+func asMap(v any) map[string]any {
+	b, _ := json.Marshal(v)
+	d := json.NewDecoder(strings.NewReader(string(b)))
+	d.UseNumber()
+	var m map[string]any
+	d.Decode(&m)
+	numbers(m)
+	return m
+}
+
+// numbers makes whole numbers of JSON's: an id must not become a fraction on its way.
+func numbers(v any) any {
+	switch t := v.(type) {
+	case json.Number:
+		n, _ := t.Int64()
+		return n
+	case map[string]any:
+		for k := range t {
+			t[k] = numbers(t[k])
+		}
+	case []any:
+		for i := range t {
+			t[i] = numbers(t[i])
+		}
+	}
+	return v
+}

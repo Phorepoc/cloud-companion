@@ -40,6 +40,7 @@ const (
 
 	StateWriting = "writing"
 	StateFailed  = "failed"
+	StateFull    = "full" // there is no room for more, and older messages are not summed up by themselves
 	StateStopped = "stopped"
 
 	PointClear   = "clear"
@@ -75,7 +76,7 @@ type AgentMsg struct {
 	ID     int64  `json:"id"`
 	Chat   int64  `json:"chat"`
 	Role   string `json:"role"`
-	Sender string `json:"agent,omitempty"` // the agent's id
+	Sender string `json:"sender,omitempty"` // the agent's id; of the owner's message, the phone login it was written with
 	Body   string `json:"body"`
 	TS     int64  `json:"ts"`
 	State  string `json:"state,omitempty"`
@@ -101,7 +102,44 @@ func yes(b bool) int {
 
 // ---- agents
 
-func (s *Store) Agents() []Agent {
+func (s *Store) Agents() []Agent { return s.agents("") }
+
+// Agent returns one agent; ok is false when there is none with that id.
+func (s *Store) Agent(id string) (Agent, bool) {
+	l := s.agents(" WHERE id=?", id)
+	if len(l) == 0 {
+		return Agent{}, false
+	}
+	return l[0], true
+}
+
+// AgentBySlug returns the agent with an address.
+func (s *Store) AgentBySlug(slug string) (Agent, bool) {
+	l := s.agents(" WHERE slug=?", slug)
+	if len(l) == 0 {
+		return Agent{}, false
+	}
+	return l[0], true
+}
+
+// AgentModels is every agent's model, by its id.
+func (s *Store) AgentModels() map[string]string {
+	out := map[string]string{}
+	rows, err := s.db.Query(`SELECT id, COALESCE(model,'') FROM agents`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, m string
+		if rows.Scan(&id, &m) == nil {
+			out[id] = m
+		}
+	}
+	return out
+}
+
+func (s *Store) agents(where string, args ...any) []Agent {
 	logins := map[string][]string{}
 	if rows, err := s.db.Query(`SELECT agent, login FROM agent_logins ORDER BY login`); err == nil {
 		for rows.Next() {
@@ -112,7 +150,7 @@ func (s *Store) Agents() []Agent {
 		}
 		rows.Close()
 	}
-	rows, err := s.db.Query(`SELECT id, name, slug, COALESCE(purpose,''), COALESCE(model,''), picture, COALESCE(compact,0), COALESCE(created,0) FROM agents ORDER BY created, id`)
+	rows, err := s.db.Query(`SELECT id, name, slug, COALESCE(purpose,''), COALESCE(model,''), picture, COALESCE(compact,0), COALESCE(created,0) FROM agents`+where+` ORDER BY created, id`, args...)
 	if err != nil {
 		return nil
 	}
@@ -127,16 +165,6 @@ func (s *Store) Agents() []Agent {
 		}
 	}
 	return out
-}
-
-// Agent returns one agent; ok is false when there is none with that id.
-func (s *Store) Agent(id string) (Agent, bool) {
-	for _, a := range s.Agents() {
-		if a.ID == id {
-			return a, true
-		}
-	}
-	return Agent{}, false
 }
 
 // SaveAgent keeps a new agent or the changes to one.
@@ -450,14 +478,30 @@ func (s *Store) AgentMsgsAfter(chat, after int64, limit int) []AgentMsg {
 	return out
 }
 
-// CutAgentMsgs ends the answers a server that went away was writing: none is left that seems to go on. Returns how many.
-func (s *Store) CutAgentMsgs(why string) int64 {
-	res, err := s.db.Exec(`UPDATE agent_msgs SET state='failed', error=? WHERE state='writing'`, why)
+// EachAgentMsg gives f the messages of all conversations, the newest first (20,000 at most). f must not use the store.
+func (s *Store) EachAgentMsg(f func(chat int64, body string)) {
+	rows, err := s.db.Query(`SELECT chat, COALESCE(body,'') FROM agent_msgs WHERE role<>'note' ORDER BY id DESC LIMIT 20000`)
 	if err != nil {
-		return 0
+		return
 	}
-	n, _ := res.RowsAffected()
-	return n
+	defer rows.Close()
+	for rows.Next() {
+		var chat int64
+		var body string
+		if rows.Scan(&chat, &body) == nil {
+			f(chat, body)
+		}
+	}
+}
+
+// CutAgentMsgs ends the answers a server that went away was writing, so that none seems to go on, and returns them.
+func (s *Store) CutAgentMsgs(why string) []AgentMsg {
+	cut := s.agentMsgs(`state='writing' ORDER BY id`)
+	for i := range cut {
+		cut[i].State, cut[i].Error = StateFailed, why
+		s.SetAgentMsg(cut[i].ID, cut[i].Body, StateFailed, why)
+	}
+	return cut
 }
 
 // ---- points
