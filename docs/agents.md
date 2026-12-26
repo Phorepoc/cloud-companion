@@ -121,10 +121,12 @@ server with agents has the feature `agents`.
   `speaker` is the agent it is about, `next` those that are still to speak.
 - `points`: from where on an agent remembers: `{kind, upto, agent}`, where `kind` is `clear` or `compact` and `upto` is
   the last message before the line.
+- `workspace`: `true` for the conversation of the AI workspace.
 
 **A message**: `id`, `chat`, `role` (`user`, `agent` or `note`), `sender` (an agent's id, or the phone login that
 wrote), `body`, `ts`, `error`, and `state`: `writing`, `failed`, `stopped` (with an `error` when the list of the device
 that asked changed), `full` (the conversation is too long for the model), or none when it is complete.
+`buttons` is there when an answer in the AI workspace prepared something.
 
 **Events.** Announce the topic `agents` in the `node` frame's `sync` ([Paired devices](nodes.md)). Read the conversations
 after the server has confirmed it with the `nodes` event for your device, and again after every reconnection and
@@ -138,4 +140,42 @@ after an `access` frame that switches `ai` on. When it is switched off, no more 
 | `message` | `chat`, `message` | A message is new or changed; it takes the place of the one with its id |
 | `text` | `chat`, `id`, `at`, `text` | More of an answer: `text` belongs at position `at`, in UTF-16 code units. When you have less than `at`, read the conversation. |
 | `gone` | `chat`, `id` | A message is removed |
+| `workspace` | `workspace` | The AI workspace changed; `workspace` is all of it, as `GET /phe/agents/workspace` gives it |
 | `again` | | Events were left out: read everything again |
+
+### The AI workspace
+
+The AI workspace is a group whose agents may read what is put into it. Its conversation is used like any other group, through
+the addresses above. It is in `/phe/agents/chats`, and has `chat` events, once something was said in it.
+
+| Request | Body | Answer |
+|---|---|---|
+| `GET /phe/agents/workspace` | | The workspace |
+| `PUT /phe/agents/workspace` | `{on}` | **Admin.** The workspace. `400` without an agent. Off: everything in it is taken out, and its conversation becomes an ordinary group. |
+| `POST /phe/agents/workspace/add` | `{agents, items, apps}` | The workspace. Everything is put in, or nothing. |
+| `POST /phe/agents/workspace/remove` | `{agents, items, apps, windows}` | The workspace. Agents can't read what was taken out, also while they write. |
+| `POST /phe/agents/workspace/ask` | `{text, zone, windows}` | The workspace. The answers come as events. `zone` is your time zone, such as `Europe/Berlin`. |
+
+**The workspace**: `on`; `can_be_on` (there is an agent); `chat`, its conversation, once it has one; `items`, each with
+`item` (its number), `kind`, `name`, `source` and, when it could not be read, `problem`; `apps`, those whose feature was
+added, and `offered`, all that have one, each with `app`, `title`, `reads` and `prepares`.
+
+**To add an item**, send `{kind, ref}`. What it is called is read on the server.
+
+| `kind` | `ref` |
+|---|---|
+| `event` | The `href` of an event |
+| `mail` | The id of a message |
+| `file` | The path of a file in Files that has text |
+| `post` | The id of a post in Feeds |
+| `chat` | The connection and the address of a conversation, with a space between: `xmpp:3f2a bob@example.org` |
+| `text` | None. Send the text itself as `text`: up to 20,000 characters |
+
+There is room for 40 items and 8 agents. Text messages can't be added: every paired device can read the conversation.
+
+**Windows** are for clients with a desktop. They are sent with a question, and are gone with the next one: up to 12, each
+`{id, name, text}` with up to 20,000 characters, or `{id, name, picture: true}` when the window shows a picture.
+
+**A button** is `{button, app, label, event}`. The event has `title`, `start`, `end`, `allday`, `location` and `notes`. Times
+are in UTC; a whole-day event has days, and its `end` is the day after the last one. Nothing was saved: open your form for a
+new event with these values, and let the user save it.

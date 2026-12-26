@@ -290,6 +290,12 @@ func htmlToText(s string) string {
 	return strings.TrimSpace(reBlank.ReplaceAllString(s, "\n\n"))
 }
 
+// ErrNoMessage: MailRead was asked for one that is not there.
+var ErrNoMessage = errors.New("that message is not there any more")
+
+// PlainText is what a page of HTML says, without its markup.
+func PlainText(s string) string { return htmlToText(s) }
+
 // MailRead returns one message as plain text (read-only: the message is not marked as read).
 func (c *Client) MailRead(id string) (*proto.MailBody, error) {
 	acc, err := c.mailAccount()
@@ -309,7 +315,7 @@ func (c *Client) MailRead(id string) (*proto.MailBody, error) {
 		return nil, err
 	}
 	if len(g.List) == 0 {
-		return nil, errors.New("that message is not there any more")
+		return nil, ErrNoMessage
 	}
 	e := g.List[0]
 	body := &proto.MailBody{MailItem: e.item()}

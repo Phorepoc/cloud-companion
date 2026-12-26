@@ -112,13 +112,13 @@ func TestTooLong(t *testing.T) {
 }
 
 func TestPrompts(t *testing.T) {
-	p := groupPrompt("Plans trips", "Ada", []other{{"Bob", "Knows food"}}, false, "Bob")
+	p := groupPrompt("Plans trips", "Ada", []other{{"Bob", "Knows food"}}, false, "Bob", onlyThis)
 	for _, want := range []string{"Plans trips\n\n", `You are "Ada"`, `"Bob", for: "Knows food"`, `"Bob" asked you by name.`, Pass, onlyThis} {
 		if !strings.Contains(p, want) {
 			t.Errorf("%q is not in it", want)
 		}
 	}
-	if p := groupPrompt("", "Ada", nil, true, ""); strings.Contains(p, Pass) || !strings.Contains(p, "nobody") {
+	if p := groupPrompt("", "Ada", nil, true, "", onlyThis); strings.Contains(p, Pass) || !strings.Contains(p, "nobody") {
 		t.Error(p)
 	}
 	if p := alonePrompt("", "Ada"); !strings.HasPrefix(p, `You are "Ada"`) || !strings.HasSuffix(p, strings.TrimSpace(onlyThis)) {

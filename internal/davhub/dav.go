@@ -249,6 +249,23 @@ func (c *Client) Events(from, to string) ([]proto.Event, error) {
 	return out, nil
 }
 
+// Event returns one event of the calendar.
+func (c *Client) Event(href string) (proto.Event, error) {
+	if err := c.checkHref(href, "cal"); err != nil {
+		return proto.Event{}, err
+	}
+	data, etag, err := c.get(href)
+	if err != nil {
+		return proto.Event{}, err
+	}
+	o := parseICal(data)
+	if !o.hasEvent {
+		return proto.Event{}, errGone
+	}
+	o.ev.Href, o.ev.ETag = href, cleanETag(etag)
+	return o.ev, nil
+}
+
 // SaveEvent creates (Href empty) or updates an event; recurrence rules, alarms and time zone definitions of an existing event are kept.
 func (c *Client) SaveEvent(e proto.Event) (proto.Event, error) {
 	if strings.TrimSpace(e.Title) == "" {

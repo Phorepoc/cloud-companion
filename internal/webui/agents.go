@@ -14,6 +14,9 @@ package webui
 //	GET  /phe/agents/chats[?q=words], POST /phe/agents/chats    the conversations; open one with an agent, or make a group
 //	GET, PUT, DELETE /phe/agents/chats/{id}                     its messages; a group's name and agents
 //	POST /phe/agents/chats/{id}/{send|stop|retry|goon|compact|clear|read|archive}
+//	GET  /phe/agents/workspace                                  the AI workspace: what is in it (workspace.go)
+//	PUT  /phe/agents/workspace                                  to manage: on or off
+//	POST /phe/agents/workspace/{add|remove|ask}
 
 import (
 	"bytes"
@@ -131,6 +134,26 @@ func (g *agentsAPI) routes(mux *router) {
 		reply(w, 200, map[string]any{"models": out, "problems": problems})
 	})
 
+	mux.HandleFunc("GET /phe/agents/workspace", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, g.e.Workspace()) })
+	mux.HandleFunc("PUT /phe/agents/workspace", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			On *bool `json:"on"`
+		}
+		if !g.read(w, r, &in) {
+			return
+		}
+		if in.On == nil {
+			bad(w, 400, "bad request")
+			return
+		}
+		if err := g.e.SetWorkspace(*in.On); err != nil {
+			g.says(w, err)
+			return
+		}
+		reply(w, 200, g.e.Workspace())
+	})
+	mux.HandleFunc("POST /phe/agents/workspace/{op}", g.workspace)
+
 	mux.HandleFunc("GET /phe/agents/chats", func(w http.ResponseWriter, r *http.Request) {
 		v := map[string]any{"chats": g.e.Chats()}
 		if q := r.URL.Query().Get("q"); q != "" {
@@ -210,6 +233,59 @@ func (g *agentsAPI) routes(mux *router) {
 			bad(w, 404, "there is no such thing to do")
 		}
 	})
+}
+
+// workspace answers for the AI workspace.
+func (g *agentsAPI) workspace(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Agents  []string        `json:"agents"`
+		Items   json.RawMessage `json:"items"` // add: things; remove: their numbers
+		Apps    []string        `json:"apps"`
+		Windows json.RawMessage `json:"windows"` // remove: their ids; ask: the windows
+		Text    string          `json:"text"`
+		Zone    string          `json:"zone"`
+	}
+	if !g.read(w, r, &in) {
+		return
+	}
+	list := func(b json.RawMessage, v any) bool {
+		if len(b) > 0 && json.Unmarshal(b, v) != nil {
+			bad(w, 400, "bad request")
+			return false
+		}
+		return true
+	}
+	var err error
+	dev := callerOf(r).dev
+	switch r.PathValue("op") {
+	case "add":
+		var items []agents.NewItem
+		if !list(in.Items, &items) {
+			return
+		}
+		err = g.e.AddToWorkspace(r.Context(), in.Agents, items, in.Apps)
+	case "remove":
+		var items []int64
+		var windows []string
+		if !list(in.Items, &items) || !list(in.Windows, &windows) {
+			return
+		}
+		err = g.e.TakeOut(in.Agents, items, in.Apps, windows)
+	case "ask":
+		var windows []agents.Window
+		if !list(in.Windows, &windows) {
+			return
+		}
+		_, err = g.e.AskWorkspace(in.Text, in.Zone, windows, agents.Origin{Via: g.st.DeviceName(dev), Dev: dev})
+	default:
+		bad(w, 404, "there is no such thing to do")
+		return
+	}
+	if err != nil {
+		g.says(w, err)
+		return
+	}
+	reply(w, 200, g.e.Workspace())
 }
 
 // save keeps an agent. What is left out of the request stays as it is, so that an older client does not undo what it does not know.

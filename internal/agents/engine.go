@@ -4,8 +4,8 @@
 // Package agents is the owner's agents (docs/agents.md): contacts that are a model of one of the connected AI services, with one
 // ongoing conversation each, and groups of several. Everything is thought here, on the server: browsers and clients show it.
 //
-// An agent has its conversation and nothing else. It is asked without tools, and this package has no way to write to a connection or
-// to a person: an answer goes into the conversation, and to the one phone login that asked for it. What starts one is a call of Send,
+// An agent has its conversation and nothing else; in the AI workspace also what the owner put into it (workspace.go), and tools that
+// read it. Everywhere else it is asked without tools, and this package has no way to write to a connection or to a person: an answer goes into the conversation, and to the one phone login that asked for it. What starts one is a call of Send,
 // Retry or GoOn, which only requests of paired devices and the phone logins the owner chose lead to (internal/webui, Conn); what arrives on
 // a connection never does. Agents answer each other in a group only, and Round ends that.
 package agents
@@ -14,6 +14,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -66,11 +67,14 @@ type Engine struct {
 	// Hold notes what goes on for a device, so that it ends when the device's access list no longer allows it (server.Hold). Nil:
 	// nobody's list is looked at.
 	Hold func(dev string, may func(access.List) bool, cut func()) (done func(), ok bool)
+	// Shelf is where the things in the AI workspace are read from. It is set before the first request.
+	Shelf Shelf
 	// Whole and Quiet are how long an answer may take in all, and without a word.
 	Whole, Quiet time.Duration
 
 	mu    sync.Mutex
 	runs  map[int64]*run // by conversation: what is going on in it
+	space space
 	slots chan struct{}
 	ctx   context.Context
 	end   context.CancelFunc
@@ -94,6 +98,9 @@ type run struct {
 	why     string // why it was stopped, when it was not the owner
 	dead    bool   // the conversation is deleted
 	done    func(agent, text string)
+	// in the AI workspace: what the answer prepared so far, and what the things said that were read
+	buttons []Button
+	texts   map[int64]string
 }
 
 // New starts the engine. What a server that went away was writing is ended first.
@@ -104,6 +111,7 @@ func New(st *store.Store, gw Gateway, tell func(string, map[string]any), log *sl
 	if cut := st.CutAgentMsgs("The server was restarted before the answer was complete."); len(cut) > 0 {
 		log.Info("agents: answers ended by a restart", "count", len(cut))
 	}
+	e.loadSpace()
 	return e
 }
 
@@ -188,6 +196,9 @@ func (e *Engine) Delete(id string) error {
 		}
 	}
 	err := e.St.DeleteAgent(id)
+	if err == nil && e.space.on && len(e.St.Agents()) == 0 { // nobody is left who could work in it
+		err = e.closeSpace()
+	}
 	e.Tell("changed", nil)
 	return err
 }
@@ -298,6 +309,9 @@ func (e *Engine) SetGroup(chat int64, title *string, members []string) error {
 		if err != nil {
 			return err
 		}
+		if e.isSpace(chat) && t != c.Title {
+			return errors.New("The AI workspace keeps its name.")
+		}
 		if err := e.St.SetAgentConvTitle(chat, t); err != nil {
 			return err
 		}
@@ -327,8 +341,17 @@ func (e *Engine) DeleteChat(chat int64) error {
 		return ErrNotFound
 	}
 	e.kill(chat)
+	space := e.isSpace(chat)
+	if space { // it goes with what is in it; the next use begins a new one
+		if err := e.emptySpace(); err != nil {
+			return err
+		}
+	}
 	err := e.St.DeleteAgentConv(chat)
 	e.Tell("deleted", map[string]any{"chat": chat})
+	if space {
+		e.tellSpace()
+	}
 	return err
 }
 
@@ -383,6 +406,10 @@ type Origin struct {
 	Dev   string // a device's id
 	Login string
 	Done  func(agent, text string) // it is called under the engine's lock: it must not wait, nor call the engine
+
+	// from AskWorkspace: the windows in it, and the time zone the owner is in
+	windows *[]Window
+	zone    *time.Location
 }
 
 // Send takes a message of the owner's and has it answered.
@@ -441,7 +468,15 @@ func (e *Engine) Send(chat int64, text string, o Origin) error {
 	for _, m := range in {
 		ids = append(ids, m.ID)
 	}
-	round.Wrote(Wanted(text, in), ids)
+	named := Wanted(text, in)
+	if e.isSpace(chat) {
+		e.takes(o)
+		if len(in) == 1 { // nobody else could be meant
+			named = ids
+		}
+		e.tellChat(chat) // it may be its first message: the conversation comes before it
+	}
+	round.Wrote(named, ids)
 	e.St.SetAgentTurns(chat, round.String())
 	e.tellMsg(ms[0])
 	if r == nil {
@@ -650,7 +685,7 @@ func (e *Engine) loop(r *run) {
 	}
 	for {
 		e.mu.Lock()
-		r.doing, r.cancel, r.msg = "", nil, store.AgentMsg{}
+		r.doing, r.cancel, r.msg, r.buttons = "", nil, store.AgentMsg{}, nil
 		var t *Turn
 		c, ok := e.St.AgentConv(r.chat)
 		if ok && !r.dead && e.ctx.Err() == nil {
@@ -752,7 +787,13 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 	clean := func(s string) string { return unthink(s) }
 	if r.group {
 		may = !t.Must
-		system = groupPrompt(a.Purpose, me, others, t.Must, by)
+		has := onlyThis
+		e.mu.Lock()
+		if e.isSpace(r.chat) {
+			has = spaceThis
+		}
+		e.mu.Unlock()
+		system = groupPrompt(a.Purpose, me, others, t.Must, by, has)
 		clean = func(s string) string { return Clean(unthink(s), me) }
 	}
 	var hear sync.Mutex // for what follows: words come from the service, and are told by a timer when it pauses
@@ -815,7 +856,14 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 					}
 				})
 			}
-		}, func() { hear.Lock(); raw.Reset(); hear.Unlock() }, func() bool { return raw.Len() >= maxAnswer && utf8.RuneCountInString(raw.String()) >= maxAnswer })
+		}, func() {
+			hear.Lock()
+			raw.Reset()
+			hear.Unlock()
+			e.mu.Lock()
+			r.buttons = nil
+			e.mu.Unlock()
+		}, func() bool { return raw.Len() >= maxAnswer && utf8.RuneCountInString(raw.String()) >= maxAnswer })
 		<-e.slots
 		hear.Lock()
 		if over = true; later != nil {
@@ -841,18 +889,24 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 		m.State, m.Error = store.StateFailed, fmt.Sprintf("It took longer than %s and was stopped.", spell(e.Whole))
 	case err != nil:
 		m.State, m.Error = store.StateFailed, e.words(err, a)
-	case may && Passes(text):
+	case may && Passes(text) && len(r.buttons) == 0:
 		e.St.DeleteAgentMsg(m.ID)
 		e.Tell("gone", map[string]any{"chat": r.chat, "id": m.ID})
 		r.round.Spoke(false, nil)
 		return
-	case text == "":
+	case text == "" && len(r.buttons) == 0:
 		m.State, m.Error = store.StateFailed, "It gave no answer."
 	case cutOff:
 		m.Error = "The answer ends here: it reached its longest length."
 	}
 	if err := e.St.SetAgentMsg(m.ID, m.Body, m.State, m.Error); err != nil {
 		e.Log.Warn("agents: an answer was not kept", "chat", r.chat, "err", err)
+	}
+	if m.State == "" && len(r.buttons) > 0 { // what an answer prepared that failed, or was stopped, is not offered
+		b, _ := json.Marshal(r.buttons)
+		if err := e.St.SetAgentButtons(m.ID, b); err == nil {
+			m.Buttons = b
+		}
 	}
 	e.tellMsg(*m)
 	var named []string
@@ -950,9 +1004,18 @@ func (e *Engine) ask(ctx context.Context, r *run, a store.Agent, names []Named, 
 			return false, true, nil
 		}
 	}
+	tools, share := true, 1
 	for try := 0; ; try++ {
-		q := aigw.Question{Model: a.Model, Messages: append([]aigw.Msg{{Role: "system", Content: system}}, ms...), MaxTokens: aigw.DefaultMaxTokens, Quiet: e.Quiet}
-		if left := room - size(system, ms); known && left < q.MaxTokens { // some services refuse what could become too long
+		sent := ms
+		w := e.work(ctx, r, a.Model, (most-size(system, ms))/share, tools)
+		if w != nil {
+			sent = w.given(ms)
+		}
+		q := aigw.Question{Model: a.Model, Messages: append([]aigw.Msg{{Role: "system", Content: system}}, sent...), MaxTokens: aigw.DefaultMaxTokens, Quiet: e.Quiet}
+		if w != nil && len(w.tools) > 0 {
+			q.Tools, q.Run = w.tools, w.call
+		}
+		if left := room - size(system, sent) - toolTokens(q.Tools); known && left < q.MaxTokens { // some services refuse what could become too long
 			q.MaxTokens = max(left, 256)
 		}
 		long := false
@@ -968,6 +1031,21 @@ func (e *Engine) ask(ctx context.Context, r *run, a store.Agent, names []Named, 
 		stop()
 		if long {
 			return true, false, nil
+		}
+		if len(q.Tools) > 0 && ctx.Err() == nil && aigw.RefusesTools(err) && !tooLong(err) { // asked again without: it gets the things as text
+			e.mu.Lock()
+			e.space.noTools[a.Model] = true
+			e.mu.Unlock()
+			again()
+			tools = false
+			try--
+			continue
+		}
+		if err != nil && w != nil && share == 1 && tooLong(err) { // first with less of what is in the workspace
+			again()
+			share = 4
+			try--
+			continue
 		}
 		if err == nil || try > 0 || !tooLong(err) || cut(g.lines, 0) == 0 {
 			return cutOff, false, err

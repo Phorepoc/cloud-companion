@@ -5,6 +5,7 @@
 // beside it the suite's own side of it:
 //
 //	POST /suite/next  {"text":"...","status":0,"hold":0}  the answer to one more question; they are given in this order
+//	            or {"calls":[{"name":"...","args":{}}]}   it calls tools; what they return is in the question after it
 //	POST /suite/go                                        lets the answer that holds go on
 //	GET  /suite/asked                                     the questions so far, as they came, and how many are being answered
 //
@@ -49,6 +50,10 @@ type prepared struct {
 	Text   string `json:"text"`
 	Status int    `json:"status"` // an error with this HTTP status; Text is its message
 	Hold   int    `json:"hold"`
+	Calls  []struct {
+		Name string          `json:"name"`
+		Args json.RawMessage `json:"args"`
+	} `json:"calls"`
 }
 
 type service struct {
@@ -153,5 +158,12 @@ func (s *service) chat(w http.ResponseWriter, r *http.Request) {
 		http.NewResponseController(w).Flush()
 		said += len([]rune(word))
 	}
-	fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	end := "stop"
+	for i, c := range p.Calls {
+		b, _ := json.Marshal(map[string]any{"choices": []map[string]any{{"index": 0, "delta": map[string]any{"tool_calls": []map[string]any{
+			{"index": i, "id": fmt.Sprint("call_", i), "type": "function", "function": map[string]string{"name": c.Name, "arguments": string(c.Args)}}}}}}})
+		fmt.Fprintf(w, "data: %s\n\n", b)
+		end = "tool_calls"
+	}
+	fmt.Fprintf(w, "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":%q}]}\n\ndata: [DONE]\n\n", end)
 }

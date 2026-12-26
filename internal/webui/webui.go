@@ -111,7 +111,8 @@ func routes(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) *ro
 	}
 	a.loginRoutes(mux)
 	(&weatherAPI{a: a, st: s.Store, v: vault, w: weather.New()}).routes(mux)
-	(&feedsAPI{a: a, st: s.Store, f: feeds.New(), live: s}).routes(mux)
+	fe := &feedsAPI{a: a, st: s.Store, f: feeds.New(), live: s}
+	fe.routes(mux)
 	(&prefsAPI{a: a, st: s.Store, live: s}).routes(mux)
 	newServicesAPI(a, s.Store, vault).routes(mux)
 	ai := newAIAPI(a, s.Store, vault)
@@ -133,6 +134,7 @@ func routes(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) *ro
 		fa.secret = m.Secret // the folders of other services (Nextcloud, WebDAV, Seafile accounts)
 	}
 	fa.routes(mux)
+	engine.Shelf = &shelf{st: s.Store, hub: s.Hub, chat: s.Chat, feeds: fe, files: fa}
 	if dl := os.Getenv("PHECLOUD_DLNA_LISTEN"); dl != "" && dl != "off" {
 		// the media server for TVs and players on the home network (no sign-in there: off unless asked for)
 		ds := dlna.New(envOr("PHECLOUD_DLNA_NAME", "Cloud Companion"), dlnaLib{fa}, slog.Default())

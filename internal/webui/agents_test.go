@@ -35,26 +35,32 @@ type agentsRig struct {
 	mu           sync.Mutex
 	kinds        []string
 	log          *bytes.Buffer
+	e            *agents.Engine
+	a            *auth
+	ask          func(w http.ResponseWriter, body string) bool // the service, where a test wants its own answers
 }
 
 func newAgentsRig(t *testing.T) *agentsRig {
 	st := store.OpenTest(t)
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/models") {
+	r := &agentsRig{t: t, st: st, log: &bytes.Buffer{}}
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if strings.HasSuffix(q.URL.Path, "/models") {
 			io.WriteString(w, `{"data":[{"id":"small"}]}`)
 			return
 		}
-		b, _ := io.ReadAll(r.Body)
+		b, _ := io.ReadAll(q.Body)
 		if strings.Contains(string(b), "break") {
 			w.WriteHeader(500)
 			io.WriteString(w, `{"error":{"message":"secret-of-the-service"}}`)
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		if r.ask != nil && r.ask(w, string(b)) {
+			return
+		}
 		io.WriteString(w, `data: {"choices":[{"delta":{"content":"an answer"},"finish_reason":"stop"}]}`+"\n\n")
 	}))
 	t.Cleanup(up.Close)
-	r := &agentsRig{t: t, st: st, log: &bytes.Buffer{}}
 	a := newAuth(st)
 	ai := newAIAPI(a, st, nil)
 	ai.env = func(k string) string { return map[string]string{"PHECLOUD_AI_OLLAMA_URL": up.URL}[k] }
@@ -64,6 +70,7 @@ func newAgentsRig(t *testing.T) *agentsRig {
 		r.mu.Unlock()
 	}, slog.New(slog.NewTextHandler(r.log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(e.Close)
+	r.e, r.a = e, a
 	mux := newRouter(a)
 	(&agentsAPI{a: a, st: st, e: e, gw: ai.gw}).routes(mux)
 	r.srv = httptest.NewServer(mux)
@@ -202,8 +209,8 @@ func TestWhoMayDoWhatWithAgents(t *testing.T) {
 	phone("PUT", g, map[string]any{"title": "Plans"})
 	phone("DELETE", g, nil)
 
-	manage := [][2]string{{"POST", "/phe/agents"}, {"DELETE", fmt.Sprintf("/phe/agents/%v", a["id"])}, {"GET", "/phe/agents/models"}}
-	all := append([][2]string{{"GET", "/phe/agents"}, {"GET", "/phe/agents/chats"}, {"GET", "/phe/agents/chats?q=Hello"}, {"POST", "/phe/agents/chats"}, {"GET", c}, {"PUT", c},
+	manage := [][2]string{{"POST", "/phe/agents"}, {"DELETE", fmt.Sprintf("/phe/agents/%v", a["id"])}, {"GET", "/phe/agents/models"}, {"PUT", "/phe/agents/workspace"}}
+	all := append([][2]string{{"GET", "/phe/agents"}, {"GET", "/phe/agents/chats"}, {"GET", "/phe/agents/workspace"}, {"POST", "/phe/agents/workspace/add"}, {"POST", "/phe/agents/workspace/remove"}, {"POST", "/phe/agents/workspace/ask"}, {"GET", "/phe/agents/chats?q=Hello"}, {"POST", "/phe/agents/chats"}, {"GET", c}, {"PUT", c},
 		{"DELETE", c}, {"POST", c + "/send"}, {"POST", c + "/stop"}, {"POST", c + "/retry"}, {"POST", c + "/clear"}, {"POST", c + "/read"}}, manage...)
 	body := map[string]any{"id": a["id"], "text": "x", "name": "x", "model": "local/small", "agent": a["id"], "logins": []string{}}
 	refused := func(who string, code int, j map[string]any, q [2]string) {

@@ -39,12 +39,16 @@ func TestTalk(t *testing.T) {
 	if _, b := post("/v1/chat/completions", q); !strings.Contains(b, "Hello") {
 		t.Fatal(b)
 	}
+	post("/suite/next", `{"calls":[{"name":"look","args":{"at":"x"}}]}`)
+	if _, b := post("/v1/chat/completions", q); !strings.Contains(b, `"arguments":"{\"at\":\"x\"}"`) || !strings.Contains(b, `"finish_reason":"tool_calls"`) {
+		t.Fatal(b)
+	}
 	res, err := http.Get(s.URL + "/suite/asked")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	if b, _ := io.ReadAll(res.Body); strings.Count(string(b), "Hello") != 3 {
+	if b, _ := io.ReadAll(res.Body); strings.Count(string(b), "Hello") != 4 {
 		t.Fatal(string(b))
 	}
 }

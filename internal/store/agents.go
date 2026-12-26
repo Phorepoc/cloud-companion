@@ -5,6 +5,7 @@ package store
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"math"
 	"slices"
@@ -82,6 +83,8 @@ type AgentMsg struct {
 	State  string `json:"state,omitempty"`
 	Error  string `json:"error,omitempty"`
 	Via    string `json:"via,omitempty"` // the device or login the owner wrote it on
+	// Buttons is what an answer in the AI workspace prepared for the owner to open, as JSON (agents.Button)
+	Buttons json.RawMessage `json:"buttons,omitempty"`
 }
 
 type AgentPoint struct {
@@ -406,7 +409,7 @@ func dropAgentChat(tx *Tx, chat int64) error {
 
 // ---- messages
 
-const agentMsgCols = `id, chat, role, COALESCE(sender,''), COALESCE(body,''), COALESCE(ts,0), COALESCE(state,''), COALESCE(error,''), COALESCE(via,'') FROM agent_msgs`
+const agentMsgCols = `id, chat, role, COALESCE(sender,''), COALESCE(body,''), COALESCE(ts,0), COALESCE(state,''), COALESCE(error,''), COALESCE(via,''), COALESCE(buttons,'') FROM agent_msgs`
 
 func (s *Store) agentMsgs(where string, args ...any) []AgentMsg {
 	rows, err := s.db.Query(`SELECT `+agentMsgCols+` WHERE `+where, args...)
@@ -417,7 +420,11 @@ func (s *Store) agentMsgs(where string, args ...any) []AgentMsg {
 	out := []AgentMsg{}
 	for rows.Next() {
 		var m AgentMsg
-		if rows.Scan(&m.ID, &m.Chat, &m.Role, &m.Sender, &m.Body, &m.TS, &m.State, &m.Error, &m.Via) == nil {
+		var buttons string
+		if rows.Scan(&m.ID, &m.Chat, &m.Role, &m.Sender, &m.Body, &m.TS, &m.State, &m.Error, &m.Via, &buttons) == nil {
+			if buttons != "" {
+				m.Buttons = json.RawMessage(buttons)
+			}
 			out = append(out, m)
 		}
 	}
@@ -459,6 +466,12 @@ func (s *Store) AddAgentMsgs(chat int64, ms ...AgentMsg) ([]AgentMsg, error) {
 // SetAgentMsg changes a message's text and state.
 func (s *Store) SetAgentMsg(id int64, body, state, why string) error {
 	_, err := s.db.Exec(`UPDATE agent_msgs SET body=?, state=?, error=? WHERE id=?`, body, state, why, id)
+	return err
+}
+
+// SetAgentButtons keeps what an answer prepared.
+func (s *Store) SetAgentButtons(id int64, buttons json.RawMessage) error {
+	_, err := s.db.Exec(`UPDATE agent_msgs SET buttons=? WHERE id=?`, string(buttons), id)
 	return err
 }
 

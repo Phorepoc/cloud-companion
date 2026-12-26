@@ -6,6 +6,7 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -207,5 +208,69 @@ func TestMigration13AddsAgents(t *testing.T) {
 	agent(t, st, "a1", "Ada")
 	if _, err := st.AgentConvOf("a1"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A database at schema version 13 opens, keeps its conversations and has room for the AI workspace.
+func TestMigration14AddsTheWorkspace(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "v12.db")
+	st, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent(t, st, "a1", "Ada")
+	c, _ := st.AgentConvOf("a1")
+	st.AddAgentMsgs(c, AgentMsg{Role: RoleUser, Body: "kept"})
+	st.Close()
+	old, err := sql.Open("sqlite", "file:"+p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`DROP TABLE workspace_items`, `DROP TABLE workspace_apps`, `ALTER TABLE agent_msgs DROP COLUMN buttons`, `DELETE FROM schema_migrations WHERE version=14`} {
+		if _, err := old.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	old.Close()
+	if st, err = Open(p); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if l := st.AgentMsgsBefore(c, 0, 10); len(l) != 1 || l[0].Body != "kept" || l[0].Buttons != nil {
+		t.Fatalf("%+v", l)
+	}
+	if err := st.AddToWorkspace([]WorkspaceItem{{Kind: "file", Ref: "a.txt"}}, []string{"calendar"}); err != nil || len(st.WorkspaceItems()) != 1 {
+		t.Fatal(err)
+	}
+}
+
+func TestWhatIsInTheWorkspace(t *testing.T) {
+	st := OpenTest(t)
+	long := strings.Repeat("ä", 20_000)
+	if err := st.AddToWorkspace([]WorkspaceItem{{Kind: "file", Ref: "a/ö.txt", Name: "ö.txt", Source: "Files"}, {Kind: "text", Body: long, Name: "ä"}}, []string{"calendar"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddToWorkspace(nil, []string{"calendar"}); err != nil {
+		t.Fatal(err)
+	}
+	l := st.WorkspaceItems()
+	if len(l) != 2 || l[0].Ref != "a/ö.txt" || l[0].Source != "Files" || l[0].Added == 0 || l[1].Body != long || l[0].ID == l[1].ID || len(st.WorkspaceApps()) != 1 {
+		t.Fatalf("%+v", l)
+	}
+	if err := st.TakeOutOfWorkspace([]int64{l[0].ID, 99}, []string{"calendar"}); err != nil || len(st.WorkspaceItems()) != 1 || len(st.WorkspaceApps()) != 0 {
+		t.Fatal(err)
+	}
+	st.AddToWorkspace(nil, []string{"calendar"})
+	if err := st.EmptyWorkspace(); err != nil || len(st.WorkspaceItems())+len(st.WorkspaceApps()) != 0 {
+		t.Fatal(err)
+	}
+	agent(t, st, "a1", "Ada")
+	c, _ := st.AgentConvOf("a1")
+	ms, _ := st.AddAgentMsgs(c, AgentMsg{Role: RoleAgent, Body: "x"})
+	if err := st.SetAgentButtons(ms[0].ID, []byte(`[{"button":"1"}]`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.AgentMsgsBefore(c, 0, 1); string(got[0].Buttons) != `[{"button":"1"}]` {
+		t.Fatalf("%s", got[0].Buttons)
 	}
 }

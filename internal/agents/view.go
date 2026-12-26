@@ -43,11 +43,13 @@ type Chat struct {
 	Next     []string `json:"next,omitempty"`    // the agents that have still to speak
 	Where    []string `json:"where"`             // where its agents run
 	Points   []Point  `json:"points,omitempty"`
+	// Workspace: it is the AI workspace's (workspace.go)
+	Workspace bool `json:"workspace,omitempty"`
 }
 
 // view is a conversation with what goes on in it; models are the agents' (store.AgentModels). The lock is held.
 func (e *Engine) view(c store.AgentConv, models map[string]string) Chat {
-	v := Chat{ID: c.ID, Kind: c.Kind, Title: c.Title, Archived: c.Archived, Unread: c.Unread, Last: snippet(c.Last), LastRole: c.LastRole, LastFrom: c.LastSender, LastTS: c.LastTS, Members: []Member{}, Where: []string{}}
+	v := Chat{ID: c.ID, Kind: c.Kind, Title: c.Title, Archived: c.Archived, Unread: c.Unread, Last: snippet(c.Last), LastRole: c.LastRole, LastFrom: c.LastSender, LastTS: c.LastTS, Members: []Member{}, Where: []string{}, Workspace: e.isSpace(c.ID)}
 	round := ReadRound(c.Turns)
 	in := present(c)
 	var names []string
@@ -98,13 +100,15 @@ func snippet(s string) string {
 	return s
 }
 
-// Chats are all conversations, the one with the newest message first.
+// Chats are all conversations, the one with the newest message first. The AI workspace's stands there once something was said in it.
 func (e *Engine) Chats() []Chat {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	out, models := []Chat{}, e.St.AgentModels()
 	for _, c := range e.St.AgentConvs() {
-		out = append(out, e.view(c, models))
+		if !e.hidden(c) {
+			out = append(out, e.view(c, models))
+		}
 	}
 	return out
 }
@@ -157,7 +161,10 @@ func around(s, q string) string {
 
 // tellChat and tellMsg send what clients show. The lock is held, so events come in the order things happened.
 func (e *Engine) tellChat(id int64) {
-	if c, ok := e.St.AgentConv(id); ok {
+	if e.isSpace(id) {
+		e.tellSpace()
+	}
+	if c, ok := e.St.AgentConv(id); ok && !e.hidden(c) {
 		e.Tell("chat", asMap(map[string]any{"chat": e.view(c, e.St.AgentModels())}))
 	}
 }
