@@ -27,6 +27,7 @@ import (
 	_ "github.com/phorepoc/cloud-companion/internal/fakes/portainer"
 	_ "github.com/phorepoc/cloud-companion/internal/fakes/signal"
 	_ "github.com/phorepoc/cloud-companion/internal/fakes/sip"
+	_ "github.com/phorepoc/cloud-companion/internal/fakes/talk"
 	_ "github.com/phorepoc/cloud-companion/internal/fakes/xmpp"
 )
 
