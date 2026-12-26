@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "check": "vue-tsc -p . && node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/emit.ts --check",
+    "check": "vue-tsc -p . && node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/emit.ts --check && node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/suspect.ts",
     "emit": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/emit.ts",
     "build": "npm run check && vite build"
   },

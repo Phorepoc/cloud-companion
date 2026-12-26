@@ -1,0 +1,50 @@
+# What is wrong with an address, for the check of web/src/suspect.ts: the address, a tab, and the reasons in their order ("-": none).
+# The same table is in etesian-messaging and etesian-kde: change all three.
+https://example.org/	-
+https://www.example.org:8443/a?b=c#d	-
+https://xn--bcher-kva.example.org/	-
+https://xn--caf-dma.example/	-
+https://xn--e1afmkfd.xn--p1ai/	-
+https://xn--jxalpdlp.gr/	-
+https://xn--fsqu00a.example/	-
+https://xn--eckwd4c7c.example/	-
+https://en.wikipedia.org/wiki/Bank.com.example	-
+https://www.bank.com.au/	-
+https://www.bank.co.uk/	-
+https://www.service.gov.uk/	-
+https://com.example.org/	-
+https://example.org/@name	-
+https://example.org/?to=a@b.example	-
+https://1.example.org/	-
+https://bank.example.org@evil.example.com/	pretends:bank.example.org
+https://bank.example.org:pass@evil.example.com/a	pretends:bank.example.org
+https://bank.example.org%2Fa@evil.example.com/	pretends:bank.example.org
+https://me@example.org/	pretends:me
+https://www.bank.com.login.example/	pretends:www.bank.com
+https://bank.org.a.b.example/x	pretends:bank.org
+https://www.bank.co.uk.login.example/	pretends:www.bank.co.uk
+https://www.bank.com.au.login.example/	pretends:www.bank.com
+https://xn--exmple-4nf.org/	letters
+https://xn--80ak6aa92e.com/	letters
+https://www.xn--exmple-4nf.org/	letters
+https://a@xn--exmple-4nf.org/	pretends:a letters
+http://93.184.216.34/	number
+http://93.184.216.34:8080/x	number
+http://93.184.216.34./	number
+http://[2001:db8::1]/	number
+http://192.168.1.1/	home
+http://10.0.0.1:8080/	home
+http://172.16.0.1/	home
+http://172.32.0.1/	number
+http://127.0.0.1/	home
+http://169.254.1.1/	home
+http://100.100.1.1/	home
+http://3232235777/	home
+http://0xc0.0xa8.1.1/	home
+http://0300.0250.1.1/	home
+http://192.168.257/	home
+http://1572395042/	number
+http://[::1]:8080/	home
+http://[fe80::1]/	home
+http://[fd00::1]/	home
+https://bank.example.org@192.168.1.1/	pretends:bank.example.org home

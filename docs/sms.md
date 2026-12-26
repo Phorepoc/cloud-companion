@@ -11,7 +11,9 @@ several phones are combined into one thread. If a hub contact has the number, th
 - **Send from** selects the phone that sends your message. Default: a phone that already has the conversation.
 - A message you send shows **waiting for the phone**, then **sent**, **delivered**, or **not sent** with the reason.
 - A link in a message opens only after a question that shows where it leads, whoever sent it. The same holds for links in
-  the answers of [agents](agents.md).
+  the answers of [agents](agents.md). The question also says when an address looks like a trap: it begins with the name of
+  another site, has letters that look like others, or leads to a number and not to a name. Your browser finds that out from
+  the address alone; nothing is sent anywhere.
 - **New** starts a conversation with any number. Short codes and sender names such as `BANK` also have conversations.
 
 What a device sees of them is set in its list: **Text messages** at **Read only** shows every message, at **Read and change** it
