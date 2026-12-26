@@ -78,6 +78,7 @@ type session struct {
 	ops     chan func(ctx context.Context) error // actions other devices ask this session to run (close a tab, open a page)
 	pubMu   sync.Mutex
 	pub     []proto.TabInfo // the tab list as last sent to this device
+	own     feed            // what is for the owner's connections only (owner.go)
 	opts    tiles.Options   // the per-device byte budget
 	nd      nodeState       // what the device announced (node.go)
 	heard   atomic.Int64    // when the device's last frame was read (Unix nanoseconds)

@@ -1,0 +1,285 @@
+// Copyright The Phorepoc Authors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package webui
+
+// Agents (docs/agents.md): the owner's contacts that are a model, their conversations and groups (internal/agents). What each
+// address needs is in access.Routes; what happens is told as events of the topic "agents".
+//
+//	GET  /phe/agents, POST /phe/agents, DELETE /phe/agents/{id}
+//	GET  /phe/agents/models                                     what an agent can be, and where each runs
+//	GET  /phe/agents/chats[?q=words], POST /phe/agents/chats    the conversations; open one with an agent, or make a group
+//	GET, PUT, DELETE /phe/agents/chats/{id}                     its messages; a group's name and agents
+//	POST /phe/agents/chats/{id}/{send|stop|retry|goon|compact|clear|read|archive}
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/phorepoc/cloud-companion/internal/agents"
+	"github.com/phorepoc/cloud-companion/internal/aigw"
+	"github.com/phorepoc/cloud-companion/internal/store"
+)
+
+type agentsAPI struct {
+	a  *auth
+	st *store.Store
+	e  *agents.Engine
+	gw *aigw.Gateway
+}
+
+const (
+	maxPicture = 512 // pixels, either way
+	agentsPage = 60  // messages of a conversation at once
+)
+
+// says answers with what came of a request: ok, or why not, in words for the owner.
+func (g *agentsAPI) says(w http.ResponseWriter, err error) {
+	switch {
+	case err == nil:
+		reply(w, 200, map[string]any{"ok": true})
+	case errors.Is(err, agents.ErrNotFound):
+		bad(w, 404, err.Error())
+	case errors.Is(err, agents.ErrBusy):
+		bad(w, 409, err.Error())
+	default:
+		bad(w, 400, err.Error())
+	}
+}
+
+// read is readJSON for what may be longer: a message, a picture.
+func (g *agentsAPI) read(w http.ResponseWriter, r *http.Request, v any) bool {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v) != nil {
+		bad(w, 400, "bad request")
+		return false
+	}
+	return true
+}
+
+func (g *agentsAPI) view(a store.Agent) map[string]any {
+	p := g.gw.Place(a.Model)
+	v := map[string]any{"id": a.ID, "name": a.Name, "address": agents.Address(a.Slug), "purpose": a.Purpose, "model": a.Model, "compact": a.Compact,
+		"logins": a.Logins, "where": p.String(), "service": p.Service}
+	if a.Logins == nil {
+		v["logins"] = []string{}
+	}
+	if len(a.Picture) > 0 {
+		v["picture"] = "data:" + http.DetectContentType(a.Picture) + ";base64," + base64.StdEncoding.EncodeToString(a.Picture)
+	}
+	return v
+}
+
+func (g *agentsAPI) routes(mux *router) {
+	chat := func(pattern string, f func(w http.ResponseWriter, r *http.Request, id int64)) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+			if err != nil {
+				g.says(w, agents.ErrNotFound)
+				return
+			}
+			f(w, r, id)
+		})
+	}
+
+	mux.HandleFunc("GET /phe/agents", func(w http.ResponseWriter, r *http.Request) {
+		out := []map[string]any{}
+		for _, a := range g.st.Agents() {
+			out = append(out, g.view(a))
+		}
+		logins := []string{} // the phone logins that an agent can be opened to
+		for _, u := range g.st.SIPUsers() {
+			logins = append(logins, u.Name)
+		}
+		reply(w, 200, map[string]any{"agents": out, "logins": logins})
+	})
+	mux.HandleFunc("POST /phe/agents", g.save)
+	mux.HandleFunc("DELETE /phe/agents/{id}", func(w http.ResponseWriter, r *http.Request) { g.says(w, g.e.Delete(r.PathValue("id"))) })
+
+	mux.HandleFunc("GET /phe/agents/models", func(w http.ResponseWriter, r *http.Request) {
+		ms, st := g.gw.Models(r.Context())
+		out := []map[string]string{}
+		for _, m := range ms {
+			_, name, _ := aigw.Split(m.ID)
+			if m.Name != "" {
+				name = m.Name
+			}
+			p := g.gw.Place(m.ID)
+			out = append(out, map[string]string{"id": m.ID, "name": name, "service": p.Service, "where": p.String()})
+		}
+		problems := []map[string]string{}
+		for _, s := range st {
+			if s.Error != "" {
+				problems = append(problems, map[string]string{"service": g.gw.Place(s.ID + "/-").Service, "error": s.Error})
+			}
+		}
+		reply(w, 200, map[string]any{"models": out, "problems": problems})
+	})
+
+	mux.HandleFunc("GET /phe/agents/chats", func(w http.ResponseWriter, r *http.Request) {
+		v := map[string]any{"chats": g.e.Chats()}
+		if q := r.URL.Query().Get("q"); q != "" {
+			v["found"] = g.e.Search(q)
+		}
+		reply(w, 200, v)
+	})
+	mux.HandleFunc("POST /phe/agents/chats", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Agent   string   `json:"agent"`
+			Title   string   `json:"title"`
+			Members []string `json:"members"`
+		}
+		if !g.read(w, r, &in) {
+			return
+		}
+		var id int64
+		var err error
+		if in.Agent != "" {
+			id, err = g.e.Open(in.Agent)
+		} else {
+			id, err = g.e.NewGroup(in.Title, in.Members)
+		}
+		if err != nil {
+			g.says(w, err)
+			return
+		}
+		reply(w, 200, map[string]any{"id": id})
+	})
+	chat("GET /phe/agents/chats/{id}", func(w http.ResponseWriter, r *http.Request, id int64) {
+		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		c, ms, more, err := g.e.Chat(id, before, agentsPage)
+		if err != nil {
+			g.says(w, err)
+			return
+		}
+		reply(w, 200, map[string]any{"chat": c, "messages": ms, "more": more})
+	})
+	chat("PUT /phe/agents/chats/{id}", func(w http.ResponseWriter, r *http.Request, id int64) {
+		var in struct {
+			Title   *string  `json:"title"`
+			Members []string `json:"members"`
+		}
+		if g.read(w, r, &in) {
+			g.says(w, g.e.SetGroup(id, in.Title, in.Members))
+		}
+	})
+	chat("DELETE /phe/agents/chats/{id}", func(w http.ResponseWriter, r *http.Request, id int64) { g.says(w, g.e.DeleteChat(id)) })
+	chat("POST /phe/agents/chats/{id}/{op}", func(w http.ResponseWriter, r *http.Request, id int64) {
+		var in struct {
+			Text    string `json:"text"`
+			Message int64  `json:"message"`
+			On      bool   `json:"on"`
+		}
+		if !g.read(w, r, &in) {
+			return
+		}
+		switch r.PathValue("op") {
+		case "send":
+			g.says(w, g.e.Send(id, in.Text, agents.Origin{Via: g.st.DeviceName(callerOf(r).dev)}))
+		case "stop":
+			g.says(w, g.e.Stop(id))
+		case "retry":
+			g.says(w, g.e.Retry(id, in.Message))
+		case "goon":
+			g.says(w, g.e.GoOn(id))
+		case "compact":
+			g.says(w, g.e.Compact(id))
+		case "clear":
+			g.says(w, g.e.Clear(id))
+		case "read":
+			g.says(w, g.e.Read(id))
+		case "archive":
+			g.says(w, g.e.Archive(id, in.On))
+		default:
+			bad(w, 404, "there is no such thing to do")
+		}
+	})
+}
+
+// save keeps an agent. What is left out of the request stays as it is, so that an older client does not undo what it does not know.
+func (g *agentsAPI) save(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ID      string    `json:"id"`
+		Name    *string   `json:"name"`
+		Purpose *string   `json:"purpose"`
+		Model   *string   `json:"model"`
+		Compact *bool     `json:"compact"`
+		Logins  *[]string `json:"logins"`
+		Picture *string   `json:"picture"` // a data: URL; empty: none
+	}
+	if !g.read(w, r, &in) {
+		return
+	}
+	a := store.Agent{Compact: true}
+	if in.ID != "" {
+		var ok bool
+		if a, ok = g.st.Agent(in.ID); !ok {
+			g.says(w, agents.ErrNotFound)
+			return
+		}
+	}
+	for _, f := range []struct{ to, from *string }{{&a.Name, in.Name}, {&a.Purpose, in.Purpose}, {&a.Model, in.Model}} {
+		if f.from != nil {
+			*f.to = *f.from
+		}
+	}
+	if in.Compact != nil {
+		a.Compact = *in.Compact
+	}
+	if in.Logins != nil {
+		a.Logins = *in.Logins
+	}
+	if in.Picture != nil {
+		p, err := picture(*in.Picture)
+		if err != nil {
+			g.says(w, err)
+			return
+		}
+		a.Picture = p
+	}
+	a, err := g.e.Save(a)
+	if err != nil {
+		g.says(w, err)
+		return
+	}
+	reply(w, 200, g.view(a))
+}
+
+var errPicture = errors.New("The picture must be a JPEG or PNG of at most 512 by 512 pixels.")
+
+// picture reads a data: URL and draws it anew, so that nothing but the picture is kept.
+func picture(s string) ([]byte, error) {
+	if s == "" {
+		return nil, nil
+	}
+	_, data, ok := strings.Cut(s, ";base64,")
+	b, err := base64.StdEncoding.DecodeString(data)
+	if !ok || err != nil {
+		return nil, errPicture
+	}
+	c, kind, err := image.DecodeConfig(bytes.NewReader(b))
+	if err != nil || kind != "jpeg" && kind != "png" || c.Width > maxPicture || c.Height > maxPicture {
+		return nil, errPicture
+	}
+	img, _, err := image.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil, errPicture
+	}
+	var out bytes.Buffer
+	if kind == "jpeg" {
+		err = jpeg.Encode(&out, img, &jpeg.Options{Quality: 88})
+	} else {
+		err = png.Encode(&out, img)
+	}
+	if err != nil {
+		return nil, errPicture
+	}
+	return out.Bytes(), nil
+}

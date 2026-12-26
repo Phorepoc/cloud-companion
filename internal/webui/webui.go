@@ -17,6 +17,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/phorepoc/cloud-companion/internal/access"
+	"github.com/phorepoc/cloud-companion/internal/agents"
 	"github.com/phorepoc/cloud-companion/internal/browser"
 	"github.com/phorepoc/cloud-companion/internal/catalogue"
 	"github.com/phorepoc/cloud-companion/internal/connectors"
@@ -113,7 +114,9 @@ func routes(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) *ro
 	(&feedsAPI{a: a, st: s.Store, f: feeds.New(), live: s}).routes(mux)
 	(&prefsAPI{a: a, st: s.Store, live: s}).routes(mux)
 	newServicesAPI(a, s.Store, vault).routes(mux)
-	newAIAPI(a, s.Store, vault).routes(mux)
+	ai := newAIAPI(a, s.Store, vault)
+	ai.routes(mux)
+	(&agentsAPI{a: a, st: s.Store, gw: ai.gw, e: agents.New(s.Store, ai.gw, func(kind string, data map[string]any) { s.PublishOwner("agents", kind, data) }, s.Log)}).routes(mux)
 	newHostAPI(a, envOr("PHECLOUD_HOST_SOCKET", "/run/phehost/api.sock")).routes(mux)
 	filesDir := os.Getenv("PHECLOUD_FILES_DIR")
 	if filesDir == "" {

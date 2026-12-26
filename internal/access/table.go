@@ -165,6 +165,18 @@ var Routes = map[string]Need{
 	"GET /phe/ai/v1/models":            {Who: Data, Kind: AI, Level: On, OrKey: true},
 	"POST /phe/ai/v1/chat/completions": {Who: Data, Kind: AI, Level: On, OrKey: true},
 
+	// agents
+	"GET /phe/agents":                  manager,
+	"POST /phe/agents":                 manager,
+	"DELETE /phe/agents/{id}":          manager,
+	"GET /phe/agents/models":           manager,
+	"GET /phe/agents/chats":            manager,
+	"POST /phe/agents/chats":           manager,
+	"GET /phe/agents/chats/{id}":       manager,
+	"PUT /phe/agents/chats/{id}":       manager,
+	"DELETE /phe/agents/chats/{id}":    manager,
+	"POST /phe/agents/chats/{id}/{op}": manager,
+
 	// the server
 	"/passkey/list":                               manager,
 	"/passkey/remove":                             manager,
@@ -320,6 +332,7 @@ var Topics = map[string]Need{
 	"calendar": data(Calendar, Read), "feeds": data(Feeds, Read), "nodes": data(Devices, On),
 	"sms.send":   data(SMS, Read), // texts that wait for this phone to send
 	"media.play": data(Music, On),
+	"agents":     {Who: Manager},
 }
 
 // Caps is what a command run on another device needs, besides Devices: from the one that asks (From) and from the one that runs it

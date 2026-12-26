@@ -106,6 +106,9 @@ func (e *Engine) Close() {
 	e.wg.Wait()
 }
 
+// Address is how the owner's phones write an agent, on the SIP and XMPP fronts.
+func Address(slug string) string { return "agent." + slug }
+
 // ---- agents
 
 func newID() string {
