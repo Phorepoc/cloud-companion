@@ -34,7 +34,7 @@ await page.waitForFunction(() => window.__phe && window.__phe.state.status === '
 const save = (c: Omit<Contact, 'href' | 'etag'>) => page.evaluate((c) => window.__phe.hubCall({ op: 'contacts.save', contact: c }), c)
 // a contact as the hub's contacts.list returns it (the fields this test reads)
 interface Contact { href: string; etag: string; name: string; phones?: { type: string; value: string }[]; emails?: { type: string; value: string }[] }
-const list = () => page.evaluate(async (): Promise<Contact[]> => (await window.__phe.hubCall({ op: 'contacts.list' })).contacts)
+const list = () => page.evaluate(async (): Promise<Contact[]> => (await window.__phe.hubCall({ op: 'contacts.list' })).contacts ?? []) // an empty hub leaves it out
 for (const c of await list()) if (/Fischer|Erik/.test(c.name)) await page.evaluate((h) => window.__phe.hubCall({ op: 'contacts.delete', href: h.href, etag: h.etag }), c)
 await save({ name: 'Dora Fischer', phones: [{ type: 'cell', value: '+49 170 1112223' }] })
 await save({ name: 'D. Fischer', phones: [{ type: 'home', value: '0170 1112223' }] })
