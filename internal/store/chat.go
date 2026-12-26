@@ -65,6 +65,10 @@ func (s *Store) AddLogin(name string, l access.List) (string, error) {
 
 // RemoveSIPUser deletes a login, what was waiting only for it and its delivery choices.
 func (s *Store) RemoveSIPUser(name string) error {
+	// first, so that a login made again under this name has nothing the owner gave to this one
+	if _, err := s.db.Exec(`DELETE FROM agent_logins WHERE login=?`, name); err != nil {
+		return err
+	}
 	res, err := s.db.Exec(`DELETE FROM sip_users WHERE name=?`, name)
 	if err != nil {
 		return err
