@@ -8,6 +8,7 @@ import (
 	"errors"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
@@ -19,6 +20,7 @@ type registry struct {
 	mu   sync.Mutex
 	next int
 	live map[int]*session
+	on   bool // watchRevoked runs
 }
 
 func (s *Server) register(ses *session) {
@@ -44,9 +46,46 @@ func (s *Server) kick(dev string) {
 	}
 	s.reg.mu.Unlock()
 	for _, ses := range out {
+		late := time.AfterFunc(kickWait, func() { ses.c.io.Close() }) // one that takes nothing any more is cut off all the same
 		ses.c.send(proto.Error{T: proto.TError, Msg: proto.ErrRevoked})
+		late.Stop()
 		ses.c.io.Close()
 	}
+}
+
+const kickWait = 2 * time.Second
+
+// watchRevoked disconnects devices that were revoked by another process (`phecloud revoke`), which can only write it in the database.
+// It looks while somebody is connected.
+func (s *Server) watchRevoked(every time.Duration) {
+	s.reg.mu.Lock()
+	defer s.reg.mu.Unlock()
+	if s.reg.on {
+		return
+	}
+	s.reg.on = true
+	go func() {
+		for {
+			time.Sleep(every)
+			live := map[string]bool{}
+			s.reg.mu.Lock()
+			for _, ses := range s.reg.live {
+				live[ses.dev] = true
+			}
+			if len(live) == 0 {
+				s.reg.on = false
+				s.reg.mu.Unlock()
+				return
+			}
+			s.reg.mu.Unlock()
+			ds, _ := s.Store.List()
+			for _, d := range ds {
+				if d.Revoked && live[d.ID] {
+					s.kick(d.ID)
+				}
+			}
+		}
+	}()
 }
 
 func (s *Server) unregister(ses *session) {

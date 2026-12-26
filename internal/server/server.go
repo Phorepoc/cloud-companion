@@ -133,6 +133,7 @@ func (s *Server) ServeConn(fio FrameIO, remote string) {
 	ses.devName = s.Store.DeviceName(dev)
 	s.register(ses)
 	defer s.unregister(ses)
+	s.watchRevoked(5 * time.Second)
 	defer func() { ses.close(); log.Info("device views closed") }()
 
 	reqs := make(chan frameMsg, reqQueue)

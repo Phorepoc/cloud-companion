@@ -5,9 +5,12 @@ package server
 
 import (
 	"context"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/phorepoc/cloud-companion/internal/proto"
+	"github.com/phorepoc/cloud-companion/internal/store"
 )
 
 type closeIO struct {
@@ -29,6 +32,58 @@ func TestKickRevokedDevice(t *testing.T) {
 	}
 	if e, ok := lost.sent[0].(proto.Error); !ok || e.Msg != proto.ErrRevoked {
 		t.Errorf("not told why: %+v", lost.sent)
+	}
+}
+
+// stuckIO is a phone that takes nothing any more: a write returns only when the connection is closed.
+type stuckIO struct {
+	fakeIO
+	once sync.Once
+	end  chan struct{}
+}
+
+func (c *stuckIO) Write(any) error { <-c.end; return context.Canceled }
+func (c *stuckIO) Close() error    { c.once.Do(func() { close(c.end) }); return nil }
+
+// `phecloud revoke` is another process: it writes in the database, and the server cuts the device off, also one that is stuck.
+func TestRevokedByTheCommandLine(t *testing.T) {
+	st := store.OpenTest(t)
+	lost, _, _ := st.NewDevice("lost", false)
+	kept, _, _ := st.NewDevice("kept", false)
+	s := &Server{Store: st}
+	a, b := &stuckIO{end: make(chan struct{})}, &stuckIO{end: make(chan struct{})}
+	s.register(&session{dev: lost, c: &conn{io: a}})
+	other := &session{dev: kept, c: &conn{io: b}}
+	s.register(other)
+	s.watchRevoked(10 * time.Millisecond)
+	s.watchRevoked(10 * time.Millisecond) // once is enough
+	if err := st.Revoke(lost); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-a.end:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the revoked device is still connected")
+	}
+	select {
+	case <-b.end:
+		t.Fatal("the other device was cut off")
+	case <-time.After(100 * time.Millisecond):
+	}
+	// it stops looking when nobody is connected
+	s.reg.mu.Lock()
+	clear(s.reg.live)
+	s.reg.mu.Unlock()
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		s.reg.mu.Lock()
+		on := s.reg.on
+		s.reg.mu.Unlock()
+		if !on {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("it still looks with nobody connected")
+		}
 	}
 }
 
