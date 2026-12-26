@@ -112,6 +112,35 @@ func TestAConnectionThatHangsHoldsNobodyUp(t *testing.T) {
 	})
 }
 
+// "again" stands for all that was dropped: it comes also when the event it took the place of is not for the device any more.
+func TestAgainGoesByTheTopicAlone(t *testing.T) {
+	r := newAccessNode(t)
+	d, _ := r.as("phone", access.Ordinary())
+	slow := &slowIO{hold: make(chan struct{})}
+	d.c = &conn{io: slow}
+	mail := func(l access.List) bool { return l.Allows(access.Mail, access.Read) }
+	for i := range feedMost + 1 { // one is on its way, the others wait
+		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i}, nil)
+	}
+	for i := range 2 {
+		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i}, mail)
+	}
+	less := access.Ordinary()
+	delete(less.Kinds, access.Mail)
+	d.with(less)
+	close(slow.hold)
+	eventually(t, "nothing waits", func() bool { d.feed.mu.Lock(); defer d.feed.mu.Unlock(); return !d.feed.on })
+	n := 0
+	for _, f := range slow.frames() {
+		if p, ok := f.(proto.Push); ok && p.Topic == "agents" && p.Kind == "again" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("the device was told %d times to read all anew", n)
+	}
+}
+
 // An event can need more than its topic does: a device whose list lacks that hears nothing of it.
 func TestAnEventForSomeLists(t *testing.T) {
 	r := newNodeRig(t)

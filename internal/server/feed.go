@@ -34,16 +34,17 @@ func (s *Server) PublishInOrder(topic, kind string, data map[string]any, may fun
 	for _, ses := range s.reg.live {
 		ok := func() bool { return ses.hears(topic, data) && (may == nil || may(ses.may())) }
 		if ses.nd.has(syncOf, topic) && ok() {
-			ses.feed.push(ses.c, waiting{ev, ok})
+			ses.feed.push(ses.c, waiting{ev, ok}, func() bool { return ses.hears(topic, nil) })
 		}
 	}
 }
 
-func (f *feed) push(c *conn, w waiting) {
+// push has an event sent. hears is what "again" goes by: it stands for all that was dropped, not for this event, and tells nothing of it.
+func (f *feed) push(c *conn, w waiting, hears func() bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.wait = append(f.wait, w); len(f.wait) > feedMost {
-		f.wait = []waiting{{proto.Push{T: proto.TEvent, Topic: w.ev.Topic, Kind: "again"}, w.may}}
+		f.wait = []waiting{{proto.Push{T: proto.TEvent, Topic: w.ev.Topic, Kind: "again"}, hears}}
 	}
 	if !f.on {
 		f.on = true
