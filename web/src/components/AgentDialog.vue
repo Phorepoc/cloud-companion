@@ -46,7 +46,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { HdAvatar, HdButton, HdCheckBox, HdTextField } from '@etesian-design/vue'
-import { agents, loadModels, saveAgent, shrink } from '../agents'
+import { agents, loadModels, reloadAgents, saveAgent, shrink } from '../agents'
 import { toast } from '../toast'
 import type { Agent, AgentModel } from '../proto'
 
@@ -75,6 +75,7 @@ watch(() => props.modelValue, async (open) => {
   Object.assign(form, { name: a?.name || '', purpose: a?.purpose || '', model: a?.model || '', picture: a?.picture || '', compact: a?.compact ?? true, logins: [...(a?.logins || [])] })
   error.value = ''
   loading.value = true
+  void reloadAgents() // a phone login may have been made since
   try {
     const r = await loadModels()
     models.value = r.models; problems.value = r.problems
