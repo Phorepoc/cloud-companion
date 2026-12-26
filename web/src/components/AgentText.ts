@@ -6,6 +6,7 @@
 // the words that it was given.
 import { defineComponent, h, type VNode } from 'vue'
 import { link as press, linked } from '../links'
+import '../css/said.css'
 
 type Block =
   | { kind: 'p' | 'h'; text: string }

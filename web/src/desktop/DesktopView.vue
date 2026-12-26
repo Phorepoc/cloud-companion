@@ -10,7 +10,7 @@
 <template>
   <div class="ph-desk" data-test="desktop">
     <XShell v-if="ready" ref="shell" :apps="apps" :name="brand.name" :menus="menus" storage-key="phecloud-shell" :storage="shellStorage" :events-count="unread || undefined" :bin="false"
-            dock-preview @menu="onMenu">
+            dock-preview :spaces="spaces" @menu="onMenu" @drop="onDrop">
       <template #mark><BrandLogo :size="18" /></template>
       <template #indicators>
         <span class="ph-desk__status" :class="'is-' + state.status" role="status" data-test="status">{{ statusText }}</span>
@@ -24,6 +24,10 @@
       <template #widgets="{ editing, done, area }">
         <div class="ph-desk__wg" :style="{ left: area.x + 'px', top: area.y + 'px' }"><DesktopWidgets :now="now" :area="area" :editing="editing" @open="open" @done="done" /></div>
       </template>
+      <template #space="{ id }"><AiSpacePage v-if="id === AI" @open="openOutside" /></template>
+      <template #over>
+        <AiQuestion v-if="questions.length" :key="questions[0].n" :app="questions[0].app" :why="questions[0].why" :chats="questions[0].chats" :at="questions[0].at" @close="questions.shift()" @open-here="shell?.openOn(questions[0].app!, AI)" />
+      </template>
     </XShell>
     <ToastHost />
     <SentHost />
@@ -36,7 +40,7 @@
 import { computed, defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { QLayout, QPageContainer } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
-import { XShell, type ShellApp, type ShellMenu } from '@etesian-design/shell'
+import { XShell, type ShellApp, type ShellDrop, type ShellMenu, type ShellSpace } from '@etesian-design/shell'
 import '@etesian-design/vue/style.css'
 import '@etesian-design/shell/style.css'
 import { state } from '../cloud'
@@ -52,10 +56,15 @@ import LinkHost from '../components/LinkHost.vue'
 import ServerAway from '../components/ServerAway.vue'
 import EventsPanel from './EventsPanel.vue'
 import DesktopWidgets from './DesktopWidgets.vue'
+import AiQuestion from './AiQuestion.vue'
+import AiSpacePage from './AiSpacePage.vue'
 import { loadUnread } from './glance'
 import { getLayout, setLayout } from './layout'
 import { settingsPage, settingsPageIds } from '../settingsNav'
 import { loadPrefs, shellStorage } from '../prefs'
+import { agents, followAgents } from '../agents'
+import type { NetworkChat, NewThings } from '../proto'
+import { AI, networkChats, offered, putIn, refusedWindow, spaceChat, takeOut, within, type Dropped } from '../workspace'
 
 const route = useRoute()
 const router = useRouter()
@@ -104,6 +113,41 @@ const stopGuard = router.beforeEach((to, from) => {
   if (sp && settingsPageIds.includes(sp)) { settingsPage.value = sp; open('settings'); return false }
 })
 
+// ---- the AI workspace (docs/agents.md), after the ordinary ones: there when it is turned on and there is an agent ----
+const spaces = computed<ShellSpace[]>(() => (offered.value ? [{
+  id: AI, name: 'AI workspace', people: within.value.map((a) => ({ name: a.name, src: a.picture })), empty: 'Drag agents, windows and events here',
+  hint: 'Ctrl + click picks several · drop them on the AI workspace to add them all',
+  refuses: (t) => (t.kind === 'thing' ? (t.data as Dropped).no : refusedWindow(t.id, t.title)),
+}] : []))
+/** what is asked after a drop, one after the other */
+const questions = ref<{ n: number; app?: string; why?: string; chats?: NetworkChat[]; at: { x: number; y: number } }[]>([])
+let asked = 0
+async function onDrop(d: ShellDrop) {
+  const at = { x: d.x, y: d.y }
+  const put: Required<NewThings> = { agents: [], items: [], apps: [] }
+  for (const t of d.things) {
+    if (t.kind === 'thing') { const x = t.data as Dropped; put.agents.push(...(x.agents ?? [])); put.items.push(...(x.items ?? [])) }
+    else if (t.id !== 'chats' && (!agents.workspace.offered.some((a) => a.app === t.id) || agents.workspace.apps.some((a) => a.app === t.id))) shell.value?.openOn(t.id, AI)
+    else {
+      const chats = t.id === 'chats' ? await networkChats().catch(() => []) : undefined
+      questions.value.push({ n: ++asked, app: t.id, at, chats: chats?.slice(0, 10) })
+    }
+  }
+  if (d.text?.trim()) put.items.push({ kind: 'text', text: d.text })
+  if (put.agents.length || put.items.length) await putIn(put).catch((e: Error) => { questions.value.push({ n: ++asked, why: e.message, at }) })
+}
+/** An app opened from the AI workspace's page stands on the first workspace, unless its window is somewhere already. */
+function openOutside(id: string) {
+  const wm = shell.value?.wm
+  if (wm && !wm.get(id)) wm.goSpace(wm.spaces.value[0].id)
+  open(id)
+}
+/** a window that leaves the AI workspace can't be read from then on, also by an agent that is writing */
+watch(() => (offered.value && shell.value ? shell.value.wm.wins.filter((w) => shell.value!.wm.spaceOf(w) === AI).map((w) => w.id) : []), (is, was) => {
+  const windows = was.filter((id) => !is.includes(id))
+  if (windows.length && spaceChat.value?.state) void takeOut({ windows }).catch(() => { /* switched off meanwhile */ })
+})
+
 const statusText = computed(() => ({ online: 'Connected', connecting: 'Connecting', offline: 'Offline' } as Record<string, string>)[state.status] || state.status)
 const now = ref(new Date())
 const unread = ref(0)
@@ -120,6 +164,7 @@ const ready = ref(false)
 onMounted(async () => {
   clock = setInterval(() => { now.value = new Date() }, 15000)
   checkUnread()
+  followAgents()
   mailTimer = setInterval(checkUnread, 120000)
   await loadPrefs().catch(() => { /* not reachable: start empty */ })
   ready.value = true

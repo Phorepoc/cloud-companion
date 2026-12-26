@@ -49,8 +49,8 @@ export function setPref(key: string, value: string) {
   timers[key] = setTimeout(() => { apiCall('PUT', '/phe/prefs/' + key, { value: cache[key] }).catch(() => { /* kept here; sent with the next change */ }) }, 500)
 }
 
-/** for the desktop (XShell): its windows and dock, under its own keys */
-const SHELL: Record<string, string> = { 'phecloud-shell': 'desktop.windows', 'phecloud-shell:dock': 'desktop.dock' }
+/** for the desktop (XShell): its windows, dock and workspaces, under its own keys */
+const SHELL: Record<string, string> = { 'phecloud-shell': 'desktop.windows', 'phecloud-shell:dock': 'desktop.dock', 'phecloud-shell:spaces': 'desktop.spaces' }
 export const shellStorage: ShellStorage = {
   get: (k) => getPref(SHELL[k] ?? k),
   set: (k, v) => setPref(SHELL[k] ?? k, v),

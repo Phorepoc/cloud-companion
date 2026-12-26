@@ -149,6 +149,7 @@ import { HdStatusState } from '@etesian-design/vue'
 import { latest } from '../latest'
 import { useChrome } from '@etesian-design/shell'
 import { fillPage } from '../fillPage'
+import { prepared } from '../workspace'
 import { HdTimePicker } from '@etesian-design/vue'
 
 const $q = useQuasar()
@@ -249,6 +250,19 @@ function openNew(ev?: CalendarEvent) {
   }
   editOpen.value = true
 }
+
+// a new event that an agent prepared: the form opens with it, and it is saved from there or not. An open form is not written over
+watch([prepared, editOpen], ([p, open]) => {
+  if (!p || open) return
+  prepared.value = null
+  viewOpen.value = false
+  formError.value = ''
+  form.value = { href: '', etag: '', title: p.title, location: p.location || '', notes: p.notes || '', ...toFields(p) }
+  const d = toDate(p.start)
+  selected.value = ymd(d)
+  if (month.value.getMonth() !== d.getMonth() || month.value.getFullYear() !== d.getFullYear()) { month.value = new Date(d.getFullYear(), d.getMonth(), 1); load() }
+  editOpen.value = true
+}, { immediate: true })
 
 const timeOpen = ref(false)
 const timeField = ref<'startTime' | 'endTime'>('startTime')

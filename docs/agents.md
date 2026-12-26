@@ -8,7 +8,7 @@ All of it happens on your server. Every device with **AI models** in its [list](
 conversations at the same time, also while an answer is being written.
 
 An agent has the conversation with you and nothing else. It cannot read your mail or files, look anything up, or do
-anything for you.
+anything for you. The one exception is the [AI workspace](#ai-workspace), where agents read what you put in.
 
 ## Add an agent
 
@@ -75,8 +75,52 @@ These logins are for old phones, whose connections can be weakly protected. Whoe
 same conversation as you, and can ask the agent what you wrote in it. For every other login, the address does not exist.
 
 The whole answer arrives as one message, in several parts if the phone needs that. The answer to a phone goes only to the
-login that wrote. Text messages, mail and messages from other networks never reach an agent, and an agent never writes to
-a person.
+login that wrote. Text messages never reach an agent; mail and messages from other networks only when you put them in the
+AI workspace. An agent never writes to a person.
+
+## AI workspace
+
+The AI workspace is one more workspace on the desktop, for questions about your own things: put agents in, and what they
+may read, and ask. Turn it on in **Settings → AI**, on an admin device, once you have an agent. Every device you paired can
+then use it, and sees the same.
+
+Open the **Overview** and drag things onto the **AI workspace** card at the top. Hold **Ctrl** and click to pick several
+first, or use the menu of the right mouse button.
+
+| You drag | What happens |
+|---|---|
+| An agent's conversation, from Events | The agent works there. |
+| An event, a mail or a post, from Events | The agents can read it. |
+| A window | It moves there, and the agents can read what it shows. |
+| **Calendar** | You are asked: open it there, or add its feature. With the feature, agents read your events and prepare new ones. |
+| **Chats** | You choose the agents, and conversations of connected networks they can read. Or you open it there. |
+| Any other app | It opens there. |
+| Text from another program | The agents can read it. |
+
+For a file, select **Add to AI workspace** in its menu in **Files**. It must be a file of plain text.
+
+Select the card to see what is in the workspace. Write your question below it. The newest answer shows in the same place, and
+the whole conversation is in **Chats**, as **AI workspace**. The line under the field says what the agents can read, and
+where each one runs: what is in the workspace goes there with your question.
+
+- **Agents only read and prepare.** An event an agent prepared is a button: it opens the calendar's form, filled in, and you
+  save it, or not. No agent can send, save, change or delete anything.
+- Select **✕** to take something out. No agent can read it from then on. What was said about it stays in the conversation.
+- A thing is read where it is, when an agent needs it. When it was deleted there, the workspace says so.
+- A window is read when you ask, as it stands then. Passwords you typed are left out. The Browser shows a picture of a page,
+  which agents can't read.
+- Text messages, Settings and Android can't be put in: only admin devices see them, and every paired device sees the
+  conversation.
+- For an event that repeats, agents see only its first time.
+
+A model that can't use tools is given the beginning of each thing instead, as much as it has room for. There is room for
+8 agents, 40 things and 12 windows.
+
+Turned off, everything is taken out of the workspace, and its windows move to the first one. The conversation stays in
+Chats as a group.
+
+The classic view has no workspaces. The conversation is in Chats there, and you can go on with it; what the windows on the
+desktop show is not read then.
 
 ## Delete an agent
 
@@ -154,6 +198,7 @@ the addresses above. It is in `/phe/agents/chats`, and has `chat` events, once s
 | `PUT /phe/agents/workspace` | `{on}` | **Admin.** The workspace. `400` without an agent. Off: everything in it is taken out, and its conversation becomes an ordinary group. |
 | `POST /phe/agents/workspace/add` | `{agents, items, apps}` | The workspace. Everything is put in, or nothing. |
 | `POST /phe/agents/workspace/remove` | `{agents, items, apps, windows}` | The workspace. Agents can't read what was taken out, also while they write. |
+| `GET /phe/agents/workspace/chats` | | `chats`: the newest conversations of connected networks, each with `ref`, `name`, `source` and `last_ts`. |
 | `POST /phe/agents/workspace/ask` | `{text, zone, windows}` | The workspace. The answers come as events. `zone` is your time zone, such as `Europe/Berlin`. |
 
 **The workspace**: `on`; `can_be_on` (there is an agent); `chat`, its conversation, once it has one; `items`, each with

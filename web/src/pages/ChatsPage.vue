@@ -26,7 +26,7 @@
                   <span class="ph-row2__sub">{{ agentLine(a) }}</span>
                 </span>
               </button>
-              <button v-else-if="c" type="button" class="ph-row2" :class="{ 'is-selected': current && current.key === c.key }" data-test="conv" @click="open(c)">
+              <button v-else-if="c" type="button" class="ph-row2" data-private :class="{ 'is-selected': current && current.key === c.key }" data-test="conv" @click="open(c)">
                 <HdAvatar v-if="c.name || !/\d/.test(c.number)" :name="c.name || c.number" :size="43" /><HdThumbnail v-else icon="person" :size="43" :color="tint(c.number)" />
                 <span class="ph-row2__text">
                   <span class="ph-row2__top"><span class="ph-row2__title">{{ c.name || c.number }}</span><span class="ph-row2__time">{{ shortWhen(c.last_ts) }}</span></span>
@@ -43,7 +43,7 @@
 
       <template #detail>
         <AgentThread v-if="agentChat" :id="agentChat" :key="agentChat" @back="agentChat = 0" @gone="agentChat = 0" />
-        <div v-else-if="current" class="ph-chats__thread" data-test="thread">
+        <div v-else-if="current" class="ph-chats__thread" data-private data-test="thread">
           <header class="ph-detail-head">
             <template v-if="current.key"><HdAvatar v-if="current.name || !/\d/.test(current.number)" :name="current.name || current.number" :size="43" /><HdThumbnail v-else icon="person" :size="43" :color="tint(current.number)" /></template>
             <div class="ph-detail-head__text">
@@ -98,6 +98,7 @@ import { agents, followAgents, openChat, pictureOf, searchChats } from '../agent
 import { apiCall } from '../cloud'
 import { latest } from '../latest'
 import { LinkedText } from '../links'
+import { wantedChat } from '../workspace'
 import type { AgentChat, SmsConversation, SmsDevice, SmsMessage } from '../proto'
 
 // the title is in the host's header (the classic bar, a desktop window)
@@ -136,6 +137,8 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let alive = true
 const list = ref<HTMLElement | null>(null)
 const threadLoad = latest()
+// what the page has, by fingerprint: the server sends only {same: true} when nothing changed since
+let convSeen = '', threadSeen = '', threadKey = ''
 
 const deviceName = (id: string) => devices.value.find((d) => d.device === id)?.name || 'phone'
 const deviceOptions = computed(() => devices.value.map((d) => ({ label: d.name || d.device, value: d.device })))
@@ -181,6 +184,7 @@ watch(q, async (w) => {
   if (wordsLoad.is(t)) found.value = r
 })
 function openAgent(id: number) { threadLoad.drop(); threadKey = ''; current.value = null; agentChat.value = id }
+watch(wantedChat, (id) => { if (id) { openAgent(id); wantedChat.value = 0 } }, { immediate: true })
 async function toAgent(id: string) { try { openAgent(await openChat(id)) } catch (e) { error.value = (e as Error).message } }
 
 const subtitle = computed(() => {
@@ -199,8 +203,6 @@ const shortWhen = (t: number) => {
 }
 const when = (t: number) => new Date(t * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-// what the page has, by fingerprint: the server sends only {same: true} when nothing changed since
-let convSeen = '', threadSeen = '', threadKey = ''
 async function load() {
   if (!texts.value) { convs.value = []; devices.value = []; messages.value = []; convSeen = threadSeen = threadKey = ''; error.value = ''; loaded.value = true; return }
   try {

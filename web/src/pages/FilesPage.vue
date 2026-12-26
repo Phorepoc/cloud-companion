@@ -51,6 +51,7 @@
             <q-list dense style="min-width: 180px">
               <q-item v-if="!e.dir" clickable @click="download(e)"><q-item-section avatar><q-icon name="sym_o_download" /></q-item-section><q-item-section>Download</q-item-section></q-item>
               <q-item v-if="!e.dir && !e.readonly && change" clickable :data-test="'file-share-' + e.name" @click="askShare(e)"><q-item-section avatar><q-icon name="sym_o_share" /></q-item-section><q-item-section>Share a link</q-item-section></q-item>
+              <q-item v-if="shell && offered && !e.dir" clickable :data-test="'file-ai-' + e.name" @click="toWorkspace(e)"><q-item-section avatar><q-icon name="sym_o_add" /></q-item-section><q-item-section>Add to AI workspace</q-item-section></q-item>
               <q-item v-if="e.dir && mine.manage" clickable :data-test="'file-photos-' + e.name" @click="togglePhotos(e)"><q-item-section avatar><q-icon name="sym_o_photo_library" /></q-item-section>
                 <q-item-section>{{ photoDirs.includes(e.path) ? 'Stop showing in Photos' : 'Show in Photos' }}</q-item-section></q-item>
               <q-item v-if="!e.readonly && change" clickable :data-test="'file-rename-' + e.name" @click="askRename(e)"><q-item-section avatar><q-icon name="sym_o_edit" /></q-item-section><q-item-section>Rename</q-item-section></q-item>
@@ -114,16 +115,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, inject, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { HdSectionHeader, HdStatusState } from '@etesian-design/vue'
-import { useChrome } from '@etesian-design/shell'
+import { SHELL, useChrome } from '@etesian-design/shell'
 import { onResume, toast } from '../toast'
 import { latest } from '../latest'
 import { deleteFile, fileURL, iconOf, listFiles, listShares, loadTracks, makeFolder, moveFile, shareFile, shareLink, size, unshare, uploadFiles, type FileEntry, type Share } from '../files'
 import { play } from '../music'
 import { may, mine } from '../access'
 import { photoFolders, setPhotoFolders } from '../photos'
+import { offered, putIn } from '../workspace'
 
 // a link can open a folder (the Browser's "Show in Files": /files?dir=Downloads)
 const route = useRoute()
@@ -215,6 +217,13 @@ const naming = reactive({ open: false, name: '', from: '', error: '' })
 function askFolder() { Object.assign(naming, { open: true, name: '', from: '', error: '' }) }
 
 // a read-only folder (another server's) offers nothing to change
+// the AI workspace belongs to the desktop (desktop/DesktopView.vue): agents there can read a file that is put in
+const shell = inject(SHELL, undefined)
+async function toWorkspace(e: FileEntry) {
+  error.value = ''
+  try { await putIn({ items: [{ kind: 'file', ref: e.path }] }); toast(`${e.name} is in the AI workspace`) } catch (x) { error.value = (x as Error).message }
+}
+
 const chrome = useChrome(() => ({
   title: 'Files',
   tools: [

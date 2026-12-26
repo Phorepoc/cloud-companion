@@ -39,7 +39,7 @@
         <template v-for="d in calDays" :key="d.label">
           <h3 class="ph-events__sub">{{ d.label }}</h3>
           <p v-if="!d.items.length" class="ph-events__none">Nothing planned.</p>
-          <button v-for="e in d.items" :key="e.href" type="button" class="ph-events__row" data-test="events-cal" @click="go('calendar')">
+          <button v-for="e in d.items" :key="e.href" type="button" class="ph-events__row" data-test="events-cal" v-bind="of('calendar', { kind: 'event', ref: e.href ?? '' }, e.title || '(no title)')" @click="go('calendar')">
             <SectionTile :section="byId.calendar" :size="32" />
             <span class="ph-events__main"><span class="ph-events__title">{{ e.title || '(no title)' }}</span>
               <span class="ph-events__meta">{{ e.allday ? 'All day' : timeLabel(toDate(e.start)) }}{{ e.location ? ' · ' + e.location : '' }}</span></span>
@@ -52,7 +52,7 @@
       <h2 id="ev-mail" class="ph-events__h">Mail<span v-if="mail.unread" class="ph-events__count" data-test="events-mail-count">{{ mail.unread }} unread</span></h2>
       <p v-if="mail.error" class="ph-events__none">{{ mail.error }}</p>
       <p v-else-if="!mail.items.length" class="ph-events__none">No unread mail.</p>
-      <button v-for="m in mail.items" :key="m.id" type="button" class="ph-events__row" data-test="events-mail" @click="go('mail')">
+      <button v-for="m in mail.items" :key="m.id" type="button" class="ph-events__row" data-test="events-mail" v-bind="of('mail', { kind: 'mail', ref: m.id }, m.subject || m.from || '(no subject)')" @click="go('mail')">
         <SectionTile :section="byId.mail" :size="32" />
         <span class="ph-events__main"><span class="ph-events__title">{{ m.from || '(no sender)' }}</span>
           <span class="ph-events__meta">{{ m.subject || '(no subject)' }}</span></span>
@@ -64,7 +64,7 @@
         <q-btn v-if="may('feeds', 'change')" flat dense no-caps size="sm" color="white" :label="editingFeeds ? 'Done' : 'Edit'" data-test="events-feeds-edit" @click="editingFeeds = !editingFeeds" /></h2>
       <p v-if="feedsError" class="ph-events__none">Could not load: {{ feedsError }}</p>
       <p v-else-if="!feedList.length" class="ph-events__none">{{ may('feeds', 'change') ? 'Paste a feed address below to add one.' : 'No feeds yet.' }}</p>
-      <button v-for="p in posts.slice(0, 6)" :key="p.link + p.title" type="button" class="ph-events__row" data-test="events-feed" @click="showPost(p); emit('open', 'feeds')">
+      <button v-for="p in posts.slice(0, 6)" :key="p.link + p.title" type="button" class="ph-events__row" data-test="events-feed" v-bind="of('feeds', { kind: 'post', ref: p.id }, p.title || '(no title)')" @click="showPost(p); emit('open', 'feeds')">
         <span class="ph-events__rss" aria-hidden="true"><q-icon name="sym_o_rss_feed" size="20px" /></span>
         <span class="ph-events__main"><span class="ph-events__title">{{ p.title || '(no title)' }}</span>
           <span class="ph-events__meta">{{ p.feed }}</span></span>
@@ -88,7 +88,7 @@
       <h2 id="ev-chats" class="ph-events__h">Chats</h2>
       <p v-if="chats.error" class="ph-events__none">{{ chats.error }}</p>
       <p v-else-if="!chats.items.length" class="ph-events__none">No messages yet.</p>
-      <button v-for="c in chats.items" :key="c.key" type="button" class="ph-events__row" data-test="events-chat" @click="go('chats')">
+      <button v-for="c in chats.items" :key="c.key" type="button" class="ph-events__row" data-test="events-chat" v-bind="ofChat(c)" @click="showChat(c)">
         <SectionTile :section="byId.chats" :size="32" />
         <span class="ph-events__main"><span class="ph-events__title">{{ c.name || c.number }}</span>
           <span class="ph-events__meta">{{ c.last_dir === 'out' ? 'You: ' : '' }}{{ c.last }}</span></span>
@@ -99,7 +99,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
+import { SHELL, type ShellSource } from '@etesian-design/shell'
 import type { CalendarEvent, MailItem, SmsConversation } from '../proto'
 import { sections } from '../nav'
 import { addDays, toDate, timeLabel, dayLabel, ymd } from '../dates'
@@ -109,6 +110,8 @@ import WeatherPlaceDialog from './WeatherPlaceDialog.vue'
 import { forecast, noPlace, weatherError, loadWeather, weatherIcon } from './weather'
 import { feedList, posts, feedErrors, feedsError, loadFeeds, addFeed, removeFeed, showPost, postTs } from './feeds'
 import { may, mine } from '../access'
+import { agents } from '../agents'
+import { REFUSED_SMS, wantedChat, type Dropped } from '../workspace'
 
 const props = defineProps({ now: { type: Date, required: true }, /** inside the Overview: fills its column, no shadow */ embedded: { type: Boolean, default: false } })
 const emit = defineEmits(['open', 'close', 'unread'])
@@ -176,6 +179,20 @@ async function load() {
   loading.value = false
 }
 function go(id: string) { emit('open', id) }
+function showChat(c: SmsConversation) { const id = agentChatOf(c)?.id; if (id) wantedChat.value = id; go('chats') }
+
+// in the Overview a row can be dragged onto the AI workspace (DesktopView.vue)
+const shell = inject(SHELL, undefined)
+const drag = (section: string, key: string, title: string, data: Dropped): ShellSource =>
+  shell?.source?.({ key: 'row:' + key, kind: 'thing', id: key, title, icon: byId[section].glyph, color: byId[section].color, data }) ?? {}
+const of = (section: string, item: { kind: 'event' | 'mail' | 'post'; ref: string }, title: string) => drag(section, item.kind + ' ' + item.ref, title, { items: [item] })
+const agentChatOf = (c: SmsConversation) => agents.chats.find((a) => 'agent-' + a.id === c.key)
+/** an agent's conversation stands for the agent, a group's for all of them */
+function ofChat(c: SmsConversation) {
+  const a = agentChatOf(c)
+  if (a?.workspace) return {}
+  return drag('chats', c.key, c.name || c.number, a ? { agents: a.members.filter((m) => !m.gone).map((m) => m.id) } : { no: REFUSED_SMS })
+}
 onMounted(load)
 watch(() => JSON.stringify(mine.access), load) // turned on or off while the panel is open
 </script>
@@ -189,8 +206,15 @@ watch(() => JSON.stringify(mine.access), load) // turned on or off while the pan
   font-family: var(--ph-font);
 }
 .x-shell-panel--events .ph-events { width: 100%; box-shadow: none; } /* the shell's panel sets the width: a narrower panel left a black strip beside it */
+/* in the Overview it stands on the Overview's own surface, which is light in the light mode */
+.ph-events.is-embedded, .is-embedded :is(.ph-events__now, .ph-events__mday, .ph-events__count) { color: var(--hd-c-fg); }
+.is-embedded .ph-events__mday.is-out { color: var(--hd-c-fg-secondary); }
+.is-embedded .ph-events__mday:is(.is-picked, :hover) { color: #fff; }
+.is-embedded :deep(.q-btn.text-white) { color: inherit !important; }
+.is-embedded .ph-events__h { border-bottom-color: var(--hd-c-divider); }
+.is-embedded .ph-events__row:is(:hover, :focus-visible) { background: var(--hd-c-pressed); }
 .ph-events__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--ph-s2); }
-.ph-events__day { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer;
+.ph-events__day { display: inline-flex; text-align: left; align-items: center; gap: 4px; margin: 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer;
   font: var(--hd-font-weight-light) var(--ph-text-title)/1.2 var(--ph-font-light); }
 .ph-events__now { display: flex; align-items: center; gap: var(--ph-s2); width: 100%; padding: var(--ph-s1) 0; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; text-align: left; }
 .ph-events__time { font: var(--hd-font-weight-light) 28px/1 var(--ph-font-light); margin-right: var(--ph-s2); }

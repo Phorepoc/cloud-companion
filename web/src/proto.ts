@@ -153,6 +153,7 @@ export interface AgentChat {
   speaker?: string; next?: string[]
   where: string[]
   points?: { kind: 'clear' | 'compact'; upto: number; agent?: string }[]
+  workspace?: boolean // the conversation of the AI workspace
 }
 /** GET /phe/agents/chats/{id}: one message (internal/store/agents.go AgentMsg). */
 export interface AgentMessage {
@@ -160,7 +161,25 @@ export interface AgentMessage {
   sender?: string; body: string; ts: number
   state?: 'writing' | 'failed' | 'stopped' | 'full'
   error?: string; via?: string
+  buttons?: AgentButton[]
 }
+/** What an agent prepared in the AI workspace. Nothing of it is saved: the calendar's form opens with it. */
+export interface AgentButton { button: string; app: 'calendar'; label: string; event: PreparedEvent }
+export interface PreparedEvent { title: string; start: string; end: string; allday: boolean; location?: string; notes?: string }
+/** GET /phe/agents/workspace: the AI workspace (internal/agents/workspace.go). */
+export interface Workspace {
+  on: boolean; can_be_on: boolean
+  chat?: AgentChat
+  items: WorkspaceItem[]
+  apps: SmartApp[]; offered: SmartApp[]
+}
+export interface WorkspaceItem { item: number; kind: 'event' | 'mail' | 'file' | 'post' | 'chat' | 'text'; name: string; source?: string; problem?: string }
+/** an app with a feature for agents: what it reads and prepares, in words */
+export interface SmartApp { app: string; title: string; reads: string; prepares: string }
+/** What a browser sends to put things in; `items`: things, `ref` as docs/agents.md has it. */
+export interface NewThings { agents?: string[]; items?: { kind: WorkspaceItem['kind']; ref?: string; text?: string }[]; apps?: string[] }
+/** GET /phe/agents/workspace/chats: a chat of a connected network that can be put in. */
+export interface NetworkChat { ref: string; name: string; source: string; last_ts: number }
 /** POST /phe/pair/code: a single-use pairing code (internal/webui/pair.go). `expires` is unix seconds. */
 export interface PairCodeInfo { code: string; expires: number; ttl: number; manage: boolean; access: Record<string, string>; fingerprint: string }
 

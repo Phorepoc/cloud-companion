@@ -13,7 +13,7 @@
       <q-btn v-if="chat" flat round icon="sym_o_more_vert" aria-label="More" data-test="agent-menu">
         <q-menu auto-close>
           <q-list style="min-width: 240px">
-            <q-item v-if="group || mine.manage" clickable data-test="agent-edit" @click="editing = true"><q-item-section>{{ group ? 'Name and agents' : 'Edit agent' }}</q-item-section></q-item>
+            <q-item v-if="group ? !chat.workspace : mine.manage" clickable data-test="agent-edit" @click="editing = true"><q-item-section>{{ group ? 'Name and agents' : 'Edit agent' }}</q-item-section></q-item>
             <q-item clickable :disable="busy" data-test="agent-compact" @click="run('compact')"><q-item-section>Compact<q-item-label caption>Sums up the older messages for {{ group ? 'the agents' : 'the agent' }}</q-item-label></q-item-section></q-item>
             <q-item clickable :disable="busy" data-test="agent-clear" @click="asking = 'clear'"><q-item-section>Clear<q-item-label caption>{{ group ? 'The agents forget' : 'The agent forgets' }}, you keep the messages</q-item-label></q-item-section></q-item>
             <q-item clickable data-test="agent-archive" @click="archive"><q-item-section>{{ chat.archived ? 'Take out of the archive' : 'Archive' }}</q-item-section></q-item>
@@ -38,6 +38,9 @@
             <span v-if="m.state !== 'writing'" class="ph-stamp">{{ when(m.ts) }}<template v-if="m.role === 'user' && m.sender"> · from {{ m.sender }}</template></span>
           </span>
           <span v-if="m.state && m.state !== 'writing' || m.error" class="ph-state" :class="{ 'is-failed': m.state === 'failed' || m.state === 'full' }" data-test="msg-status">{{ statusText(m) }}</span>
+          <span v-if="m.buttons?.length" class="ph-agent__acts">
+            <q-btn v-for="b in m.buttons" :key="b.button" outline no-caps color="primary" icon="sym_o_calendar_month" :label="b.label" data-test="agent-button" @click="openPrepared(b)" />
+          </span>
           <span v-if="canRetry(m, i)" class="ph-agent__acts">
             <template v-if="m.state === 'full'">
               <q-btn flat no-caps label="Compact" data-test="agent-full-compact" @click="run('compact')" />
@@ -62,7 +65,7 @@
     <ChatComposer ref="composer" v-model="text" test="agent" :sending="sending" :disable="!chat || !present.length" :stop="busy && !(group && text.trim())" @send="send" @stop="run('stop')" @back="emit('back')" />
 
     <AgentDialog v-if="chat && !group && mine.manage" v-model="editing" :agent="agentOf(chat.members[0]?.id)" />
-    <GroupDialog v-if="chat && group" v-model="editing" :chat="chat" />
+    <GroupDialog v-if="chat && group && !chat.workspace" v-model="editing" :chat="chat" />
     <q-dialog :model-value="!!asking" @update:model-value="(v: boolean) => { if (!v) asking = '' }">
       <q-card class="ph-agent__dialog" data-test="agent-confirm">
         <q-card-section v-if="asking === 'clear'"><h2>Clear?</h2><p>{{ group ? 'The agents forget' : `${chat?.name} forgets` }} what was said here so far. You can still read the messages, above a line.</p></q-card-section>
@@ -78,6 +81,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { HdAvatar, HdBusyIndicator } from '@etesian-design/vue'
 import AgentText from './AgentText'
 import AgentDialog from './AgentDialog.vue'
@@ -87,7 +91,8 @@ import { mine } from '../access'
 import { act, agentOf, agents, closeThread, deleteChat, older, openThread, pictureOf } from '../agents'
 import { LinkedText } from '../links'
 import { toast } from '../toast'
-import type { AgentChat, AgentMessage } from '../proto'
+import { prepared } from '../workspace'
+import type { AgentButton, AgentChat, AgentMessage } from '../proto'
 
 const props = defineProps<{ id: number }>() // one instance is one conversation: the page gives it a key
 const emit = defineEmits<{ back: []; gone: [] }>()
@@ -127,6 +132,10 @@ const statusText = (m: AgentMessage) => m.error || (m.state === 'stopped' ? 'Sto
 /** an answer can be tried again as long as nothing was written to the agents after it */
 const canRetry = (m: AgentMessage, i: number) => !busy.value && m.role === 'agent' && !!m.state && m.state !== 'writing'
   && present.value.some((p) => p.id === m.sender) && !thread.messages.slice(i + 1).some((x) => x.role === 'user')
+
+/** what an agent prepared opens in the calendar's own form; it is saved there, or not */
+const router = useRouter()
+function openPrepared(b: AgentButton) { prepared.value = { ...b.event }; void router.push('/calendar') }
 
 type Point = NonNullable<AgentChat['points']>[number]
 const linesAfter = (id: number, next?: number) => (chat.value?.points || []).filter((p) => p.upto >= id && (next === undefined || p.upto < next))
@@ -204,17 +213,4 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', seen); 
 .ph-agent__names { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 11px; border-top: 1px solid var(--hd-c-divider); }
 .ph-agent__dialog { width: min(94vw, 480px); }
 .ph-bubble.is-said { white-space: normal; }
-.ph-bubble :deep(.ph-said) { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.ph-bubble :deep(.ph-said p) { margin: 0; white-space: pre-wrap; }
-.ph-bubble :deep(.ph-said__h), .ph-bubble :deep(.ph-said th) { font-weight: 700; }
-.ph-bubble :deep(.ph-said__li) { display: flex; gap: 8px; }
-.ph-bubble :deep(.ph-said__li + .ph-said__li) { margin-top: -4px; }
-.ph-bubble :deep(.ph-said__li > :first-child) { flex: none; min-width: 1em; }
-.ph-bubble :deep(.ph-said__li > :last-child) { min-width: 0; }
-.ph-bubble :deep(.ph-said pre) { margin: 0; padding: 8px; overflow-x: auto; border-radius: 8px; background: var(--hd-c-pressed); font: 400 var(--hd-font-size-small)/1.4 var(--ph-font-mono); white-space: pre; }
-.ph-bubble :deep(.ph-said code) { font-family: var(--ph-font-mono); font-size: .92em; }
-.ph-bubble :deep(.ph-said hr) { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--hd-c-divider); }
-.ph-bubble :deep(.ph-said__table) { overflow-x: auto; }
-.ph-bubble :deep(.ph-said table) { border-collapse: collapse; }
-.ph-bubble :deep(.ph-said :is(th, td)) { padding: 4px 8px; border-bottom: 1px solid var(--hd-c-divider); text-align: left; vertical-align: top; }
 </style>

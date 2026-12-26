@@ -20,7 +20,7 @@
           <p v-for="p in problems" :key="p.service" class="ph-small ph-muted" data-test="agent-problem">{{ p.service }} did not say which models it has.</p>
           <p v-if="where" class="ph-small ph-muted" data-test="agent-runs"><q-icon :name="where === 'On this server' ? 'sym_o_dns' : 'sym_o_cloud'" size="18px" aria-hidden="true" /> Where it runs: <b>{{ where }}</b>.
             <template v-if="where !== 'On this server'"> What you write to it goes there<template v-if="agent && agent.where && agent.where !== where">, with what it remembers of your conversation so far</template>.</template></p>
-          <p class="ph-small ph-muted">It has the conversation with you and nothing else: it can't read your mail or files, look things up or do anything.</p>
+          <p class="ph-small ph-muted">It has the conversation with you and nothing else: it can't read your mail or files, look things up or do anything. In the AI workspace it also reads what you put there.</p>
           <div>
             <HdCheckBox v-model="form.compact" label="Compact automatically" data-test="agent-compact-auto" />
             <p class="ph-small ph-muted ph-agentd__sub">When a conversation gets long, its older messages are summed up for the agent. You keep all messages.</p>

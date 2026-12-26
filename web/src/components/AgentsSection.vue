@@ -21,6 +21,13 @@
     <p v-else-if="agents.loaded && !agents.error" class="ph-muted" data-test="agents-empty">No agents yet.</p>
     <div class="ph-agents__acts"><HdButton data-test="agent-add" @click="edited = undefined; editing = true">Add an agent</HdButton></div>
 
+    <div v-if="agents.list.length" class="ph-agents__space" data-test="ai-workspace">
+      <div class="ph-agents__main"><div class="ph-agents__title">AI workspace</div>
+        <p class="ph-small ph-muted">One more workspace in the desktop's Overview. Drag agents, windows, events and mail onto it, and ask about them. The agents read what is in it and nothing else, and what they prepare is saved by you, or not. Turning it off takes everything out.</p></div>
+      <HdSwitch :model-value="agents.workspace.on" :disabled="turning" aria-label="AI workspace" data-test="ai-workspace-on" @update:model-value="turn" />
+    </div>
+    <p v-if="spaceError" class="ph-agents__err" role="alert">{{ spaceError }}</p>
+
     <AgentDialog v-model="editing" :agent="edited" />
     <q-dialog :model-value="!!asking" @update:model-value="(v: boolean) => { if (!v && !busy) asking = null }">
       <q-card class="ph-agents__dialog" data-test="agent-confirm">
@@ -37,10 +44,11 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { HdAvatar, HdButton } from '@etesian-design/vue'
+import { HdAvatar, HdButton, HdSwitch } from '@etesian-design/vue'
 import AgentDialog from './AgentDialog.vue'
 import { agents, deleteAgent, followAgents } from '../agents'
 import { toast } from '../toast'
+import { turnOn } from '../workspace'
 import type { Agent } from '../proto'
 
 const editing = ref(false)
@@ -49,6 +57,13 @@ const asking = ref<Agent | null>(null)
 const busy = ref(false)
 const error = ref('')
 onMounted(followAgents)
+
+const turning = ref(false)
+const spaceError = ref('')
+async function turn(on: boolean) {
+  turning.value = true; spaceError.value = ''
+  try { await turnOn(on) } catch (e) { spaceError.value = (e as Error).message } finally { turning.value = false }
+}
 
 async function remove() {
   if (!asking.value || busy.value) return
@@ -64,6 +79,8 @@ async function remove() {
 .ph-agents__title { font: 400 var(--hd-font-size-large)/1.25 var(--hd-font-family-light); overflow-wrap: anywhere; }
 .ph-agents__main .ph-small { overflow-wrap: anywhere; }
 .ph-agents__acts { display: flex; margin-top: var(--ph-s3); }
+.ph-agents__space { display: flex; align-items: center; gap: 16px; margin-top: var(--ph-s3); padding: 12px 12px 0; border-top: 1px solid var(--hd-c-divider); }
+.ph-agents__space p { margin: 4px 0 0; }
 .ph-agents__dialog { width: min(94vw, 560px); }
 .ph-agents__err { color: var(--ph-negative); margin: 0; }
 </style>

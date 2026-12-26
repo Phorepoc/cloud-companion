@@ -66,7 +66,7 @@
               </template>
               <span v-else-if="msg.picsleft" class="ph-small ph-muted" data-test="mail-pics-left">{{ msg.picsleft === 1 ? 'One picture could not be shown.' : msg.picsleft + ' pictures could not be shown.' }}</span>
             </div>
-            <iframe v-if="formatted && msg.safe" class="ph-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" :srcdoc="frameDoc" title="Message, formatted" data-test="mail-frame"></iframe>
+            <iframe v-if="formatted && msg.safe" class="ph-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" :srcdoc="frameDoc" title="Message, formatted" :data-text="msg.text" data-test="mail-frame"></iframe>
             <pre v-else class="ph-body" data-test="mail-view-body">{{ msg.text }}</pre>
             <ul v-if="msg.files && msg.files.length" class="ph-mail__files" aria-label="Attached files" data-test="mail-files">
               <li v-for="f in msg.files" :key="f.id">

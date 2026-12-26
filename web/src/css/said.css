@@ -1,0 +1,16 @@
+/* Copyright The Phorepoc Authors
+   SPDX-License-Identifier: AGPL-3.0-only */
+/* an agent's words (components/AgentText.ts), in Chats and in the AI workspace */
+.ph-said { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ph-said p { margin: 0; white-space: pre-wrap; }
+.ph-said__h, .ph-said th { font-weight: 700; }
+.ph-said__li { display: flex; gap: 8px; }
+.ph-said__li + .ph-said__li { margin-top: -4px; }
+.ph-said__li > :first-child { flex: none; min-width: 1em; }
+.ph-said__li > :last-child { min-width: 0; }
+.ph-said pre { margin: 0; padding: 8px; overflow-x: auto; border-radius: 8px; background: var(--hd-c-pressed); font: 400 var(--hd-font-size-small)/1.4 var(--ph-font-mono); white-space: pre; }
+.ph-said code { font-family: var(--ph-font-mono); font-size: .92em; }
+.ph-said hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--hd-c-divider); }
+.ph-said__table { overflow-x: auto; }
+.ph-said table { border-collapse: collapse; }
+.ph-said :is(th, td) { padding: 4px 8px; border-bottom: 1px solid var(--hd-c-divider); text-align: left; vertical-align: top; }

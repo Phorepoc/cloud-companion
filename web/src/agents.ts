@@ -7,7 +7,9 @@
 import { reactive, watch } from 'vue'
 import { may, mine } from './access'
 import { apiCall, follow } from './cloud'
-import type { Agent, AgentChat, AgentMessage, AgentModel } from './proto'
+import type { Agent, AgentChat, AgentMessage, AgentModel, Workspace } from './proto'
+
+const noWorkspace = (): Workspace => ({ on: false, can_be_on: false, items: [], apps: [], offered: [] })
 
 export const agents = reactive({
   loaded: false,
@@ -15,6 +17,7 @@ export const agents = reactive({
   list: [] as Agent[],
   logins: [] as string[], // the phone logins there are; a device that can manage is told
   chats: [] as AgentChat[],
+  workspace: noWorkspace(),
 })
 
 /** One open conversation. */
@@ -27,7 +30,8 @@ export interface Thread {
   error: string
 }
 type Event = { kind: string; data: Record<string, unknown> }
-const open = new Map<number, { t: Thread; missed: Event[] | null; again: boolean }>() // missed: the events since a request was sent
+// missed: the events since a request was sent; by: how many places show it (Chats, and the AI workspace)
+const open = new Map<number, { t: Thread; missed: Event[] | null; again: boolean; by: number }>()
 
 let following = false
 /** Reads the agents and conversations, and keeps them up to date from then on. */
@@ -47,9 +51,9 @@ async function load() {
   since = []
   try {
     const ai = may('ai') // a device that only manages sees the agents, not what is said to them
-    const [a, c] = await Promise.all([ai || mine.manage ? apiCall('GET', '/phe/agents') : { agents: [] }, ai ? apiCall('GET', '/phe/agents/chats') : { chats: [] }])
+    const [a, c, w] = await Promise.all([ai || mine.manage ? apiCall('GET', '/phe/agents') : { agents: [] }, ai ? apiCall('GET', '/phe/agents/chats') : { chats: [] }, ai ? apiCall('GET', '/phe/agents/workspace') : noWorkspace()])
     if (t !== ticket) return // a newer one is on its way
-    agents.list = a.agents; agents.logins = a.logins || []; agents.chats = c.chats
+    agents.list = a.agents; agents.logins = a.logins || []; agents.chats = c.chats; agents.workspace = w
     for (const f of since) f()
     agents.error = ''
   } catch (e) { if (t === ticket) agents.error = (e as Error).message } finally { if (t === ticket) agents.loaded = true }
@@ -60,6 +64,7 @@ function change(f: () => void) { f(); since.push(f) }
 
 function on(kind: string, data: Record<string, unknown>) {
   if (kind === 'changed') { void load(); return }
+  if (kind === 'workspace') { change(() => { agents.workspace = data.workspace as Workspace }); return }
   if (kind === 'chat') {
     const c = data.chat as AgentChat
     change(() => {
@@ -124,12 +129,17 @@ async function loadThread(id: number) {
 
 /** The conversation, read and kept up to date until closeThread. */
 export function openThread(id: number): Thread {
+  const there = open.get(id)
+  if (there && !there.t.deleted) { there.by++; return there.t }
   const t: Thread = reactive({ id, messages: [], more: false, loaded: false, deleted: false, error: '' })
-  open.set(id, { t, missed: null, again: false })
+  open.set(id, { t, missed: null, again: false, by: 1 })
   void loadThread(id)
   return t
 }
-export function closeThread(t: Thread) { if (open.get(t.id)?.t === t) open.delete(t.id) }
+export function closeThread(t: Thread) {
+  const o = open.get(t.id)
+  if (o?.t === t && !--o.by) open.delete(t.id)
+}
 
 /** Reads the messages before those that are shown. */
 export async function older(t: Thread) {
