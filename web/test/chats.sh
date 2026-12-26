@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Chats page with a fake phone (Docker, repo root): own compose project (phepk4), fresh volume. Screenshots: web/test/out/chats-*.png
 set -eu
+export PHECLOUD_LINK_LISTS=http://localhost:8099 # chats.ts serves them, beside the server
 ROOT=$(pwd); OUT=$ROOT/web/test/out; mkdir -p "$OUT"
 DC="docker compose -p phepk4 -f docker-compose.yml -f docker-compose.build.yml -f web/test/compose.passkey.yml"
 $DC down -v >/dev/null 2>&1 || true

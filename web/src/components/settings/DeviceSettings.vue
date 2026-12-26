@@ -67,6 +67,8 @@
       <p v-if="error" class="ph-error" role="alert" data-test="security-error"><q-icon name="sym_o_error" size="20px" aria-hidden="true" /> {{ error }}</p>
     </section>
 
+    <LinkListSettings v-if="part === 'security' && mine.manage" />
+
     <q-dialog :model-value="!!askRemove" @update:model-value="askRemove = null">
       <q-card class="ph-dialog" data-test="remove-dialog">
         <q-card-section>
@@ -124,6 +126,7 @@ import PairNewDevice from '../PairNewDevice.vue'
 import WeatherSettings from '../WeatherSettings.vue'
 import PasswordSettings from './PasswordSettings.vue'
 import TwoStepSettings from './TwoStepSettings.vue'
+import LinkListSettings from './LinkListSettings.vue'
 
 const router = useRouter()
 const choice = ref(theme.value)

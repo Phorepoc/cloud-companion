@@ -6,6 +6,7 @@
 #   HUB_ENV_FILE=<the hub's deploy/hub/.env.phecloud> HUB_NETWORK=phehub_default sh web/test/hubstep.sh
 # Starts the server image with the hub overlay (web/test/compose.hub.yml) and runs web/test/hub.ts with Playwright.
 set -eu
+export PHECLOUD_LINK_LISTS=off # nothing is fetched from outside
 ROOT=$(pwd)
 OUT=$ROOT/web/test/out
 mkdir -p "$OUT"

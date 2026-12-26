@@ -257,6 +257,7 @@ You configure Cloud Companion with environment variables in `docker-compose.yml`
 | `PHECLOUD_ANDROID_SECRET` | Turns on the Android stream. See [Android](docs/android.md). |
 | `PHECLOUD_CATALOGUE_DIR`, `PHECLOUD_CATALOGUE_MAX_FILE` | Folder for uploaded and kept installation files, and the largest file size in bytes. Default folder: `/data/catalogue`. See [Catalogue](docs/catalogue.md). |
 | `PHECLOUD_PORTAINER_URL`, `PHECLOUD_PORTAINER_TOKEN` | A Portainer server for **Settings → Services**. See [Services and Portainer](docs/portainer.md). |
+| `PHECLOUD_LINK_LISTS` | Another address to download the lists of harmful sites from, or `off`. See [Links in messages](docs/links.md). |
 | `PHECLOUD_AI_OLLAMA_URL`, `PHECLOUD_AI_URL`, `PHECLOUD_AI_KIND`, `PHECLOUD_AI_PUBLIC_URL` | An Ollama for the AI gateway; an Open WebUI or Ollama of your own for paired phones. See [AI](docs/ai.md). |
 | `PHECLOUD_FILES_DIR` | Folder for Files and the Music library: your files, for every device with **Files** in its list. Public share links are served at `/s/<token>`. Default: `/data/files`. |
 

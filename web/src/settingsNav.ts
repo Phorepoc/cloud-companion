@@ -30,7 +30,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     { id: 'backups', title: 'Backups', icon: 'save', color: '#0B7A75', subtitle: 'Nightly backups of your data' },
     { id: 'catalogue', title: 'Catalogue', icon: 'bag', color: '#1C51AF', subtitle: 'Apps and services' },
     { id: 'weather', title: 'Weather', icon: 'location', color: '#0A9BD8', subtitle: 'Default location' },
-    { id: 'security', title: 'Security', icon: 'lock', color: '#6A6A6A', subtitle: 'Password, two-step verification, passkeys' },
+    { id: 'security', title: 'Security', icon: 'lock', color: '#6A6A6A', subtitle: 'Password, passkeys, and links that may be harmful' },
   ] },
 ]
 export const settingsPageIds = SETTINGS_GROUPS.flatMap((g) => g.pages.map((p) => p.id))

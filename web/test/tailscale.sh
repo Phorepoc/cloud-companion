@@ -4,6 +4,7 @@
 # stand-in that answers as Tailscale's command line does, from the files the test writes in /fake: no Tailscale, no account and no
 # containers of its own (fake-docker). (Docker; repo root)
 set -eu
+export PHECLOUD_LINK_LISTS=off # nothing is fetched from outside
 ROOT=$(pwd); OUT=$ROOT/web/test/out; mkdir -p "$OUT"; W=$(mktemp -d)
 CODE=Q7XK-M3PD-T9RW-B2HF
 trap 'docker rm -f -v phe-ts-cloud phe-ts-host >/dev/null 2>&1; docker volume rm phe-ts-sock >/dev/null 2>&1; docker run --rm -v "$W":/w alpine:3.22 rm -rf /w/state /w/fake; rm -rf "$W"' EXIT

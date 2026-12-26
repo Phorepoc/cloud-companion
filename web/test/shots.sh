@@ -6,6 +6,7 @@
 # Starts the server image as built (use `docker compose build` first for the "after" set), pairs four fresh browsers (phone and
 # desktop, light and dark) and writes web/test/screenshots/<label>/*.png.
 set -eu
+export PHECLOUD_LINK_LISTS=off # nothing is fetched from outside
 ROOT=$(pwd)
 LABEL=${1:-after}
 ROUTES=${2:-pair,browse,devices,settings}

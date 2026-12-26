@@ -3,6 +3,7 @@
 # Bring up the throwaway hub (project phetest: phe-stalwart-t + phe-cloud-t) from a private copy of the repo in ~/phecloud-spike/hubtest
 # (so its .env files never touch another stack). Usage: sh web/test/hubtest-up.sh up|down   (run from a repo checkout)
 set -eu
+export PHECLOUD_LINK_LISTS=off # nothing is fetched from outside
 SRC=$(pwd); T=${HUBTEST_DIR:-$HOME/phecloud-spike/hubtest}
 DC="docker compose -p phetest -f docker-compose.yml -f docker-compose.build.yml -f web/test/compose.hubtest.yml"
 case "${1:-up}" in

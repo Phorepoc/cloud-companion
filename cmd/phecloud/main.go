@@ -12,7 +12,8 @@
 //	phecloud sip add <name>     a SIP login for a phone (prints its password once); sip list, sip rm <name> (docs/messaging.md)
 //
 // Environment: PHECLOUD_DB (sqlite path), PHECLOUD_LISTEN (:7400), PHECLOUD_MAX_PAGE_H (a phone page's height cap in px, 8192),
-// PHECLOUD_SIP_LISTEN (the SIP front, e.g. :5060; off when unset).
+// PHECLOUD_SIP_LISTEN (the SIP front, e.g. :5060; off when unset), PHECLOUD_LINK_LISTS (another address to fetch the lists of harmful
+// sites from, or "off"; docs/links.md).
 package main
 
 import (

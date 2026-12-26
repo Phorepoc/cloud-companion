@@ -6,6 +6,7 @@
 //   BASE=http://localhost:8080 CODES=<managing>,<plain> OUT=/out node --experimental-strip-types chats.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
@@ -66,6 +67,8 @@ step('conversation by number: 3 messages in one thread (+49 and 0171 spellings m
 // a link opens only after the question, and leads where the question says
 await sync({ messages: [{ id: 'link-1', number: '+49 171 5550100', dir: 'in', body: 'Look (https://bank.example.org@evil.example.com/a_b?c=1), or www.b\u00fccher.example.org.\nfile:///etc/passwd', ts: now - 190 }] })
 await owner.waitForFunction(() => document.querySelectorAll('[data-test=msg] .ph-link').length === 2)
+// the lists of harmful sites, which the server fetches when it is asked for the first time
+const lists = createServer((q, res) => res.end(q.url === '/hagezi.txt' ? '# a list\nexample.com\n' : q.url === '/phishing.txt' ? 'evil.example.com\n' : '')).listen(8099)
 let opened = 0
 await owner.context().route(/example\.(com|org)/, (r) => { opened++; return r.fulfill({ contentType: 'text/html', body: 'there' }) })
 const links = owner.locator('[data-test=msg] .ph-link')
@@ -76,6 +79,7 @@ await links.nth(1).focus()
 await owner.keyboard.press('Enter')
 await owner.locator('[data-test=link-site]', { hasText: /^www\.xn--bcher-kva\.example\.org$/ }).waitFor()
 assert.equal(await owner.locator('[data-test=link-why]').count(), 0, 'letters of a language are nothing bad')
+await owner.locator('[data-test=link-look]').waitFor({ state: 'detached' }) // there was no list to look in yet, and nothing is said of it
 await shots('link')
 await owner.locator('.q-dialog:focus-within').waitFor({ state: 'attached' })
 await owner.keyboard.press('Enter') // Cancel has the keyboard
@@ -83,13 +87,28 @@ await owner.locator('[data-test=link-dialog]').waitFor({ state: 'detached' })
 assert.equal(opened, 0, 'nothing opened without a yes')
 await links.first().click()
 await owner.locator('[data-test=link-site]', { hasText: /^evil\.example\.com$/ }).waitFor()
-await owner.locator('[data-test=link-dialog]', { hasText: 'Be careful with this link' }).waitFor()
+for (let i = 0; !await owner.locator('[data-test=link-listed]').count(); i++) { // until the lists are there
+  assert(i < 20, 'the lists never came')
+  await owner.waitForTimeout(500)
+  await owner.locator('[data-test=link-cancel]').click()
+  await links.first().click()
+  await owner.locator('[data-test=link-look]').waitFor({ state: 'detached' })
+}
+assert.equal(await owner.locator('[data-test=link-listed]').textContent(), 'This site is on a list of harmful sites: HaGeZi Threat Intelligence Feeds and Phishing.Database.')
+await owner.locator('[data-test=link-dialog]', { hasText: 'This link may be harmful' }).waitFor()
+assert.match((await owner.locator('[data-test=link-open]').textContent())!, /Open anyway/)
 assert.deepEqual(await owner.locator('[data-test=link-why]').allTextContents(), ['It begins with “bank.example.org”, but it does not lead there.'])
 await shots('link-careful')
 const [tab] = await Promise.all([owner.context().waitForEvent('page'), owner.locator('[data-test=link-open]').click()])
 await tab.waitForURL('https://bank.example.org@evil.example.com/a_b?c=1')
 assert.equal(await tab.evaluate(() => window.opener), null)
 await tab.close()
+await owner.locator('[data-test=link-dialog]').waitFor({ state: 'detached' })
+await links.nth(1).click()
+await owner.locator('[data-test=link-look]', { hasText: 'is not on the lists of harmful sites' }).waitFor()
+await owner.locator('[data-test=link-dialog]', { hasText: 'Open this link?' }).waitFor()
+await shots('link-clear')
+await owner.keyboard.press('Escape')
 await owner.locator('[data-test=link-dialog]').waitFor({ state: 'detached' })
 step('a link asks first, says the site it really leads to, and what looks wrong with it')
 
@@ -179,6 +198,18 @@ await owner.unroute(/\/sms\/thread\?key=.*5550199/)
 // the newest message is in view when a conversation opens
 assert.ok(await owner.evaluate(() => { const l = document.querySelector('.ph-msgs')!; return l.scrollHeight - l.scrollTop - l.clientHeight < 40 }), 'scrolled to the newest message')
 step('a slow conversation does not replace the one opened after it; the newest message is in view')
+
+// the lists can be turned off, for all devices
+await owner.goto(BASE + '/#/settings/security')
+await owner.locator('[data-test=link-list]', { hasText: /Phishing\.Database\s*1 sites?, checked/ }).waitFor()
+assert.equal(await owner.locator('[data-test=link-list]').count(), 2)
+await owner.locator('[data-test=link-lists]').scrollIntoViewIfNeeded()
+await shots('link-lists')
+await owner.locator('[data-test=link-lists-on]').click()
+await owner.locator('[data-test=link-list]').first().waitFor({ state: 'detached' })
+assert.equal((await owner.evaluate(() => fetch('/phe/linkcheck').then((r) => r.status))), 403, 'only paired devices ask')
+step('the lists of harmful sites are shown in Settings, and can be turned off')
+lists.close()
 assert.deepEqual(log, [], 'page errors: ' + log.join('; '))
 await browser.close()
 console.log('CHATS PASS')

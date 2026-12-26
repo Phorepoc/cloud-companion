@@ -4,6 +4,7 @@
 # to a restic REST server, then is thrown away; board B, new, restores from the server on its setup page.
 # (Docker, privileged; repo root)
 set -eu
+export PHECLOUD_LINK_LISTS=off # nothing is fetched from outside
 ROOT=$(pwd); OUT=$ROOT/web/test/out; mkdir -p "$OUT"; W=$(mktemp -d)
 # the board writes as root in $W: removed from a container
 trap 'docker rm -f -v phe-board phe-rest >/dev/null 2>&1; docker network rm phe-bk >/dev/null 2>&1; docker run --rm -v "$W":/w alpine:3.22 rm -rf /w/cloud /w/state; rm -rf "$W"' EXIT

@@ -23,6 +23,7 @@ import (
 	"github.com/phorepoc/cloud-companion/internal/connectors"
 	"github.com/phorepoc/cloud-companion/internal/dlna"
 	"github.com/phorepoc/cloud-companion/internal/feeds"
+	"github.com/phorepoc/cloud-companion/internal/linkcheck"
 	"github.com/phorepoc/cloud-companion/internal/news"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 	"github.com/phorepoc/cloud-companion/internal/server"
@@ -130,6 +131,9 @@ func routes(s *server.Server, m *connectors.Manager, cat *catalogue.Manager) *ro
 	(&newsAPI{st: s.Store, n: nw}).routes(mux)
 	ag.gone = nw.AgentGone
 	go nw.Run(context.Background())
+	lc := linkcheck.New(s.Store, filepath.Join(envOr("PHECLOUD_TLSDIR", "/data"), "linklists"), os.Getenv("PHECLOUD_LINK_LISTS"), s.Log)
+	linkcheckRoutes(mux, lc)
+	go lc.Run(context.Background())
 	if s.Chat != nil {
 		s.Chat.Add(&agents.Conn{E: engine})
 	}

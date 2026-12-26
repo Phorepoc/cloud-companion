@@ -3,6 +3,7 @@
 # Settings → Features on a board: the host manager (phehost) in its own Docker daemon starts Cloud Companion with its socket, and
 # the owner switches Signal on and off in the web app; the containers are checked in between (Docker, privileged; repo root)
 set -eu
+export PHECLOUD_LINK_LISTS=off # nothing is fetched from outside
 ROOT=$(pwd); OUT=$ROOT/web/test/out; mkdir -p "$OUT"; W=$(mktemp -d)
 trap 'docker rm -f -v phe-board >/dev/null 2>&1; docker run --rm -v "$W":/w alpine:3.22 sh -c "rm -rf /w/* /w/.[!.]*" >/dev/null 2>&1; rm -rf "$W"' EXIT
 [ -n "${PHE_UP:-}" ] || docker build -q -t phe-cloud:dev . >/dev/null

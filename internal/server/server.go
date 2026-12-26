@@ -34,7 +34,8 @@ import (
 // "chatpage": a chat is read from its end and further back, and the chat connections are listed (chat.go).
 // "agents": the owner's agents and the conversations with them (GET /phe/agents, topic "agents"; docs/agents.md).
 // "newssummary": an agent sums up the feeds (GET /phe/feeds/summary, event feeds/summary; docs/feeds.md).
-var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage", "access", "agents", "newssummary"}
+// "linkcheck": whether a link's site is on a list of harmful ones (POST /phe/linkcheck/check; docs/links.md).
+var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage", "access", "agents", "newssummary", "linkcheck"}
 
 type Server struct {
 	Store   *store.Store

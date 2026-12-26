@@ -43,6 +43,9 @@ services:
       PHECLOUD_XMPP_LISTEN: ${PHECLOUD_XMPP_LISTEN:-} # the XMPP front, e.g. ":5222" (docs/messaging.md); off when empty
       # the very first owner's code, instead of the generated one in `docker logs phe-cloud` (12+ letters/digits/-/_); works once, ignored after the first owner exists
       # PHECLOUD_FIRST_OWNER_CODE: ${PHECLOUD_FIRST_OWNER_CODE:-}
+      # the lists of harmful sites that links are looked up in (docs/links.md): empty = from their own pages; an address = <address>/hagezi.txt and
+      # <address>/phishing.txt; "off" = this server never fetches any
+      PHECLOUD_LINK_LISTS: ${PHECLOUD_LINK_LISTS:-}
       PHECLOUD_CATALOGUE_LIBRARY: /library
       PHECLOUD_CATALOGUE_SCAN_INTERVAL: ${PHECLOUD_CATALOGUE_SCAN_INTERVAL:-900}   # seconds between automatic rescans; 0 = only when you press Rescan
       # Settings, Services: a Portainer of your own (docs/portainer.md); empty = set it in the web app, or docker-compose.portainer.yml

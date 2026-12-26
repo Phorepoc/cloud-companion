@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # phecloud behind Traefik (Docker, repo root): project phepk3, only Traefik (172.31.77.10) is a trusted proxy. Screenshot: web/test/out/proxy-traefik.png
 set -eu
+export PHECLOUD_LINK_LISTS=off # nothing is fetched from outside
 ROOT=$(pwd); OUT=$ROOT/web/test/out; mkdir -p "$OUT"
 DC="docker compose -p phepk3 -f docker-compose.yml -f docker-compose.build.yml -f web/test/compose.traefik.yml"
 $DC down -v >/dev/null 2>&1 || true

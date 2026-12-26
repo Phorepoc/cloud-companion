@@ -47,7 +47,7 @@ func newAccessRig(t *testing.T, neko, bridge string) *accessRig {
 	t.Helper()
 	dir := t.TempDir()
 	for k, v := range map[string]string{"PHECLOUD_BROWSER_URL": neko, "PHECLOUD_BROWSER_PASSWORD": "p", "PHECLOUD_BROWSER_SECRET": "browsersecret",
-		"PHECLOUD_ANDROID_SECRET": "androidsecret", "PHECLOUD_ANDROID_BRIDGE": bridge, "PHECLOUD_FILES_DIR": filepath.Join(dir, "files"), "PHECLOUD_TLSDIR": dir} {
+		"PHECLOUD_ANDROID_SECRET": "androidsecret", "PHECLOUD_ANDROID_BRIDGE": bridge, "PHECLOUD_FILES_DIR": filepath.Join(dir, "files"), "PHECLOUD_TLSDIR": dir, "PHECLOUD_LINK_LISTS": "off"} {
 		t.Setenv(k, v)
 	}
 	os.MkdirAll(filepath.Join(dir, "files"), 0o755)

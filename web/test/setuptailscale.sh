@@ -5,6 +5,7 @@
 # manager's docker is a stand-in (fake-docker): no Tailscale and no account; a second Caddy stands in for the Tailscale address.
 # The manager is started again when the test cuts its power. (Docker; repo root)
 set -eu
+export PHECLOUD_LINK_LISTS=off # nothing is fetched from outside
 ROOT=$(pwd); OUT=$ROOT/web/test/out; mkdir -p "$OUT"; W=$(mktemp -d)
 trap 'docker rm -f -v phe-sts-host phe-sts-caddy phe-sts-tailnet phe-sts-cloud phe-sts-net >/dev/null 2>&1; docker volume rm phe-sts-sock >/dev/null 2>&1; docker run --rm -v "$W":/w alpine:3.22 rm -rf /w/state /w/fake /w/caddy; rm -rf "$W"' EXIT
 [ -n "${PHE_UP:-}" ] || docker build -q -t phe-cloud:dev . >/dev/null

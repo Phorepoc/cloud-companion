@@ -3,3 +3,5 @@ services:
   phecloud:
     container_name: phe-cloud-pk
     ports: !override []
+    environment:
+      PHECLOUD_LINK_LISTS: ${PHECLOUD_LINK_LISTS:-off} # nothing is fetched from outside

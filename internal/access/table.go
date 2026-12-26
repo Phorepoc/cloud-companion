@@ -128,6 +128,10 @@ var Routes = map[string]Need{
 	"PUT /phe/prefs/{key}":    paired,
 	"GET /phe/weather":        paired,
 	"GET /phe/weather/places": paired,
+	// whether a link's site is on a list of harmful ones
+	"GET /phe/linkcheck":        paired,
+	"POST /phe/linkcheck/check": paired,
+	"PUT /phe/linkcheck":        manager,
 
 	// text messages
 	"/sms/sync":          data(SMS, Read), // a phone's own texts, and those that wait for it to send
