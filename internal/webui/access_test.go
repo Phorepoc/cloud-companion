@@ -335,6 +335,61 @@ func TestARunningDownloadIsCut(t *testing.T) {
 	}
 }
 
+// An agent's answer goes on after its request: it ends when the device that asked may no longer use the AI models.
+func TestARunningAnswerIsCut(t *testing.T) {
+	asked := make(chan struct{}, 9)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/models") {
+			io.WriteString(w, `{"data":[{"id":"small"}]}`)
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/chat/completions") {
+			http.NotFound(w, r)
+			return
+		}
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"content":"The first words"}}]}`+"\n\n")
+		w.(http.Flusher).Flush()
+		asked <- struct{}{}
+		<-r.Context().Done()
+	}))
+	defer up.Close()
+	t.Setenv("PHECLOUD_AI_OLLAMA_URL", up.URL)
+	r := newAccessRig(t, "http://127.0.0.1:1", "http://127.0.0.1:1")
+	owner := r.device(access.Everything())
+	_, a := owner.call(t, "POST", "/phe/agents", map[string]any{"name": "Ada", "model": "local/small"})
+	_, j := owner.call(t, "POST", "/phe/agents/chats", map[string]any{"agent": a["id"]})
+	c := fmt.Sprintf("/phe/agents/chats/%v", j["id"])
+	for _, how := range []string{"off", "signed out", "by another process"} {
+		d := r.device(may(false, "ai", "on"))
+		if code, j := d.call(t, "POST", c+"/send", map[string]any{"text": "Hello"}); code != 200 {
+			t.Fatalf("%d %v", code, j)
+		}
+		<-asked
+		var err error
+		switch how {
+		case "off":
+			err = r.srv.SetAccess(d.id, may(false, "mail", "read"))
+		case "signed out":
+			err = r.srv.Revoke(d.id)
+		default: // `phecloud revoke`: seen within a few seconds
+			err = r.st.Revoke(d.id)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m store.AgentMsg
+		until(t, how+": the answer ends", func() bool {
+			m = r.st.AgentMsgsBefore(int64(j["id"].(float64)), 0, 1)[0]
+			return m.State != store.StateWriting && len(r.srv.Live.Who()) == 0
+		})
+		if m.State != store.StateStopped || !strings.Contains(m.Error, "has no access to it now") {
+			t.Errorf("%s: %+v", how, m)
+		}
+	}
+}
+
 func TestARunningUploadIsCutAndNotKept(t *testing.T) {
 	r := newAccessRig(t, "http://127.0.0.1:1", "http://127.0.0.1:1")
 	d := r.device(may(false, "files", "change"))

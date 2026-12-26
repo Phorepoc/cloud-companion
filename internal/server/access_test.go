@@ -403,6 +403,10 @@ func TestEventsGoByTheList(t *testing.T) {
 		r.srv.Publish("", topic, "test", nil)
 		r.srv.PublishOthers("x", topic, "test", nil)
 		r.srv.publishExcept(nil, topic, "test", nil)
+		if topic == "agents" { // the one that goes this way
+			r.srv.PublishInOrder(topic, "test", nil)
+			eventually(t, "in order", func() bool { return told(yes) == 4 })
+		}
 		if told(yes) == 0 || told(no) != 0 {
 			t.Errorf("%s: %d with the kind, %d without", topic, told(yes), told(no))
 		}

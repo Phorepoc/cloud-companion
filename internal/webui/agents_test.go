@@ -30,7 +30,7 @@ import (
 type agentsRig struct {
 	t            *testing.T
 	st           *store.Store
-	owner, phone *fakeDevice // an admin device, and one that is not
+	owner, phone *fakeDevice // one that can manage, and one that can't
 	srv          *httptest.Server
 	mu           sync.Mutex
 	kinds        []string

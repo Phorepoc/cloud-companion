@@ -244,7 +244,7 @@ func TestStopFailureAndTryAgain(t *testing.T) {
 		return &aigw.AskError{Reason: aigw.Refused, Service: "Lab", Code: 401, Detail: "bad key"}
 	}
 	_, ms := r.chat(c)
-	if err := r.Retry(c, ms[1].ID); err != nil {
+	if err := r.Retry(c, ms[1].ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	r.quiet(c)
@@ -256,14 +256,14 @@ func TestStopFailureAndTryAgain(t *testing.T) {
 		t.Fatal("a client still shows the answer that was tried again")
 	}
 	r.gw.say = echo
-	if err := r.Retry(c, ms[1].ID); err != nil {
+	if err := r.Retry(c, ms[1].ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.quiet(c); s != "user: Hi | Ada: You said: Hi" {
 		t.Fatal(s)
 	}
 	_, ms = r.chat(c)
-	if err := r.Retry(c, ms[1].ID); err != ErrNothing {
+	if err := r.Retry(c, ms[1].ID, ""); err != ErrNothing {
 		t.Fatal("a good answer was tried again:", err)
 	}
 	// stopped before it began
@@ -288,7 +288,7 @@ func TestAFailureAfterwardsIsNotTriedAgain(t *testing.T) {
 	r.gw.say = echo
 	r.send(c, "Two")
 	r.quiet(c)
-	if err := r.Retry(c, ms[1].ID); err != ErrNothing {
+	if err := r.Retry(c, ms[1].ID, ""); err != ErrNothing {
 		t.Fatal(err)
 	}
 	// the two messages are one to the model: it takes the sides in turn
@@ -426,7 +426,7 @@ func TestSummingUpByHandAndWhenItFails(t *testing.T) {
 	r := newRig(t)
 	a := r.agent("Ada")
 	c := r.open(a)
-	if err := r.Compact(c); err != ErrShort {
+	if err := r.Compact(c, ""); err != ErrShort {
 		t.Fatal(err)
 	}
 	r.send(c, "One")
@@ -436,12 +436,12 @@ func TestSummingUpByHandAndWhenItFails(t *testing.T) {
 	r.gw.say = func(context.Context, aigw.Question, func(string)) error {
 		return &aigw.AskError{Reason: aigw.NotReachable, Service: "Lab"}
 	}
-	r.Compact(c)
+	r.Compact(c, "")
 	if s := r.quiet(c); !strings.HasSuffix(s, "| note: The older messages could not be summed up. Lab could not be reached.") {
 		t.Fatal(s)
 	}
 	r.gw.say = func(_ context.Context, q aigw.Question, w func(string)) error { w("<think>hm</think>Sum"); return nil }
-	if err := r.Compact(c); err != nil {
+	if err := r.Compact(c, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Send(c, "x", Origin{}); err != ErrBusy && err != nil {
@@ -477,10 +477,10 @@ func TestNoRoomAndNotToBeSummedUp(t *testing.T) {
 		t.Fatal("it was never full")
 	}
 	r.gw.say = func(_ context.Context, q aigw.Question, w func(string)) error { w("short"); return nil }
-	r.Compact(c)
+	r.Compact(c, "")
 	r.quiet(c)
 	_, ms := r.chat(c)
-	if err := r.Retry(c, ms[len(ms)-1].ID); err != nil {
+	if err := r.Retry(c, ms[len(ms)-1].ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.quiet(c); !strings.HasSuffix(s, "Ada: short") {
@@ -652,7 +652,7 @@ func TestAgentsThatNeverStopWaitForTheOwner(t *testing.T) {
 	if len(ms) != 1+Most || v.State != "paused" || len(v.Next) != 1 {
 		t.Fatalf("%d messages, %+v", len(ms), v)
 	}
-	if err := r.GoOn(g); err != nil {
+	if err := r.GoOn(g, ""); err != nil {
 		t.Fatal(err)
 	}
 	r.quiet(g)
@@ -663,7 +663,7 @@ func TestAgentsThatNeverStopWaitForTheOwner(t *testing.T) {
 	if v, _ := r.chat(g); v.State != "" {
 		t.Fatal("still waits after stop")
 	}
-	if err := r.GoOn(g); err != ErrNothing {
+	if err := r.GoOn(g, ""); err != ErrNothing {
 		t.Fatal(err)
 	}
 }
@@ -724,7 +724,7 @@ func TestAFailureInAGroupStopsNobodyElse(t *testing.T) {
 	}
 	bad = false
 	_, ms := r.chat(g)
-	if err := r.Retry(g, ms[1].ID); err != nil {
+	if err := r.Retry(g, ms[1].ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.quiet(g); s != "user: Hello | Bob: fine | Ada: fine" {

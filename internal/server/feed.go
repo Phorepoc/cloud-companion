@@ -12,8 +12,13 @@ import (
 // feed is what waits to be sent to one connection. A connection that does not take its events holds nobody else up.
 type feed struct {
 	mu   sync.Mutex
-	wait []proto.Push
+	wait []waiting
 	on   bool // somebody is sending
+}
+
+type waiting struct {
+	ev  proto.Push
+	may func() bool // whether the device may still know of it: its list can change while the event waits
 }
 
 const feedMost = 1000 // events that wait; a connection that is further behind reads all anew ("again")
@@ -26,16 +31,16 @@ func (s *Server) PublishInOrder(topic, kind string, data map[string]any) {
 	defer s.reg.mu.Unlock()
 	for _, ses := range s.reg.live {
 		if ses.nd.has(syncOf, topic) && ses.hears(topic, data) {
-			ses.feed.push(ses.c, ev)
+			ses.feed.push(ses.c, waiting{ev, func() bool { return ses.hears(topic, data) }})
 		}
 	}
 }
 
-func (f *feed) push(c *conn, ev proto.Push) {
+func (f *feed) push(c *conn, w waiting) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.wait = append(f.wait, ev); len(f.wait) > feedMost {
-		f.wait = []proto.Push{{T: proto.TEvent, Topic: ev.Topic, Kind: "again"}}
+	if f.wait = append(f.wait, w); len(f.wait) > feedMost {
+		f.wait = []waiting{{proto.Push{T: proto.TEvent, Topic: w.ev.Topic, Kind: "again"}, w.may}}
 	}
 	if !f.on {
 		f.on = true
@@ -51,10 +56,10 @@ func (f *feed) send(c *conn) {
 			f.mu.Unlock()
 			return
 		}
-		ev := f.wait[0]
+		w := f.wait[0]
 		f.wait = f.wait[1:]
 		f.mu.Unlock()
-		if c.send(ev) != nil { // the connection is gone
+		if w.may() && c.send(w.ev) != nil { // the connection is gone
 			f.mu.Lock()
 			f.wait = nil
 			f.mu.Unlock()

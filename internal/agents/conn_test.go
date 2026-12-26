@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/aigw"
 	"github.com/phorepoc/cloud-companion/internal/chat"
 	"github.com/phorepoc/cloud-companion/internal/store"
@@ -126,5 +127,32 @@ func TestALoginThatIsMadeAgainGetsNothing(t *testing.T) {
 	}
 	if err := h.Send(t.Context(), "n9", "agent.ada", strings.Repeat("x", 10)); err == nil {
 		t.Fatal("taken")
+	}
+}
+
+// Which logins write to an agent is chosen at the agent, and nowhere else: it is looked at for each message, and again when a phone
+// takes an answer that waited for it.
+func TestTheAgentsLoginsAreThePermission(t *testing.T) {
+	r, h, a := hubRig(t)
+	if err := r.st.SetLoginAccess("n9", access.List{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Send(t.Context(), "n9", "agent.ada", "hi"); err != nil {
+		t.Fatal("a login without any kind, chosen for the agent:", err)
+	}
+	r.quiet(r.open(a))
+	if m := h.Waiting("n9"); len(m) != 1 || !h.MayTake("n9", m[0]) {
+		t.Fatalf("%+v", m)
+	}
+	l := r.st.ChatFor("n9")
+	a.Logins = nil
+	if _, err := r.Save(a); err != nil {
+		t.Fatal(err)
+	}
+	if h.MayTake("n9", l[0]) || len(h.Waiting("n9")) != 0 {
+		t.Error("a login that isn't chosen any more takes an answer")
+	}
+	if err := h.Send(t.Context(), "n9", "agent.ada", "hi"); !errors.Is(err, chat.ErrNoRoute) {
+		t.Error(err)
 	}
 }

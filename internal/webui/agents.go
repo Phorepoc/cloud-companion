@@ -188,17 +188,18 @@ func (g *agentsAPI) routes(mux *router) {
 		if !g.read(w, r, &in) {
 			return
 		}
+		dev := callerOf(r).dev
 		switch r.PathValue("op") {
 		case "send":
-			g.says(w, g.e.Send(id, in.Text, agents.Origin{Via: g.st.DeviceName(callerOf(r).dev)}))
+			g.says(w, g.e.Send(id, in.Text, agents.Origin{Via: g.st.DeviceName(dev), Dev: dev}))
 		case "stop":
 			g.says(w, g.e.Stop(id))
 		case "retry":
-			g.says(w, g.e.Retry(id, in.Message))
+			g.says(w, g.e.Retry(id, in.Message, dev))
 		case "goon":
-			g.says(w, g.e.GoOn(id))
+			g.says(w, g.e.GoOn(id, dev))
 		case "compact":
-			g.says(w, g.e.Compact(id))
+			g.says(w, g.e.Compact(id, dev))
 		case "clear":
 			g.says(w, g.e.Clear(id))
 		case "read":

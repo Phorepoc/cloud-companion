@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -47,6 +48,31 @@ func TestPublishInOrder(t *testing.T) {
 	}
 	if count[proto.Push](silentIO) != quiet {
 		t.Fatal("a device got what it did not ask for")
+	}
+}
+
+// What waits for a device whose list changes meanwhile isn't sent to it.
+func TestAnEventThatWaitsGoesByTheListOfNow(t *testing.T) {
+	r := newAccessNode(t)
+	d, _ := r.as("phone", access.Ordinary())
+	slow := &slowIO{hold: make(chan struct{})}
+	d.c = &conn{io: slow}
+	for i := range 5 {
+		r.srv.PublishInOrder("agents", "text", map[string]any{"n": i})
+	}
+	off := access.Ordinary()
+	delete(off.Kinds, access.AI)
+	d.with(off)
+	close(slow.hold)
+	eventually(t, "nothing waits", func() bool { d.feed.mu.Lock(); defer d.feed.mu.Unlock(); return !d.feed.on })
+	n := 0
+	for _, f := range slow.frames() {
+		if p, ok := f.(proto.Push); ok && p.Topic == "agents" {
+			n++
+		}
+	}
+	if n > 1 { // the first was on its way
+		t.Fatalf("%d events for a device that may not have them", n)
 	}
 }
 

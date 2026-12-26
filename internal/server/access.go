@@ -244,6 +244,15 @@ func (s *Server) sessionsOf(dev string) []*session {
 	return out
 }
 
+// Hold notes what goes on for a device and outlives its request, an agent's answer: cut is called, once at most, when the device's
+// list stops allowing it or the device is signed out. ok says whether the list allows it now. done is called when it is over.
+func (s *Server) Hold(dev string, may func(access.List) bool, cut func()) (done func(), ok bool) {
+	done = s.Live.Start(dev, may, cut) // noted first and looked at after: a change in between cuts it, or is seen
+	l, err := s.Store.Access(dev)
+	s.Watch()
+	return done, err == nil && may(l)
+}
+
 // Watch looks for changes made by another process (`phecloud revoke`), which can only write them in the database. It looks while
 // somebody is connected, or has something running.
 func (s *Server) Watch() { s.watchAccess(5 * time.Second) }

@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/aigw"
 	"github.com/phorepoc/cloud-companion/internal/store"
 )
@@ -62,6 +63,9 @@ type Engine struct {
 	// Tell gives an event to the owner's browsers and clients (docs/agents.md). It is called in order and must not wait.
 	Tell func(kind string, data map[string]any)
 	Log  *slog.Logger
+	// Hold notes what goes on for a device, so that it ends when the device's access list no longer allows it (server.Hold). Nil:
+	// nobody's list is looked at.
+	Hold func(dev string, may func(access.List) bool, cut func()) (done func(), ok bool)
 	// Whole and Quiet are how long an answer may take in all, and without a word.
 	Whole, Quiet time.Duration
 
@@ -84,8 +88,11 @@ type run struct {
 	msg     store.AgentMsg // the answer being written; ID 0: none
 	doing   string         // what the owner sees while nothing is written: "waiting" | "compacting"
 	cancel  context.CancelFunc
-	stopped bool // by the owner
-	dead    bool // the conversation is deleted
+	dev     string // the device it goes on for: the last one that asked. Empty: a phone login, which the agent itself allows
+	held    int    // which hold of a device's list is the current one
+	stopped bool   // by the owner, or because the device that asked may no longer
+	why     string // why it was stopped, when it was not the owner
+	dead    bool   // the conversation is deleted
 	done    func(agent, text string)
 }
 
@@ -370,9 +377,10 @@ func (e *Engine) Clear(chat int64) error {
 
 // ---- what goes on
 
-// Origin is where a message of the owner's was written: a device's name, or a phone login with what is done with the answer.
+// Origin is where a message of the owner's was written: a device, or a phone login with what is done with the answer.
 type Origin struct {
-	Via   string
+	Via   string // its name
+	Dev   string // a device's id
 	Login string
 	Done  func(agent, text string) // it is called under the engine's lock: it must not wait, nor call the engine
 }
@@ -412,7 +420,7 @@ func (e *Engine) Send(chat int64, text string, o Origin) error {
 		e.tellMsg(ms[0])
 		round := &Round{}
 		round.Wrote([]string{c.Agent}, nil)
-		e.start(&run{chat: chat, round: round, first: &ms[1], done: o.Done})
+		e.start(&run{chat: chat, dev: o.Dev, round: round, first: &ms[1], done: o.Done})
 		return nil
 	}
 	in := present(c)
@@ -427,6 +435,7 @@ func (e *Engine) Send(chat int64, text string, o Origin) error {
 	round := ReadRound(c.Turns)
 	if r != nil {
 		round = r.round
+		r.dev = o.Dev // what is written now goes on for the one that had asked; the next answers are for this one
 	}
 	var ids []string
 	for _, m := range in {
@@ -436,7 +445,7 @@ func (e *Engine) Send(chat int64, text string, o Origin) error {
 	e.St.SetAgentTurns(chat, round.String())
 	e.tellMsg(ms[0])
 	if r == nil {
-		e.start(&run{chat: chat, group: true, round: round})
+		e.start(&run{chat: chat, dev: o.Dev, group: true, round: round})
 	} else {
 		e.tellChat(chat)
 	}
@@ -476,8 +485,8 @@ func (e *Engine) Stop(chat int64) error {
 	return nil
 }
 
-// Retry has a message that failed, or was stopped, written anew.
-func (e *Engine) Retry(chat, msg int64) error {
+// Retry has a message that failed, or was stopped, written anew, for the device dev.
+func (e *Engine) Retry(chat, msg int64, dev string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	c, ok := e.St.AgentConv(chat)
@@ -503,12 +512,12 @@ func (e *Engine) Retry(chat, msg int64) error {
 	round := ReadRound(c.Turns)
 	round.Without(agent)
 	round.Wrote([]string{agent}, nil)
-	e.start(&run{chat: chat, group: c.Kind == store.GroupChat, round: round})
+	e.start(&run{chat: chat, dev: dev, group: c.Kind == store.GroupChat, round: round})
 	return nil
 }
 
 // GoOn lets a group go on that waits for the owner.
-func (e *Engine) GoOn(chat int64) error {
+func (e *Engine) GoOn(chat int64, dev string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	c, ok := e.St.AgentConv(chat)
@@ -523,12 +532,12 @@ func (e *Engine) GoOn(chat int64) error {
 		return ErrNothing
 	}
 	round.GoOn()
-	e.start(&run{chat: chat, group: true, round: round})
+	e.start(&run{chat: chat, dev: dev, group: true, round: round})
 	return nil
 }
 
 // Compact sums the older messages up now, in a group for each agent.
-func (e *Engine) Compact(chat int64) error {
+func (e *Engine) Compact(chat int64, dev string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	c, ok := e.St.AgentConv(chat)
@@ -547,7 +556,7 @@ func (e *Engine) Compact(chat int64) error {
 	if c.Turns != "" { // a group that waits goes on waiting
 		round = ReadRound(c.Turns)
 	}
-	r := &run{chat: chat, group: c.Kind == store.GroupChat, round: round, doing: "compacting"}
+	r := &run{chat: chat, dev: dev, group: c.Kind == store.GroupChat, round: round, doing: "compacting"}
 	r.before = func(ctx context.Context) {
 		for _, n := range in {
 			a, ok := e.St.Agent(n.ID)
@@ -590,6 +599,38 @@ func (e *Engine) start(r *run) {
 	}()
 }
 
+// allowed is what a device needs for what an agent does for it.
+func allowed(l access.List) bool { return l.Allows(access.AI, access.On) }
+
+// hold ties what a run does next to the list of the device it is for. The lock is held, and the run can be halted.
+func (e *Engine) hold(r *run) (done func()) {
+	r.held++
+	if r.dev == "" || e.Hold == nil {
+		return func() {}
+	}
+	dev, n := r.dev, r.held
+	done, ok := e.Hold(dev, allowed, func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if n == r.held {
+			e.refuse(r, dev)
+		}
+	})
+	if !ok {
+		e.refuse(r, dev)
+	}
+	return done
+}
+
+// refuse ends what a run does for a device whose list doesn't allow it. The lock is held.
+func (e *Engine) refuse(r *run, dev string) {
+	r.stopped, r.why = true, "It was stopped: the device that asked has no access to it now."
+	if r.dev == dev { // else somebody else asked for the rest
+		r.round.Stop()
+	}
+	r.halt()
+}
+
 func (e *Engine) loop(r *run) {
 	if r.before != nil {
 		e.mu.Lock()
@@ -597,12 +638,14 @@ func (e *Engine) loop(r *run) {
 		if r.cancel = cancel; r.stopped {
 			cancel()
 		}
+		done := e.hold(r)
 		e.tellChat(r.chat)
 		e.mu.Unlock()
 		if e.slot(ctx) {
 			r.before(ctx)
 			<-e.slots
 		}
+		done()
 		cancel()
 	}
 	for {
@@ -648,7 +691,8 @@ func (e *Engine) loop(r *run) {
 			r.msg = ms[0]
 		}
 		ctx, cancel := context.WithTimeout(e.ctx, e.Whole)
-		r.cancel, r.stopped = cancel, false
+		r.cancel, r.stopped, r.why = cancel, false, ""
+		done := e.hold(r)
 		if r.group {
 			e.St.SetAgentTurns(r.chat, r.round.String())
 		}
@@ -657,6 +701,7 @@ func (e *Engine) loop(r *run) {
 		e.mu.Unlock()
 
 		e.answer(ctx, r, c, a, *t)
+		done()
 		cancel()
 	}
 }
@@ -740,13 +785,15 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 	}
 	full := false
 	var cutOff bool
-	var err error
-	select {
-	case e.slots <- struct{}{}:
-	default:
-		e.doing(r, "waiting")
-		if !e.slot(ctx) {
-			err = ctx.Err()
+	err := ctx.Err()
+	if err == nil {
+		select {
+		case e.slots <- struct{}{}:
+		default:
+			e.doing(r, "waiting")
+			if !e.slot(ctx) {
+				err = ctx.Err()
+			}
 		}
 	}
 	if err == nil {
@@ -787,7 +834,7 @@ func (e *Engine) answer(ctx context.Context, r *run, c store.AgentConv, a store.
 	m.Body, m.State, m.Error = text, "", ""
 	switch {
 	case r.stopped || e.ctx.Err() != nil:
-		m.State = store.StateStopped
+		m.State, m.Error = store.StateStopped, r.why
 	case full:
 		m.State, m.Error = store.StateFull, "This conversation is longer than the agent can take in. Compact sums up the older messages, Clear makes it forget them."
 	case errors.Is(err, context.DeadlineExceeded):
