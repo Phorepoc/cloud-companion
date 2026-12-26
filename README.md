@@ -51,7 +51,7 @@ Catalogue store. Neither Phorepoc nor Etesian is required.
   without opening a port. See [Tailscale](docs/tailscale.md).
 - **AI** (optional). One OpenAI-compatible gateway for your phones and apps in front of Ollama, OpenAI, Anthropic, Nous
   Portal, OpenRouter or any OpenAI-compatible server, with keys kept on your server; Ollama and Open WebUI can run on the
-  board. See [AI](docs/ai.md).
+  board. See [AI](docs/ai.md). Your models can also be contacts in Chats: see [Agents](docs/agents.md).
 
 <p align="center">
   <img src=".github/readme/browser.png" width="760" alt="The Browser page of Cloud Companion showing the Wikipedia article on the Nokia 701, with tabs, back and forward buttons and an address bar above it">

@@ -63,6 +63,7 @@ the hub operation `mail.unread` lists the unread messages of every inbox, newest
 | `media.play` | `control` | `from`, `op` | `POST /phe/music/control` was called. The device applies `pause`, `resume`, `next`, `prev` or `stop` to what it is playing. |
 | `mail` | `changed` | None | The unread mail of the inboxes changed: a message arrived, or one was read, moved or deleted on any device or in a mail app. The server checks once a minute while a device that syncs `mail` is connected. The device asks for the list with the hub operation `mail.unread`. |
 | `feeds` | `changed` | None | The feeds, or the read and starred marks, changed on another device (through `/phe/feeds/...`, or `feeds.read` in a browser). The device fetches them again. |
+| `agents` | Several | See [Agents](agents.md#for-client-developers) | An agent or a conversation with one changed. |
 
 | Command | Description | Result data |
 |---|---|---|

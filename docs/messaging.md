@@ -28,6 +28,7 @@ To manage rules, open **Connections → Messaging** in the web app.
 |---|---|---|
 | `+491715550100` | None | SMS through the phone that has the conversation |
 | `e7` | None | Delivered to your device with the login `e7` |
+| `agent.ada` | None | Your [agent](agents.md#write-from-a-phones-own-messaging) Ada answers, for the logins you choose |
 | `signal.+491715550100` | **Starting with** `signal.` → Signal | Signal message to +491715550100 |
 | `+491715550100` | **Phone numbers** → Signal | Signal message instead of SMS |
 

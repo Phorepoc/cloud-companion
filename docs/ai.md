@@ -50,6 +50,8 @@ docker compose -f docker-compose.yml -f docker-compose.ai.yml up -d
 
 ## Use the models
 
+**In Chats.** Make one of your models a contact that you write to, alone or in a group. See [Agents](agents.md).
+
 **On a phone paired with Cloud Companion.** The phone uses the gateway with its pairing, so it needs no key. Etesian's
 Glance finds the gateway by itself.
 
