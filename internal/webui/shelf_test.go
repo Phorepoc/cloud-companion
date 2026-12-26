@@ -60,7 +60,8 @@ func newShelfRig(t *testing.T) *shelfRig {
 	r.st.SetSetting(feedsSetting, `[{"url":"`+feed.URL+`","title":"Baker"}]`)
 	fa := newFilesAPI(r.a, r.st, r.dir)
 	fa.secret = func(store.Account) (string, error) { return "", nil }
-	r.e.Shelf = &shelf{st: r.st, hub: r.hub, chat: chat.NewHub(r.st), feeds: &feedsAPI{a: r.a, st: r.st, f: feeds.New()}, files: fa}
+	r.api.shelf = &shelf{st: r.st, hub: r.hub, chat: chat.NewHub(r.st), feeds: &feedsAPI{a: r.a, st: r.st, f: feeds.New()}, files: fa}
+	r.e.Shelf = r.api.shelf
 	return r
 }
 
@@ -173,7 +174,16 @@ func TestTheWorkspaceAPI(t *testing.T) {
 	if code, j := r.phone.call(t, "POST", ws+"/add", map[string]any{"apps": []string{"calendar"}}); code != 400 || !strings.Contains(j["error"].(string), "switched off") {
 		t.Fatal(code, j)
 	}
+	if code, j := r.phone.call(t, "GET", ws+"/chats", nil); code != 400 || !strings.Contains(j["error"].(string), "switched off") {
+		t.Fatal(code, j)
+	}
 	r.ok("PUT", ws, map[string]any{"on": true})
+	for i, c := range []string{"xmpp:a", "sms", "sip", "xmpp:a"} {
+		r.st.ChatLog(store.ChatLine{Conn: c, Peer: fmt.Sprint("p", i), PeerName: fmt.Sprint("Name ", i), Dir: "in", Body: "Hello", TS: int64(100 + i)})
+	}
+	if code, j := r.phone.call(t, "GET", ws+"/chats", nil); code != 200 || fmt.Sprint(j["chats"]) != "[map[last_ts:103 name:Name 3 ref:xmpp:a p3 source:Chats] map[last_ts:100 name:Name 0 ref:xmpp:a p0 source:Chats]]" {
+		t.Fatal(code, j)
+	}
 
 	made, err := r.hub.SaveEvent(proto.Event{Title: "Swim", Start: "2027-01-31T10:00:00Z", End: "2027-01-31T11:30:00Z"})
 	if err != nil {

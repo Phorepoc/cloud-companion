@@ -37,6 +37,7 @@ type agentsRig struct {
 	log          *bytes.Buffer
 	e            *agents.Engine
 	a            *auth
+	api          *agentsAPI
 	ask          func(w http.ResponseWriter, body string) bool // the service, where a test wants its own answers
 }
 
@@ -72,7 +73,8 @@ func newAgentsRig(t *testing.T) *agentsRig {
 	t.Cleanup(e.Close)
 	r.e, r.a = e, a
 	mux := newRouter(a)
-	(&agentsAPI{a: a, st: st, e: e, gw: ai.gw}).routes(mux)
+	r.api = &agentsAPI{a: a, st: st, e: e, gw: ai.gw}
+	r.api.routes(mux)
 	r.srv = httptest.NewServer(mux)
 	t.Cleanup(r.srv.Close)
 	oid, okey, _ := st.NewDevice("Laptop", access.Everything())
@@ -210,7 +212,7 @@ func TestWhoMayDoWhatWithAgents(t *testing.T) {
 	phone("DELETE", g, nil)
 
 	manage := [][2]string{{"POST", "/phe/agents"}, {"DELETE", fmt.Sprintf("/phe/agents/%v", a["id"])}, {"GET", "/phe/agents/models"}, {"PUT", "/phe/agents/workspace"}}
-	all := append([][2]string{{"GET", "/phe/agents"}, {"GET", "/phe/agents/chats"}, {"GET", "/phe/agents/workspace"}, {"POST", "/phe/agents/workspace/add"}, {"POST", "/phe/agents/workspace/remove"}, {"POST", "/phe/agents/workspace/ask"}, {"GET", "/phe/agents/chats?q=Hello"}, {"POST", "/phe/agents/chats"}, {"GET", c}, {"PUT", c},
+	all := append([][2]string{{"GET", "/phe/agents"}, {"GET", "/phe/agents/chats"}, {"GET", "/phe/agents/workspace"}, {"GET", "/phe/agents/workspace/chats"}, {"POST", "/phe/agents/workspace/add"}, {"POST", "/phe/agents/workspace/remove"}, {"POST", "/phe/agents/workspace/ask"}, {"GET", "/phe/agents/chats?q=Hello"}, {"POST", "/phe/agents/chats"}, {"GET", c}, {"PUT", c},
 		{"DELETE", c}, {"POST", c + "/send"}, {"POST", c + "/stop"}, {"POST", c + "/retry"}, {"POST", c + "/clear"}, {"POST", c + "/read"}}, manage...)
 	body := map[string]any{"id": a["id"], "text": "x", "name": "x", "model": "local/small", "agent": a["id"], "logins": []string{}}
 	refused := func(who string, code int, j map[string]any, q [2]string) {

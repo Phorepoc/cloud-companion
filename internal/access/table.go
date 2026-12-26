@@ -183,6 +183,7 @@ var Routes = map[string]Need{
 	"GET /phe/agents/workspace":        data(AI, On).signed(), // and the kinds that are in it (internal/agents)
 	"PUT /phe/agents/workspace":        manager,
 	"POST /phe/agents/workspace/{op}":  data(AI, On).signed(),
+	"GET /phe/agents/workspace/chats":  data(AI, On).signed(),
 
 	// the server
 	"/passkey/list":                               manager,

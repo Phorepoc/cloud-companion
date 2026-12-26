@@ -39,6 +39,7 @@ type shelf struct {
 const (
 	shelfFile  = 256 << 10 // bytes of a file that are read
 	shelfLines = 100       // messages of a chat
+	shelfChats = 30        // chats to choose from
 )
 
 var (
@@ -181,22 +182,45 @@ func (s *shelf) post(ctx context.Context, id string) (feeds.Post, error) {
 	return feeds.Post{}, errors.New("Its feed does not have it any more.")
 }
 
+// shelfChat is a chat that can be put in.
+type shelfChat struct {
+	Ref    string `json:"ref"`
+	Name   string `json:"name"`
+	Source string `json:"source"`
+	LastTS int64  `json:"last_ts"`
+}
+
+// Chats are the newest chats of the connected networks.
+func (s *shelf) Chats() []shelfChat {
+	out := []shelfChat{}
+	for _, c := range s.st.ChatConvs(notInChats...) {
+		if len(out) == shelfChats {
+			break
+		}
+		out = append(out, shelfChat{c.Conn + " " + c.Peer, cmpText(c.PeerName, c.Peer), s.network(c.Conn), c.LastTS})
+	}
+	return out
+}
+
+// network is what a connection is called.
+func (s *shelf) network(conn string) string {
+	if s.chat != nil {
+		for _, n := range s.chat.Conns() {
+			if n.ID == conn {
+				return n.Label
+			}
+		}
+	}
+	return "Chats"
+}
+
 // conv is a chat by its ref: the connection and the address, with a space between.
 func (s *shelf) conv(ref string) (store.ChatConv, string, error) {
 	conn, peer, _ := strings.Cut(ref, " ")
 	for _, c := range s.st.ChatConvs(notInChats...) {
-		if c.Conn != conn || c.Peer != peer {
-			continue
+		if c.Conn == conn && c.Peer == peer {
+			return c, s.network(conn), nil
 		}
-		label := "Chats"
-		if s.chat != nil {
-			for _, n := range s.chat.Conns() {
-				if n.ID == conn {
-					label = n.Label
-				}
-			}
-		}
-		return c, label, nil
 	}
 	return store.ChatConv{}, "", agents.ErrGone
 }

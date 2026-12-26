@@ -17,6 +17,7 @@ package webui
 //	GET  /phe/agents/workspace                                  the AI workspace: what is in it (workspace.go)
 //	PUT  /phe/agents/workspace                                  to manage: on or off
 //	POST /phe/agents/workspace/{add|remove|ask}
+//	GET  /phe/agents/workspace/chats                            the chats of connected networks that can be put in
 
 import (
 	"bytes"
@@ -40,6 +41,8 @@ type agentsAPI struct {
 	st *store.Store
 	e  *agents.Engine
 	gw *aigw.Gateway
+	// shelf reads what is put in the AI workspace
+	shelf *shelf
 }
 
 const (
@@ -153,6 +156,13 @@ func (g *agentsAPI) routes(mux *router) {
 		reply(w, 200, g.e.Workspace())
 	})
 	mux.HandleFunc("POST /phe/agents/workspace/{op}", g.workspace)
+	mux.HandleFunc("GET /phe/agents/workspace/chats", func(w http.ResponseWriter, r *http.Request) {
+		if !g.e.Workspace().On {
+			g.says(w, agents.ErrOff)
+			return
+		}
+		reply(w, 200, map[string]any{"chats": g.shelf.Chats()})
+	})
 
 	mux.HandleFunc("GET /phe/agents/chats", func(w http.ResponseWriter, r *http.Request) {
 		v := map[string]any{"chats": g.e.Chats()}
