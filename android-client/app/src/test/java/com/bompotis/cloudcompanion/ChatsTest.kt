@@ -276,7 +276,7 @@ class ChatsTest {
     }
 
     @Test fun aServerThatReadsChatsOnlyForwardsStillShowsThem() {
-        cloud.features = listOf("zoom", "tabs", "beat")
+        cloud.features = listOf("zoom", "tabs", "beat", "access")
         cloud.chatConns = listOf("matrix:me" to "Home (Matrix)")
         for (i in 1..70L) cloud.chat(i, "ada", "line $i")
         val s = watching()

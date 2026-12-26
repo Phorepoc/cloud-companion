@@ -120,7 +120,7 @@ class FakeCloud {
     @Volatile var unreadMail: List<Frame> = emptyList()
     /** Whether the server answers at all once a device is signed in: false is a connection that went quiet. */
     @Volatile var answers = true
-    @Volatile var features = listOf("zoom", "tabs", "beat", "chatpage")
+    @Volatile var features = listOf("zoom", "tabs", "beat", "chatpage", "access")
     /** The chat connections a conversation can be started on: id to label. */
     @Volatile var chatConns: List<Pair<String, String>> = emptyList()
     /** Why the network takes no message now; "" when it does. */
@@ -434,7 +434,7 @@ class FakeCloud {
                     f.str("t") == "hello" && !revoked && f.str("dev") == dev && f.bytes("mac").contentEquals(Signer.helloMac(key, nonce)) -> "welcome"
                     else -> "error-revoked"
                 }
-                webSocket.send(if (answer.startsWith("welcome")) Cbor.encode(Fixtures.frame(answer) + mapOf("features" to features, "manage" to access.manage, "access" to access.kinds)).toByteString() else Fixtures.bytes(answer).toByteString())
+                webSocket.send(if (answer.startsWith("welcome")) Cbor.encode(Fixtures.frame(answer) + ("features" to features) + (if ("access" in features) mapOf("manage" to access.manage, "access" to access.kinds) else mapOf("admin" to access.manage))).toByteString() else Fixtures.bytes(answer).toByteString())
                 if (answer.startsWith("welcome")) { open = true; socket = webSocket } else webSocket.close(1000, null)
                 return
             }

@@ -260,6 +260,7 @@
     <string name="last_seen">Last seen %1$s</string>
     <string name="can_manage">Can manage</string>
     <string name="device_signed_out">Signed out. It needs a new code to connect again.</string>
+    <string name="access_needs_update">Update Cloud Companion on your server to choose what each device may do.</string>
     <string name="step_down_title">Stop managing from this phone?</string>
     <string name="step_down_text">You will need another device that can manage Cloud Companion to turn this on again.</string>
     <string name="step_down">Stop managing</string>

@@ -75,7 +75,7 @@ class DevicesActivity : Screen() {
     override fun onFrame(frame: Frame) {
         when (frame.str("t")) {
             "devicelist" -> {
-                devices = frame.maps("list").map(Device::of)
+                devices = frame.maps("list").map { Device.of(it, session.lists) }
                 loaded = true
                 say("")
                 adapter.notifyDataSetChanged()
@@ -125,7 +125,7 @@ class DeviceActivity : ServerScreen("devices") {
 
     override fun onFrame(frame: Frame) {
         if (frame.str("t") != "devicelist" || busy) return
-        device = frame.maps("list").map(Device::of).firstOrNull { it.id == id } ?: return finish()
+        device = frame.maps("list").map { Device.of(it, session.lists) }.firstOrNull { it.id == id } ?: return finish()
         show()
     }
 
@@ -140,8 +140,11 @@ class DeviceActivity : ServerScreen("devices") {
         }
         if (d.revoked) return
         card {
-            accessRows(d.access) { a ->
+            if (session.lists) accessRows(d.access) { a ->
                 if (mine && d.access.manage && !a.manage) stepDown(a) else save(a)
+            } else {
+                if (d.access.manage) note(getString(R.string.can_manage), Ui.TEXT)
+                note(getString(R.string.access_needs_update))
             }
         }
         if (!mine) card { buttons(getString(R.string.sign_out) to { signOut(d) }) }
@@ -189,7 +192,10 @@ class PairCodeActivity : ServerScreen(Section("devices", "Pair a new device", "w
         body.removeAllViews()
         body.addView(Ui.text(this, 14f, Ui.SECONDARY).apply { setText(R.string.pair_intro); setPadding(d(4), d(2), d(4), d(8)); setLineSpacing(0f, 1.2f) })
         // the list belongs to the code: a changed list asks for a new one
-        card { accessRows(access) { a -> access = a; code = null; show() } }
+        card {
+            accessRows(access, if (session.lists) null else emptyList()) { a -> access = a; code = null; show() }
+            if (!session.lists) note(getString(R.string.access_needs_update))
+        }
         val c = code
         card {
             if (c != null) {

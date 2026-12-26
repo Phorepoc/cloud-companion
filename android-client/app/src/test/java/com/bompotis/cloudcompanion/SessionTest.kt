@@ -360,13 +360,26 @@ class SessionTest {
         asked("mail.send").let { assertEquals(listOf("ada@hub.lan", "Re: Lunch", "Yes.", "m1@hub.lan", "a1"), listOf(it.str("rcpt"), it.str("subject"), it.str("body"), it.str("replyto"), it.str("acct"))) }
     }
 
+    @Test fun onAServerFromBeforeTheListsAnAdminKeepsEverything() = onMain {
+        cloud.features = cloud.features - "access"
+        val s = session()
+        s.pair(cloud.address, cloud.pairCode)
+        assertFalse(s.lists)
+        assertTrue(s.access.manage && s.access.may("sms", Access.CHANGE) && s.access.may("android"))
+        cloud.access = Access.ORDINARY
+        val other = session()
+        other.pair(cloud.address, cloud.pairCode)
+        assertFalse(other.access.manage)
+        assertEquals(Access.ORDINARY.kinds, other.access.kinds)
+    }
+
     @Test fun aManagingDeviceListsTheDevicesAndSignsOneOut() = onMain {
         val s = session()
         s.pair(cloud.address, cloud.pairCode)
         assertTrue(s.request("devices"))
         var list: Frame
         do { list = withTimeout(5000) { frames.receive() } } while (list.str("t") != "devicelist")
-        val devices = list.maps("list").map(Device::of)
+        val devices = list.maps("list").map { Device.of(it, s.lists) }
         assertEquals(listOf("Test phone", "Firefox on laptop", ""), devices.map { it.name })
         assertEquals(listOf(true, false, 1700003600L), devices[0].let { listOf(it.access.manage, it.revoked, it.seen) })
         assertEquals(listOf(true, 0L), listOf(devices[2].revoked, devices[1].seen))

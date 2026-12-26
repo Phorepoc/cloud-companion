@@ -65,6 +65,8 @@ class Session(
     /** What this device may do, as the server said last. */
     var access = Access.UNKNOWN; private set
     var features: List<String> = emptyList(); private set
+    /** Whether the server keeps a list of what each device may do; one from before them only knows who can manage it. */
+    val lists: Boolean get() = Access.FEATURE in features
     var has = ServerHas(); private set
     var address: ServerAddress? = null; private set
     var creds: Creds? = null; private set

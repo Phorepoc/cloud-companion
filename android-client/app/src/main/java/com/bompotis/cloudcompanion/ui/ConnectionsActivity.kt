@@ -127,7 +127,7 @@ class ConnectionsActivity : ServerScreen("connections") {
         title(R.string.conn_logins)
         card {
             if (r.logins.isEmpty()) note(getString(R.string.conn_no_logins))
-            for (l in r.logins) row(l, l, getString(R.string.conn_login_line) + "\n" + Access.detail(r.access[l].orEmpty(), Access.LOGIN_KINDS), getString(R.string.conn_access) to { login = l; show() }, getString(R.string.remove) to {
+            for (l in r.logins) row(l, l, getString(R.string.conn_login_line) + (if (session.lists) "\n" + Access.detail(r.access[l].orEmpty(), Access.LOGIN_KINDS) else ""), *(if (session.lists) arrayOf(getString(R.string.conn_access) to { login = l; show() }) else emptyArray()), getString(R.string.remove) to {
                 change { call("POST", "/phe/sip/logins/remove", JSONObject().put("name", l)); if (made?.name == l) made = null; loadRouting() }
             })
             field(getString(R.string.conn_new_login), newLogin, hint = getString(R.string.conn_new_login_hint)) { newLogin = it }

@@ -30,7 +30,7 @@ import java.util.concurrent.Executors
 
 /** Push for other apps: what this app does as a UnifiedPush distributor (AND_3.1.0), with FakeCloud as the server. */
 class DistributorTest {
-    private val cloud = FakeCloud().apply { features = listOf("zoom", "tabs", "beat", "push") }
+    private val cloud = FakeCloud().apply { features = listOf("zoom", "tabs", "beat", "push", "access") }
     private val http = OkHttpClient()
     private val thread = Executors.newSingleThreadExecutor()
     private val main = thread.asCoroutineDispatcher()

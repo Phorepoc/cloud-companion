@@ -60,7 +60,8 @@ class PairCode(val code: String, val ttl: Int, val access: Access, val fingerpri
 /** A paired device with what it may do, as the server lists them to a device that can manage it (the `devicelist` frame). */
 class Device(val id: String, val name: String, val created: Long, val seen: Long, val revoked: Boolean, val access: Access) {
     companion object {
-        fun of(f: Frame) = Device(f.str("id"), f.str("name"), f.long("created"), f.long("seen"), f.bool("revoked"), Access.of(f))
+        /** [lists]: the server keeps access lists (Session.lists). */
+        fun of(f: Frame, lists: Boolean) = Device(f.str("id"), f.str("name"), f.long("created"), f.long("seen"), f.bool("revoked"), Access.of(f, lists))
     }
 }
 

@@ -24,7 +24,7 @@ class Creds(val dev: String, val key: ByteArray)
 /** The server's answer to a pairing or a sign-in over the socket. */
 class Welcome(val dev: String, val key: ByteArray?, val server: String, val access: Access, val features: List<String>) {
     companion object {
-        fun of(f: Frame) = Welcome(f.str("dev"), (f["key"] as? ByteArray)?.takeIf { it.isNotEmpty() }, f.str("server"), Access.of(f), f.strings("features"))
+        fun of(f: Frame) = Welcome(f.str("dev"), (f["key"] as? ByteArray)?.takeIf { it.isNotEmpty() }, f.str("server"), Access.of(f, Access.FEATURE in f.strings("features")), f.strings("features"))
     }
 }
 

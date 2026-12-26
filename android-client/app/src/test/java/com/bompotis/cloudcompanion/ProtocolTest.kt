@@ -5,6 +5,7 @@ package com.bompotis.cloudcompanion
 import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.Cbor
 import com.bompotis.cloudcompanion.api.Contact
+import com.bompotis.cloudcompanion.api.Device
 import com.bompotis.cloudcompanion.api.Event
 import com.bompotis.cloudcompanion.api.Focus
 import com.bompotis.cloudcompanion.api.Frame
@@ -19,6 +20,7 @@ import com.bompotis.cloudcompanion.api.bytes
 import com.bompotis.cloudcompanion.api.int
 import com.bompotis.cloudcompanion.api.maps
 import com.bompotis.cloudcompanion.api.str
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +31,20 @@ import org.junit.Test
 
 /** The app's reading and writing of frames against what the server's own definitions encode (Fixtures). */
 class ProtocolTest {
+    @Test fun aServerFromBeforeTheListsOnlySaysWhoIsAnAdmin() {
+        val admin = Welcome.of(Fixtures.frame("welcome-before-admin")).access
+        assertTrue(admin.known && admin.manage)
+        assertEquals("all it could do before", Welcome.of(Fixtures.frame("welcome")).access.kinds, admin.kinds)
+        val plain = Welcome.of(Fixtures.frame("welcome-before")).access
+        assertFalse(plain.manage)
+        assertEquals(Access.ORDINARY.kinds, plain.kinds)
+        // one that keeps lists and sends an empty one means it: nothing is given back
+        val none = Welcome.of(Fixtures.frame("welcome-before-admin") + mapOf("admin" to false, "features" to listOf("access"))).access
+        assertTrue(none.known && none.kinds.isEmpty() && !none.manage)
+        assertEquals(listOf(true, false), listOf(true, false).map { Device.of(mapOf("t" to "x", "id" to "d", "admin" to it), false).access.manage })
+        assertTrue(Access.of(JSONObject().put("admin", true)).manage) // its answer to a pairing code
+    }
+
     @Test fun readsTheSignInFrames() {
         assertEquals("0123456789abcdef", String(Fixtures.frame("challenge").bytes("nonce")))
         val paired = Welcome.of(Fixtures.frame("welcome-pair"))
@@ -36,7 +52,7 @@ class ProtocolTest {
         assertArrayEquals(ByteArray(32) { 0x42 }, paired.key)
         assertTrue(paired.access.manage)
         assertEquals("change", paired.access.kinds["sms"])
-        assertEquals(listOf("zoom", "tabs", "viewport"), paired.features)
+        assertEquals(listOf("zoom", "tabs", "viewport", "access"), paired.features)
         val again = Welcome.of(Fixtures.frame("welcome"))
         assertNull(again.key) // the key comes once, at pairing
         val plain = Welcome.of(Fixtures.frame("welcome-plain")).access

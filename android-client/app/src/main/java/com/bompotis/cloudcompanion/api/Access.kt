@@ -56,13 +56,20 @@ class Access(val manage: Boolean, val kinds: Map<String, String>, val known: Boo
         /** The kinds a phone login (SIP, XMPP and WebDAV) can reach. */
         val LOGIN_KINDS = listOf("sms", "chat", "files")
 
+        /** The feature of a server that keeps lists (Welcome.features). */
+        const val FEATURE = "access"
         val UNKNOWN = Access(false, emptyMap(), known = false)
         /** What a new device gets unless something else is chosen (access.Ordinary on the server). */
         val ORDINARY = Access(false, KINDS.filter { it.id != "devices" && it.id != "android" }.associate { it.id to it.levels.keys.last() } + ("sms" to READ))
 
+        /** What a server from before the lists lets a device do: it only says whether the device is an admin (internal/store/legacy.go). */
+        fun before(admin: Boolean) = if (admin) Access(true, KINDS.associate { it.id to it.levels.keys.last() }) else ORDINARY
+
         /** From a frame: `manage` and `access` of the welcome, of the `access` frame and of a device in the list. */
         fun of(f: Frame) = Access(f.bool("manage"), (f["access"] as? Map<*, *>).orEmpty().mapNotNull { (k, v) -> (k as? String)?.let { a -> (v as? String)?.let { a to it } } }.toMap())
-        fun of(j: JSONObject) = Access(j.optBoolean("manage"), kinds(j.optJSONObject("access")))
+        /** [of] a frame of a server that keeps [lists], or of one from before them. */
+        fun of(f: Frame, lists: Boolean) = if (lists) of(f) else before(f.bool("admin"))
+        fun of(j: JSONObject) = if (j.has("manage")) Access(j.optBoolean("manage"), kinds(j.optJSONObject("access"))) else before(j.optBoolean("admin"))
         fun kinds(j: JSONObject?): Map<String, String> = j?.keys()?.asSequence()?.associateWith { j.optString(it) }.orEmpty()
 
         /** What [kinds] says of the kinds [of] a service: each with its level. */

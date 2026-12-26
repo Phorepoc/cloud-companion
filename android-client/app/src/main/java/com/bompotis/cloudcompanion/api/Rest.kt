@@ -275,9 +275,9 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
 
     // ---- devices (internal/webui: pairing) ----
 
-    /** A single-use code for another device, which may then do what [access] says. */
+    /** A single-use code for another device, which may then do what [access] says (`admin`: a server from before the lists reads only that). */
     fun pairCode(creds: Creds, access: Access): PairCode =
-        call(creds, "POST", "/phe/pair/code", access.json()).let { PairCode(it.text("code"), it.optInt("ttl"), Access.of(it), it.text("fingerprint")) }
+        call(creds, "POST", "/phe/pair/code", access.json().put("admin", access.manage)).let { PairCode(it.text("code"), it.optInt("ttl"), Access.of(it), it.text("fingerprint")) }
 
     /** Sets what the device [id] may do; returns it as the server kept it. */
     fun setAccess(creds: Creds, id: String, access: Access): Access = Access.of(call(creds, "PUT", "/phe/devices/" + id + "/access", access.json()))
