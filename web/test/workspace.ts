@@ -424,6 +424,20 @@ await t(a, 'ai-paused').getByRole('button', { name: 'End' }).click()
 await gone(t(a, 'ai-paused'))
 step('a model without tools is given what is there as text; after six messages the agents wait')
 
+// ---- a link asks first here too, in what the owner wrote and in an answer
+await next('See [your bank](https://bank.example.org@evil.example.com/a).')
+await ask(a, '@Ada Is www.example.org the right one?')
+await answer(a, /your bank/)
+for (const [where, site] of [['ai-asked', 'www.example.org'], ['ai-answer', 'evil.example.com']]) {
+  await t(a, where).locator('.ph-link').click()
+  await until('the site it leads to', () => t(a, 'link-site').innerText(), (x) => x === site)
+  if (where === 'ai-answer') await shot(a, 'link')
+  await a.keyboard.press('Escape')
+  await gone(t(a, 'link-dialog'))
+}
+assert.equal(a.context().pages().length, 1, 'nothing was opened')
+step('a link in the AI workspace asks first')
+
 // ---- dark, narrow, and a reload: all is as it was
 await a.emulateMedia({ colorScheme: 'dark' }); await shot(a, 'dark')
 await a.setViewportSize({ width: 1100, height: 760 }); await shot(a, 'narrow')

@@ -3,7 +3,8 @@
 <!-- Before an address from a message opens (links.ts): where it leads, and that nobody's name makes it safe. -->
 <template>
   <q-dialog :model-value="!!asked" @update:model-value="(v: boolean) => { if (!v) asked = '' }">
-    <q-card v-if="asked" class="ph-linkask" data-test="link-dialog">
+    <!-- Escape ends the question alone, and not what is open behind it (the desktop's Overview) -->
+    <q-card v-if="asked" class="ph-linkask" data-test="link-dialog" @keydown.esc.stop.prevent="asked = ''">
       <q-card-section>
         <h2>Open this link?</h2>
         <p class="ph-linkask__site" data-test="link-site">{{ site(asked) }}</p>
