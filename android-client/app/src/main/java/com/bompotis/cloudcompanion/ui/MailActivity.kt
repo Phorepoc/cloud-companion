@@ -75,6 +75,7 @@ object MailStore {
  * finds in it), and from a message its reader. A message moved or deleted there leaves the list with Undo offered.
  */
 class MailActivity : Screen() {
+    override val needs = listOf("mail")
     private lateinit var header: Ui.Header
     private lateinit var problem: TextView
     private lateinit var note: TextView
@@ -98,7 +99,7 @@ class MailActivity : Screen() {
         header = Ui.Header(this, getString(R.string.mail), COLOR)
         lateinit var foldersButton: TextView
         foldersButton = header.action(getString(R.string.folders)) { folders(foldersButton) }
-        header.action(getString(R.string.write)) { MailStore.draft = MailDraft(); startActivity(Intent(this, MailWriteActivity::class.java)) }
+        only(header.action(getString(R.string.write)) { MailStore.draft = MailDraft(); startActivity(Intent(this, MailWriteActivity::class.java)) }) { mayChange("mail") }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(12), d(8), d(12), d(8)) }
         search = Ui.field(this, getString(R.string.search_folder), InputType.TYPE_CLASS_TEXT).apply {

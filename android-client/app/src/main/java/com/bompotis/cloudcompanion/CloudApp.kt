@@ -107,6 +107,7 @@ class CloudApp : Application() {
             val online = session.status == Session.Status.ONLINE
             if (online && !wasOnline && started > 0) collect()
             wasOnline = online
+            if (!session.access.opens("music")) { waiting = null; Player.stop(this@CloudApp) } // music was switched off for this phone
             if (session.status == Session.Status.SIGNED_OUT) {
                 waiting = null
                 asking?.second?.dismiss()

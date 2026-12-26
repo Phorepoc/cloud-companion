@@ -275,8 +275,14 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
 
     // ---- devices (internal/webui: pairing) ----
 
-    /** Owner only: a single-use code for another device; [admin] makes that device an admin too. */
-    // ---- the board (internal/webui/host.go): only for an admin device, only where the server has a host manager ----
+    /** A single-use code for another device, which may then do what [access] says. */
+    fun pairCode(creds: Creds, access: Access): PairCode =
+        call(creds, "POST", "/phe/pair/code", access.json()).let { PairCode(it.text("code"), it.optInt("ttl"), Access.of(it), it.text("fingerprint")) }
+
+    /** Sets what the device [id] may do; returns it as the server kept it. */
+    fun setAccess(creds: Creds, id: String, access: Access): Access = Access.of(call(creds, "PUT", "/phe/devices/" + id + "/access", access.json()))
+
+    // ---- the board (internal/webui/host.go): only for a device that can manage it, only where the server has a host manager ----
 
     /** What the board's processor, memory and processes are doing now. */
     fun usage(creds: Creds): Usage = Usage.of(call(creds, "GET", "/phe/host/usage"))
@@ -299,9 +305,6 @@ class Rest(private val http: OkHttpClient, private val address: ServerAddress) {
         val j = send(creds, "GET", "/phe/music/remote", null, ByteArray(0)) { now = it.headers.getDate("Date")?.time ?: 0L }
         return j.optJSONObject("cast")?.let { Handover.of(it, now) }
     }
-
-    fun pairCode(creds: Creds, admin: Boolean): PairCode =
-        call(creds, "POST", "/phe/pair/code", JSONObject().put("admin", admin)).let { PairCode(it.text("code"), it.optInt("ttl"), it.optBoolean("admin"), it.text("fingerprint")) }
 
     companion object {
         const val EXPIRED = "That could not be opened any more. Go back and open it again."

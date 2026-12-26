@@ -63,9 +63,8 @@ object MusicLibrary {
     /** How many rows of tiles a collage of [n] albums is high. */
     fun collageRows(n: Int): Int = when { n <= 0 -> 0; n <= 3 -> 2; else -> 3 }
 
-    /** The devices "Play on" offers: every one of the account that is not removed and is not this one ([self]). */
-    fun targets(devices: List<Device>, self: String, nowSeconds: Long): List<PlayTarget> =
-        devices.filter { !it.revoked && it.id != self }.map { PlayTarget(it.id, it.name, it.seen > 0 && nowSeconds - it.seen < 120) }
+    /** The devices "Play on" offers: every other one this device may reach (the `nodelist` frame). */
+    fun targets(nodes: List<Frame>): List<PlayTarget> = nodes.filter { !it.bool("self") }.map { PlayTarget(it.str("dev"), it.str("name"), it.bool("online")) }
 
     /**
      * What is handed to another device: the songs' paths and the one to start at. The server takes [MAX_HANDOVER] songs

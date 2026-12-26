@@ -16,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import com.bompotis.cloudcompanion.R
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Followed
 import com.bompotis.cloudcompanion.api.HostJob
@@ -35,6 +36,7 @@ abstract class ServerScreen(private val section: Section) : Screen() {
     constructor(sectionId: String) : this(Sections.all.first { it.id == sectionId })
 
     protected val color = section.color
+    override val needs get() = section.needs
     private lateinit var problem: TextView
     protected lateinit var body: LinearLayout
     protected var busy = false
@@ -221,6 +223,24 @@ abstract class ServerScreen(private val section: Section) : Screen() {
         row.addView(texts(title, text).apply { setPadding(d(6), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.setOnClickListener { if (!chosen) onPick() }
         addView(row)
+    }
+
+    /**
+     * What a device or a service may do, one row per kind with its level and what that allows ([of]: the kinds that apply to
+     * it; [manage]: whether "Can manage Cloud Companion" does). [onChange] gets the list as it would be.
+     */
+    protected fun LinearLayout.accessRows(access: Access, of: List<String>? = null, manage: Boolean = true, onChange: (Access) -> Unit) {
+        if (manage) toggle(Access.MANAGE_LABEL, Access.MANAGE_TEXT, access.manage) { onChange(access.managing(it)) }
+        for (k in Access.KINDS) {
+            if (of != null && k.id !in of) continue
+            val level = access.kinds[k.id] ?: Access.OFF
+            val line = k.levels[level] ?: Access.NONE
+            if (Access.ON in k.levels) toggle(k.label, line, level != Access.OFF) { onChange(access.with(k.id, if (it) Access.ON else Access.OFF)) }
+            else item(k.label, Access.LEVELS[level] + ". " + line) {
+                val levels = listOf(Access.OFF) + k.levels.keys
+                choose(k.label, levels.map { Access.LEVELS.getValue(it) }, levels.indexOf(level)) { onChange(access.with(k.id, levels[it])) }
+            }
+        }
     }
 
     // ---- questions ----

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.BrowserWindow
 import com.bompotis.cloudcompanion.api.Hit
 import com.bompotis.cloudcompanion.api.Layer
@@ -35,13 +36,19 @@ class RulesTest {
     }
 
     @Test fun homeListsWhatTheServerHasInTheWebAppsOrder() {
-        val all = Sections.available(admin = true, has = ServerHas())
+        val every = Access.of(Fixtures.frame("welcome"))
+        val all = Sections.available(every, ServerHas())
         assertEquals(listOf("browse", "chats", "mail", "calendar", "contacts", "files", "photos", "feeds", "music", "android"), all.take(10).map { it.id })
         assertEquals(Sections.all.size, all.size)
-        val plain = Sections.available(admin = false, has = ServerHas()).map { it.id }
+        val plain = Sections.available(Access.ORDINARY, ServerHas()).map { it.id }
         assertEquals(listOf("browse", "chats", "mail", "calendar", "contacts", "files", "photos", "feeds", "music"), plain)
-        val bare = Sections.available(admin = true, has = ServerHas(board = false, browser = false, android = false, hub = false)).map { it.id }
+        val bare = Sections.available(every, ServerHas(board = false, browser = false, android = false, hub = false)).map { it.id }
         assertEquals(listOf("chats", "files", "photos", "feeds", "music", "connections", "devices", "ai", "services", "catalogue"), bare)
+        // a kind that is off isn't there; with one of its two kinds Chats is; managing alone opens the server's pages alone
+        assertEquals(listOf("chats"), Sections.available(Access(false, mapOf("chat" to "read")), ServerHas()).map { it.id })
+        assertEquals("connections", Sections.available(Access(true, emptyMap()), ServerHas()).first().id)
+        // until the server has said it, the server's pages wait and nothing else is taken away
+        assertEquals(plain + "android", Sections.available(Access.UNKNOWN, ServerHas()).map { it.id })
         assertTrue(Sections.built.all { id -> Sections.all.any { it.id == id } })
     }
 

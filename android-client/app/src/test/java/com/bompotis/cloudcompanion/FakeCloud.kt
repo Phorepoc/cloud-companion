@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.Cbor
 import com.bompotis.cloudcompanion.api.Frame
 import com.bompotis.cloudcompanion.api.ServerAddress
@@ -46,7 +47,14 @@ class FakeCloud {
     val dev = "dev-fake-1"
     val key = ByteArray(32) { 0x42 }
     val pairCode = "ABCD-EFGH"
-    @Volatile var admin = true
+    /** What the app's device may do; [change] sets it while the app is connected, as another device does. */
+    @Volatile var access = Access.of(Fixtures.frame("welcome"))
+    fun change(a: Access) {
+        access = a
+        socket?.send(Cbor.encode(mapOf("t" to "access", "manage" to a.manage, "access" to a.kinds)).toByteString())
+    }
+    private val manage get() = access.manage
+    private fun lacks(kind: String, level: String = "") = if (access.may(kind, level)) null else JSONObject().put("code", "access").put("error", "This device can't do that with $kind. You can change that in Settings, Devices.")
     @Volatile var revoked = false
     @Volatile var hub = true
     @Volatile var hubRefuses = "" // what the hub answers a save or a delete with, when it refuses one
@@ -288,7 +296,7 @@ class FakeCloud {
         if (!signed(r, body)) { refused += "${r.method} ${r.path}"; return bad(403, "sign in as the owner") }
         calls += "${r.method} ${r.path}"
         return when (path) {
-            "/sms/conversations" -> if (!admin) bad(403, "sign in as the owner") else
+            "/sms/conversations" -> lacks("sms")?.let { json(403, it) } ?:
                 seen(r, JSONObject().put("conversations", if (smsLog.isEmpty()) conversations else smsConversations()).put("devices", JSONArray().put(JSONObject().put("device", "phone-1").put("name", "Pixel").put("last_sync", 1700000000))))
             "/sms/thread" -> {
                 val k = r.requestUrl!!.queryParameter("key")
@@ -352,12 +360,12 @@ class FakeCloud {
             "/phe/photos/albums" -> json(200, JSONObject().put("ticket", "pt 1").put("albums", JSONArray().put(JSONObject().put("src", "im:1").put("id", "a1").put("name", "Summer").put("count", 12).put("cover", "p1"))))
             "/phe/photos/folders" -> {
                 if (r.method == "POST") {
-                    if (!admin) return bad(403, "sign in as the owner")
+                    if (!manage) return bad(403, CANT)
                     photoFolders = JSONObject(String(body)).optJSONArray("folders").let { a -> (0 until a!!.length()).map { a.getString(it) } }
                 }
                 json(200, JSONObject().put("folders", JSONArray(photoFolders)))
             }
-            "/phe/host/usage" -> if (!admin) bad(403, "only an admin device can do this") else json(200, JSONObject()
+            "/phe/host/usage" -> if (!manage) bad(403, CANT) else json(200, JSONObject()
                 .put("cpu", 12.5).put("cores", JSONArray(listOf(20, 5, 0, 25))).put("load", JSONArray(listOf(0.5, 0.25, 0.1))).put("temperature", 51).put("uptime", 7380)
                 .put("memory", JSONObject().put("total", 8L shl 30).put("used", 2L shl 30).put("cache", 3L shl 30).put("swapTotal", 0).put("swapUsed", 0))
                 .put("processes", JSONArray()
@@ -400,8 +408,10 @@ class FakeCloud {
                 }
                 json(200, JSONObject())
             }
-            "/phe/pair/code" -> if (!admin) bad(403, "sign in as the owner") else
-                json(200, JSONObject().put("code", "WXYZ-2345").put("ttl", 600).put("expires", 1700000600).put("admin", JSONObject(String(body)).optBoolean("admin")).put("fingerprint", "ab:cd"))
+            "/phe/pair/code" -> if (!manage) bad(403, CANT) else JSONObject(String(body)).let {
+                json(200, JSONObject().put("code", "WXYZ-2345").put("ttl", 600).put("expires", 1700000600).put("manage", it.optBoolean("manage")).put("access", it.getJSONObject("access")).put("fingerprint", "ab:cd"))
+            }
+            "/phe/devices/dev-2/access" -> if (!manage) bad(403, CANT) else JSONObject(String(body)).let { json(200, JSONObject().put("manage", it.optBoolean("manage")).put("access", it.getJSONObject("access"))) }
             "/phe/host" -> json(200, JSONObject().put("available", board))
             "/phe/browser/settings" -> json(200, JSONObject().put("configured", browser))
             "/phe/android/ticket" -> json(200, JSONObject().put("configured", false))
@@ -421,10 +431,10 @@ class FakeCloud {
                 val answer = when {
                     f.str("t") == "pair" && f.str("code") == pairCode -> "welcome-pair"
                     f.str("t") == "pair" -> "error-code"
-                    f.str("t") == "hello" && !revoked && f.str("dev") == dev && f.bytes("mac").contentEquals(Signer.helloMac(key, nonce)) -> if (admin) "welcome" else "welcome-plain"
+                    f.str("t") == "hello" && !revoked && f.str("dev") == dev && f.bytes("mac").contentEquals(Signer.helloMac(key, nonce)) -> "welcome"
                     else -> "error-revoked"
                 }
-                webSocket.send(if (answer.startsWith("welcome")) Cbor.encode(Fixtures.frame(answer) + mapOf("features" to features)).toByteString() else Fixtures.bytes(answer).toByteString())
+                webSocket.send(if (answer.startsWith("welcome")) Cbor.encode(Fixtures.frame(answer) + mapOf("features" to features, "manage" to access.manage, "access" to access.kinds)).toByteString() else Fixtures.bytes(answer).toByteString())
                 if (answer.startsWith("welcome")) { open = true; socket = webSocket } else webSocket.close(1000, null)
                 return
             }
@@ -446,7 +456,8 @@ class FakeCloud {
                 answer("hubres", mapOf("ok" to true))
                 return
             }
-            if (f.str("t") == "devices") webSocket.send(Fixtures.bytes(if (admin) "devicelist" else "error-admin").toByteString())
+            if (f.str("t") == "nodes") webSocket.send(Fixtures.bytes("nodelist").toByteString())
+            if (f.str("t") == "devices") webSocket.send(Fixtures.bytes(if (manage) "devicelist" else "error-access").toByteString())
             if (f.str("t") == "hub" && hubRefuses.isNotEmpty() && (f.str("op").endsWith(".save") || f.str("op").endsWith(".delete"))) {
                 webSocket.send(Cbor.encode(mapOf("t" to "hubres", "id" to f.int("id"), "err" to hubRefuses)).toByteString())
             } else if (f.str("t") == "hub" && contacts != null && f.str("op").startsWith("contacts.")) {
@@ -468,4 +479,6 @@ class FakeCloud {
             }
         }
     }
+
+    companion object { const val CANT = "This device can't manage Cloud Companion. You can change that in Settings, Devices." }
 }

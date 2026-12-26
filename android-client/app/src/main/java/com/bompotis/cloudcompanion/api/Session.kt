@@ -51,7 +51,7 @@ class Session(
     enum class Status { SIGNED_OUT, OFFLINE, CONNECTING, ONLINE }
 
     interface Listener {
-        /** [status], [error], [admin] or [has] changed. */
+        /** [status], [error], [access] or [has] changed. */
         fun onSession() {}
         /** Something changed on the server in a topic this app follows (docs/nodes.md). */
         fun onEvent(event: Event) {}
@@ -62,7 +62,8 @@ class Session(
     var status = Status.SIGNED_OUT; private set
     /** Why the app is not connected, in words for the user; "" when it is, or was never tried. */
     var error = ""; private set
-    var admin = false; private set
+    /** What this device may do, as the server said last. */
+    var access = Access.UNKNOWN; private set
     var features: List<String> = emptyList(); private set
     var has = ServerHas(); private set
     var address: ServerAddress? = null; private set
@@ -307,13 +308,13 @@ class Session(
         store.save(server.text, c)
     }
 
-    /** Forgets the server on this device. The device stays in the server's list until an admin removes it there. */
+    /** Forgets the server on this device. The device stays in the server's list until it is signed out there. */
     fun signOut(why: String = "") {
         drop()
         store.clear()
         creds = null
         address = null
-        admin = false
+        access = Access.UNKNOWN
         has = ServerHas()
         status = Status.SIGNED_OUT
         error = why
@@ -356,7 +357,7 @@ class Session(
     private fun opened(s: CloudSocket, w: Welcome) {
         if (!active) return s.close() // the app was left while this was on its way
         socket = s
-        admin = w.admin
+        access = w.access
         features = w.features
         retry = 0
         beating = false
@@ -381,7 +382,9 @@ class Session(
             "event" -> Event.of(f).let { e -> listeners.forEach { it.onEvent(e) } }
             "error" -> if (f.str("msg") == REVOKED) removed() else listeners.forEach { it.onFrame(f) }
             "beat" -> beat()
-            "pong", "nodelist", "sessionlist", "sent" -> {}
+            // what this device may do was changed on another one: the screens follow, and what is there now is asked again
+            "access" -> { access = Access.of(f); changed(); socket?.let { s -> scope.launch { ask(s) } } }
+            "pong", "sessionlist", "sent" -> {}
             else -> listeners.forEach { it.onFrame(f) }
         }
     }
@@ -420,9 +423,9 @@ class Session(
             withContext(Dispatchers.IO) { rest.call(c, "GET", path) }.optBoolean(field, true)
         } catch (e: Exception) { true }
         val hub = try { s.hub("events.list", mapOf("from" to "2000-01-01T00:00:00Z", "to" to "2000-01-01T00:00:01Z")); true } catch (e: ApiException) { !Regex("not set up").containsMatchIn(e.message.orEmpty()) }
-        val browser = configured(if (admin) "/phe/browser/settings" else "/phe/browser/ticket", "configured")
-        val android = if (admin) configured("/phe/android/ticket", "configured") else true
-        val board = if (admin) configured("/phe/host", "available") else true
+        val browser = configured(if (access.manage) "/phe/browser/settings" else "/phe/browser/ticket", "configured")
+        val android = if (access.may("android")) configured("/phe/android/ticket", "configured") else true
+        val board = if (access.manage) configured("/phe/host", "available") else true
         if (socket !== s) return
         has = ServerHas(board = board, browser = browser, android = android, hub = hub)
         changed()

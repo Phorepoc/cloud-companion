@@ -55,7 +55,7 @@ class HomeActivity : Screen() {
             Session.Status.CONNECTING -> getString(R.string.connecting)
             else -> session.address?.base?.host.orEmpty()
         })
-        val parts = Sections.available(session.admin, session.has)
+        val parts = Sections.available(session.access, session.has)
         val first = parts.filter { it.subtitle.isEmpty() }
         val server = parts.filter { it.subtitle.isNotEmpty() }
         rows = first.map { Row.Part(it) } + (if (server.isEmpty()) emptyList() else listOf(Row.Title(getString(R.string.your_server))) + server.map { Row.Part(it) }) +

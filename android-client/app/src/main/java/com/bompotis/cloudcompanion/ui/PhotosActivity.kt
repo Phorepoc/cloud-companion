@@ -38,6 +38,7 @@ import java.time.format.DateTimeFormatter
  * phone into a photo folder.
  */
 class PhotosActivity : Screen() {
+    override val needs = listOf("photos")
     private lateinit var header: Ui.Header
     private lateinit var views: TextView
     private lateinit var problem: TextView
@@ -70,8 +71,8 @@ class PhotosActivity : Screen() {
         albumsView = savedInstanceState?.getBoolean("albums") ?: false
         header = Ui.Header(this, album?.name ?: getString(R.string.photos), COLOR)
         views = header.action("") { albumsView = !albumsView; photos = emptyList(); albums = emptyList(); loaded = false; render(); load() }
-        val up = header.action(getString(R.string.upload)) { pick() }
-        if (album != null) { views.visibility = View.GONE; up.visibility = View.GONE }
+        only(header.action(getString(R.string.upload)) { pick() }) { album == null && mayChange("files") } // a photo is uploaded into a folder of Files
+        if (album != null) views.visibility = View.GONE
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun margins() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(d(12), d(10), d(12), d(4)) }
         problem = Ui.banner(this)
@@ -183,7 +184,7 @@ class PhotosActivity : Screen() {
             !loaded || out.isNotEmpty() -> ""
             listAlbums -> getString(R.string.no_albums)
             album != null -> getString(R.string.album_empty)
-            else -> getString(if (session.admin) R.string.no_photos_owner else R.string.no_photos)
+            else -> getString(if (session.access.manage) R.string.no_photos_owner else R.string.no_photos)
         })
     }
 
@@ -279,7 +280,7 @@ class PhotosActivity : Screen() {
         scope.launch {
             val folders = try { session.api { rest, c -> rest.photoFolders(c) } } catch (e: ApiException) { say(e.message.orEmpty()); return@launch }
             when (folders.size) {
-                0 -> say(getString(if (session.admin) R.string.no_photo_folder_owner else R.string.no_photo_folder))
+                0 -> say(getString(if (session.access.manage) R.string.no_photo_folder_owner else R.string.no_photo_folder))
                 1 -> send(uris, folders[0])
                 else -> AlertDialog.Builder(this@PhotosActivity).setTitle(R.string.upload_to).setItems(folders.toTypedArray()) { _, i -> send(uris, folders[i]) }
                     .setNegativeButton(android.R.string.cancel, null).show()

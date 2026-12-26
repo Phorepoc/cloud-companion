@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.Cbor
 import com.bompotis.cloudcompanion.api.Contact
 import com.bompotis.cloudcompanion.api.Event
@@ -33,11 +34,18 @@ class ProtocolTest {
         val paired = Welcome.of(Fixtures.frame("welcome-pair"))
         assertEquals("dev-fake-1", paired.dev)
         assertArrayEquals(ByteArray(32) { 0x42 }, paired.key)
-        assertTrue(paired.admin)
+        assertTrue(paired.access.manage)
+        assertEquals("change", paired.access.kinds["sms"])
         assertEquals(listOf("zoom", "tabs", "viewport"), paired.features)
         val again = Welcome.of(Fixtures.frame("welcome"))
         assertNull(again.key) // the key comes once, at pairing
-        assertFalse(Welcome.of(Fixtures.frame("welcome-plain")).admin)
+        val plain = Welcome.of(Fixtures.frame("welcome-plain")).access
+        assertFalse(plain.manage)
+        assertEquals("the list of a new device is the server's", Access.ORDINARY.kinds, plain.kinds)
+        val less = Access.of(Fixtures.frame("access"))
+        assertEquals(listOf(true, false, true, false), listOf(less.may("sms"), less.may("sms", Access.CHANGE), less.may("photos"), less.opens("files")))
+        assertTrue(Access.of(Fixtures.frame("access-none")).let { it.known && it.kinds.isEmpty() && !it.manage })
+        assertEquals("access", Fixtures.frame("error-access").str("code"))
         assertEquals("unknown or revoked device", Fixtures.frame("error-revoked").str("msg"))
     }
 

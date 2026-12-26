@@ -69,10 +69,10 @@ class NotificationsActivity : ServerScreen(SECTION) {
             if (!push.notifier.allowed()) {
                 item(getString(R.string.notifications_blocked), getString(R.string.notifications_blocked_about)) { appSettings() }
             } else {
-                // text messages are the owner's: a device that is not signed in as the owner has none
-                if (session.admin) kind(News.SMS, R.string.channel_sms)
-                kind(News.CHAT, R.string.channel_chat)
-                kind(News.MAIL, R.string.channel_mail)
+                // what this device's list keeps from it is not announced either
+                if (session.access.opens(News.SMS)) kind(News.SMS, R.string.channel_sms)
+                if (session.access.opens(News.CHAT)) kind(News.CHAT, R.string.channel_chat)
+                if (session.access.opens(News.MAIL)) kind(News.MAIL, R.string.channel_mail)
                 note(getString(R.string.told_about_note))
             }
         }

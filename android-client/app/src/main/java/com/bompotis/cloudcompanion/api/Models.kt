@@ -55,12 +55,12 @@ class Feeds(val feeds: List<Feed>, val posts: List<Post>, val errors: Map<String
 class FeedMarks(val read: Set<String>, val starred: Set<String>)
 
 /** A single-use code that connects another device; [ttl]: the seconds it is good for. */
-class PairCode(val code: String, val ttl: Int, val admin: Boolean, val fingerprint: String)
+class PairCode(val code: String, val ttl: Int, val access: Access, val fingerprint: String)
 
-/** A paired device, as the server lists them to an admin device (the `devicelist` frame). */
-class Device(val id: String, val name: String, val created: Long, val seen: Long, val revoked: Boolean, val admin: Boolean) {
+/** A paired device with what it may do, as the server lists them to a device that can manage it (the `devicelist` frame). */
+class Device(val id: String, val name: String, val created: Long, val seen: Long, val revoked: Boolean, val access: Access) {
     companion object {
-        fun of(f: Frame) = Device(f.str("id"), f.str("name"), f.long("created"), f.long("seen"), f.bool("revoked"), f.bool("admin"))
+        fun of(f: Frame) = Device(f.str("id"), f.str("name"), f.long("created"), f.long("seen"), f.bool("revoked"), Access.of(f))
     }
 }
 

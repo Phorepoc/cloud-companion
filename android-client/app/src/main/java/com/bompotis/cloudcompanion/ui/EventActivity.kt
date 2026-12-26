@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.bompotis.cloudcompanion.R
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.CalEvent
 import com.bompotis.cloudcompanion.api.CalendarRules
@@ -36,12 +37,13 @@ private fun Intent.event() = CalEvent(getStringExtra("href").orEmpty(), getStrin
 
 /** One event, as the web app's dialog shows it: when, where, its notes, and Edit. */
 class EventActivity : Screen() {
+    override val needs = listOf("calendar")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = { v: Int -> Ui.dp(this, v) }
         val e = intent.event()
         val header = Ui.Header(this, e.title.ifEmpty { getString(R.string.no_title) }, CalendarActivity.COLOR)
-        header.action(getString(R.string.edit)) { startActivity(Intent(this, EventEditActivity::class.java).put(e)); finish() }
+        only(header.action(getString(R.string.edit)) { startActivity(Intent(this, EventEditActivity::class.java).put(e)); finish() }) { mayChange("calendar") }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(16), d(16), d(16), d(24)) }
         fun part(label: Int, value: String, size: Float = 16f) {
             if (value.isEmpty()) return
@@ -63,6 +65,8 @@ class EventActivity : Screen() {
 
 /** The form of a new event or of one being changed, with the web app's fields and checks. */
 class EventEditActivity : Screen() {
+    override val needs = listOf("calendar")
+    override val level = Access.CHANGE
     private val rules = CalendarRules()
     private lateinit var old: CalEvent
     private lateinit var fields: CalendarRules.Fields

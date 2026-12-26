@@ -17,6 +17,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.bompotis.cloudcompanion.R
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.ConnAccount
 import com.bompotis.cloudcompanion.api.ConnField
@@ -44,6 +45,7 @@ class ConnectionsActivity : ServerScreen("connections") {
     private var providers: List<OAuthProvider> = emptyList()
     private var routing: Routing? = null
     private var newLogin = ""
+    private var login: String? = null // the login whose access is open
     private var made: MadeLogin? = null
     private var saved = false
     private var dups: List<Duplicate>? = null
@@ -104,6 +106,7 @@ class ConnectionsActivity : ServerScreen("connections") {
         val r = routing ?: return
         body.removeAllViews()
         form?.let { return add(it) }
+        login?.let { return loginAccess(r, it) }
         body.addView(Ui.text(this, 14f, Ui.SECONDARY).apply { setText(R.string.conn_intro); setPadding(d(4), d(2), d(4), d(8)); setLineSpacing(0f, 1.2f) })
         if (!hub) card { note(getString(R.string.conn_no_hub), Ui.TEXT) }
 
@@ -111,7 +114,8 @@ class ConnectionsActivity : ServerScreen("connections") {
         card {
             if (accounts.isEmpty()) note(getString(R.string.conn_none))
             val now = System.currentTimeMillis() / 1000
-            for (a in accounts) row(a.name, a.name + "  ·  " + ConnRules.status(a), ConnRules.line(a, now) + (if (a.lastError.isNotEmpty()) "\n" + a.lastError else ""),
+            for (a in accounts) row(a.name, a.name + "  ·  " + ConnRules.status(a), ConnRules.line(a, now) + (if (a.writes) "\n" + Access.LEVELS[a.access] else "") + (if (a.lastError.isNotEmpty()) "\n" + a.lastError else ""),
+                *(if (a.writes) arrayOf(getString(R.string.conn_access) to { accountAccess(a) }) else emptyArray()),
                 getString(R.string.sync) to { sync(a) },
                 getString(R.string.remove) to { confirm(getString(R.string.conn_remove_title), ConnRules.removeText(a), getString(R.string.remove)) { change { call("POST", "/phe/connections/remove", JSONObject().put("id", a.id)); loadAccounts() } } })
             buttons(getString(R.string.conn_add) to { openForm() })
@@ -123,7 +127,7 @@ class ConnectionsActivity : ServerScreen("connections") {
         title(R.string.conn_logins)
         card {
             if (r.logins.isEmpty()) note(getString(R.string.conn_no_logins))
-            for (l in r.logins) row(l, l, getString(R.string.conn_login_line), getString(R.string.remove) to {
+            for (l in r.logins) row(l, l, getString(R.string.conn_login_line) + "\n" + Access.detail(r.access[l].orEmpty(), Access.LOGIN_KINDS), getString(R.string.conn_access) to { login = l; show() }, getString(R.string.remove) to {
                 change { call("POST", "/phe/sip/logins/remove", JSONObject().put("name", l)); if (made?.name == l) made = null; loadRouting() }
             })
             field(getString(R.string.conn_new_login), newLogin, hint = getString(R.string.conn_new_login_hint)) { newLogin = it }
@@ -161,6 +165,25 @@ class ConnectionsActivity : ServerScreen("connections") {
     }
 
     private suspend fun findDuplicates() { dups = Duplicate.list(call("GET", "/phe/duplicates")) }
+
+    // what Cloud Companion may do on the account itself: read only sends nothing through it and changes nothing on it
+    private fun accountAccess(a: ConnAccount) {
+        val levels = listOf(Access.READ, Access.CHANGE)
+        choose(a.name, levels.map { Access.LEVELS.getValue(it) }, levels.indexOf(a.access)) { i ->
+            change { call("PUT", "/phe/connections/" + Uri.encode(a.id) + "/access", JSONObject().put("access", levels[i])); loadAccounts() }
+        }
+    }
+
+    private fun loginAccess(r: Routing, name: String) {
+        ownBack(true)
+        card {
+            heading(name)
+            accessRows(Access(false, r.access[name].orEmpty()), Access.LOGIN_KINDS, manage = false) { a ->
+                change { call("PUT", "/phe/sip/logins/" + Uri.encode(name) + "/access", JSONObject().put("access", a.kindsJson())); loadRouting() }
+            }
+            buttons(getString(R.string.done) to { onBack() })
+        }
+    }
 
     private fun sync(a: ConnAccount) = change {
         try {
@@ -397,5 +420,5 @@ class ConnectionsActivity : ServerScreen("connections") {
     }
 
     // Back from the form goes to the page, not out of it
-    override fun onBack() = closeForm()
+    override fun onBack() { if (login != null) { login = null; ownBack(false); show() } else closeForm() }
 }

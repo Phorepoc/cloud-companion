@@ -39,6 +39,7 @@ import java.util.Date
  * changed, never by the clock.
  */
 class ChatsActivity : Screen() {
+    override val needs = listOf("sms", "chat")
     private lateinit var header: Ui.Header
     private lateinit var search: EditText
     private lateinit var note: TextView
@@ -54,7 +55,7 @@ class ChatsActivity : Screen() {
         val d = { v: Int -> Ui.dp(this, v) }
         all = ChatList(session)
         header = Ui.Header(this, getString(R.string.chats), COLOR)
-        header.action(getString(R.string.new_message)) { newMessage() }
+        only(header.action(getString(R.string.new_message)) { newMessage() }) { mayChange("sms") || mayChange("chat") }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         search = Ui.field(this, getString(R.string.search_chats)).apply {
             id = R.id.field_search
@@ -110,6 +111,8 @@ class ChatsActivity : Screen() {
         }
     }
 
+    override fun onAccess() { scope.launch { loadTexts(); loadChats() } }
+
     private suspend fun loadTexts() { all.loadTexts(); render() }
 
     private suspend fun loadChats() { all.loadChats(); render() }
@@ -117,11 +120,12 @@ class ChatsActivity : Screen() {
     // "New": a text message, as ever; with chat networks connected, first where it goes
     private fun newMessage() {
         val text = ThreadActivity.intent(this, "", "", "")
-        if (all.conns.isEmpty()) return startActivity(text)
-        val owner = all.textsError?.status != 403 // text messages are the owner's alone
-        val names = (if (owner) listOf(getString(R.string.text_message)) else emptyList()) + all.conns.map { it.label }
+        val texts = mayChange("sms")
+        val conns = if (mayChange("chat")) all.conns else emptyList()
+        if (conns.isEmpty()) return if (texts) startActivity(text) else android.widget.Toast.makeText(this, R.string.no_chat_network, android.widget.Toast.LENGTH_SHORT).show()
+        val names = (if (texts) listOf(getString(R.string.text_message)) else emptyList()) + conns.map { it.label }
         AlertDialog.Builder(this).setTitle(R.string.new_message_title).setItems(names.toTypedArray()) { _, i ->
-            val c = all.conns.getOrNull(if (owner) i - 1 else i)
+            val c = conns.getOrNull(if (texts) i - 1 else i)
             startActivity(if (c == null) text else ThreadActivity.chat(this, c.conn, "", "", c.label))
         }.show()
     }
@@ -129,7 +133,6 @@ class ChatsActivity : Screen() {
     private fun render() {
         val texts = all.textsError
         val message = when {
-            texts?.status == 403 -> getString(R.string.chats_owner_only)
             texts != null -> texts.message.orEmpty()
             else -> all.chatsError?.message.orEmpty()
         }
@@ -145,6 +148,7 @@ class ChatsActivity : Screen() {
             else -> listOf(resources.getQuantityString(R.plurals.conversation_count, count, count), phones).filter { it.isNotEmpty() }.joinToString(" · ")
         })
         val text = when {
+            !session.access.opens("sms") -> if (count == 0) getString(R.string.no_chats_yet) else ""
             all.networks -> if (count == 0 && (all.loaded || texts != null)) getString(R.string.no_chats_yet) else ""
             all.loaded && all.devices.isEmpty() -> getString(R.string.no_sms_devices)
             all.loaded && all.texts.isEmpty() -> getString(R.string.no_conversations)

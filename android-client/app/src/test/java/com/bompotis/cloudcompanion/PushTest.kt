@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.CredentialStore
 import com.bompotis.cloudcompanion.api.Creds
 import com.bompotis.cloudcompanion.api.Frame
@@ -291,6 +292,27 @@ class PushTest {
         cloud.event("mail", "changed")
         settled()
         assertEquals(told + 3, shade.told.size)
+    }
+
+    @Test fun whatIsSwitchedOffForThisPhoneIsNotToldAndItsNoticesGo() {
+        val s = session()
+        val news = News(s, memory, shade, scope)
+        onMain { s.stayConnected(true); news.set(true) }
+        until("where things stand is noted") { memory.numbers["sms"] == 0L && memory.numbers["chat"] == 0L && memory.sets["mail"] != null }
+        cloud.sms(2, "+49 171 1234567", "Are you coming?")
+        cloud.event("sms", "new", mapOf("count" to 1))
+        until("the text message is told") { shade.inView.keys.toSet() == setOf("sms:711234567") }
+
+        cloud.change(Access.ORDINARY.with("sms", Access.OFF))
+        until("its notice goes") { shade.inView.isEmpty() }
+        cloud.received.clear()
+        cloud.sms(3, "+49 171 1234567", "Hello?")
+        cloud.event("sms", "new", mapOf("count" to 1))
+        cloud.chat(2, "@ada:example.org", "Tea?")
+        cloud.event("chat", "new", mapOf("conn" to "matrix:me", "peer" to "@ada:example.org"))
+        until("the chat is told") { shade.told.size == 2 }
+        assertTrue("the text message is not: ${shade.told}", shade.told.none { it.contains("Hello?") })
+        assertTrue("and it is not asked for", generateSequence { cloud.received.poll() }.none { it.str("t") == "smshistory" })
     }
 
     @Test fun aNoticeIsAnsweredOrMarkedReadForEveryDevice() {

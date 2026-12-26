@@ -48,9 +48,11 @@ import java.util.Date
  * Opened for a chat on one of the server's connections (Matrix, XMPP and the like) it shows that chat instead, and what
  * is written goes out on that connection: its end first, older messages when the reader goes up to them, new ones when
  * the server says so (nothing is polled). Without a conversation it is a new chat, addressed as the network names people.
- * A conversation that is opened is read, on every device.
+ * A conversation that is opened is read, on every device. A device that may only read shows it without the composer and marks nothing.
  */
 class ThreadActivity : Screen() {
+    override val needs get() = listOf(if (conn.isEmpty()) "sms" else "chat")
+    private val mayWrite get() = mayChange(needs[0])
     private lateinit var header: Ui.Header
     private lateinit var via: TextView
     private lateinit var problem: TextView
@@ -58,6 +60,7 @@ class ThreadActivity : Screen() {
     private lateinit var list: RecyclerView
     private lateinit var field: EditText
     private lateinit var send: ImageView
+    private lateinit var readOnly: TextView
     private val adapter = Adapter()
 
     private var key = ""
@@ -129,7 +132,6 @@ class ThreadActivity : Screen() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = EtesianToolbar.barBackground(this@ThreadActivity, false)
             setPadding(d(8), d(6), d(8), d(6))
         }
         field = EditText(this).apply {
@@ -157,8 +159,13 @@ class ThreadActivity : Screen() {
             setOnClickListener { send() }
         }
         bar.addView(send, LinearLayout.LayoutParams(d(44), d(44)).apply { marginStart = d(8) })
-        box.addView(bar)
-        page(header, box, bar)
+        only(bar) { mayWrite }
+        // in the composer's place on a device that may only read
+        readOnly = Ui.text(this, 14f, Ui.TEXT).apply { setText(if (conn.isEmpty()) R.string.sms_read_only else R.string.chat_read_only); gravity = Gravity.CENTER; setPadding(d(16), d(14), d(16), d(14)) }
+        only(readOnly) { session.access.known && !mayWrite }
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = EtesianToolbar.barBackground(this@ThreadActivity, false); addView(bar); addView(readOnly) }
+        box.addView(foot)
+        page(header, box, foot)
         renderHead()
     }
 
@@ -252,7 +259,7 @@ class ThreadActivity : Screen() {
                 devices = c.devices
                 c.list.firstOrNull { it.key == key && key.isNotEmpty() }?.let {
                     carriers = it.devices; if (it.name.isNotEmpty()) name = it.name; number = it.number
-                    if (it.unread > 0) session.api { rest, creds -> rest.smsRead(creds, key) } // read here: read everywhere
+                    if (it.unread > 0 && mayWrite) session.api { rest, creds -> rest.smsRead(creds, key) } // read here: read everywhere
                 }
             }
             // answer through a phone that carries this conversation; with none chosen yet, the first phone
@@ -268,7 +275,7 @@ class ThreadActivity : Screen() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiException) {
-            say(if (e.status == 403) getString(R.string.chats_owner_only) else e.message.orEmpty())
+            say(e.message.orEmpty())
         }
         renderHead()
     }
@@ -308,7 +315,7 @@ class ThreadActivity : Screen() {
         }
         header.subtitle(if (name.isNotEmpty()) "$number · $through" else through)
         // several phones: which one sends is chosen here, not in the composer
-        via.visibility = if (devices.size > 1) View.VISIBLE else View.GONE
+        via.visibility = if (mayWrite && devices.size > 1) View.VISIBLE else View.GONE
         via.text = deviceName(sendVia)
         to.visibility = if (key.isEmpty()) View.VISIBLE else View.GONE
         val ready = field.text.isNotBlank() && sendVia.isNotEmpty() && !sending
@@ -463,7 +470,7 @@ class ThreadActivity : Screen() {
                 holder.state.visibility = if (m.status.isEmpty()) View.GONE else View.VISIBLE
                 holder.state.setTextColor(if (m.status == "failed") Ui.NEGATIVE else Ui.SECONDARY)
                 // a chat message that was not sent is tried again from where it says so
-                val retry = conn.isNotEmpty() && m.status == "failed"
+                val retry = conn.isNotEmpty() && m.status == "failed" && mayWrite
                 holder.state.setOnClickListener(if (retry) View.OnClickListener { again(m.id) } else null)
                 holder.state.isClickable = retry
                 holder.state.minHeight = if (retry) Ui.dp(this@ThreadActivity, 32) else 0

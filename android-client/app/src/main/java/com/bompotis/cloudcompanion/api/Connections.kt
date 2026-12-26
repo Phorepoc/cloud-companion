@@ -11,11 +11,14 @@ import org.json.JSONObject
 private fun JSONObject.objects(k: String): List<JSONObject> = optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
 private fun JSONObject.strings(k: String): List<String> = optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
 
-/** A connected account (GET /phe/connections). [lastSync] in seconds, 0 when it never has. */
-class ConnAccount(val id: String, val kind: String, val provider: String, val name: String, val status: String, val lastSync: Long, val lastError: String) {
+/** A connected account (GET /phe/connections). [lastSync] in seconds, 0 when it never has. [writes]: something is written to it or sent through it, so
+ * that its [access] can be "read" or "change". */
+class ConnAccount(val id: String, val kind: String, val provider: String, val name: String, val status: String, val lastSync: Long, val lastError: String,
+                  val access: String = Access.CHANGE, val writes: Boolean = false) {
     companion object {
         fun list(j: JSONObject): List<ConnAccount> = j.objects("accounts").map {
-            ConnAccount(it.optString("id"), it.optString("kind"), it.optString("provider"), it.optString("name"), it.optString("status"), it.optLong("last_sync"), it.optString("last_error"))
+            ConnAccount(it.optString("id"), it.optString("kind"), it.optString("provider"), it.optString("name"), it.optString("status"), it.optLong("last_sync"), it.optString("last_error"),
+                it.optString("access", Access.CHANGE), it.optBoolean("writes"))
         }
     }
 }
@@ -181,7 +184,9 @@ object ConnRules {
 }
 
 /** Who gets which message (GET and PUT /phe/routing): the phone logins, the rules in order, and who hears each connection. */
-class Routing(val connections: List<Conn>, val routes: MutableList<Route>, val deliver: MutableMap<String, List<String>>, val logins: List<String>) {
+class Routing(val connections: List<Conn>, val routes: MutableList<Route>, val deliver: MutableMap<String, List<String>>, val logins: List<String>,
+              /** What each login may do, by its name. */
+              val access: Map<String, Map<String, String>> = emptyMap()) {
     class Conn(val id: String, val label: String, val options: List<Pair<String, String>>)
 
     /** A rule: addresses that are phone numbers, or that start with [value], go to [conn], through [opt] when it has ways. */
@@ -213,7 +218,8 @@ class Routing(val connections: List<Conn>, val routes: MutableList<Route>, val d
             val conns = j.objects("connections").map { c -> Conn(c.optString("id"), c.optString("label"), c.objects("options").map { it.optString("value") to it.optString("label") }) }
             val d = j.optJSONObject("deliver")
             return Routing(conns, j.objects("routes").map { Route(it.optString("kind"), it.optString("value"), it.optString("conn"), it.optString("opt")) }.toMutableList(),
-                conns.associate { it.id to (d?.strings(it.id) ?: emptyList()) }.toMutableMap(), j.objects("logins").map { it.optString("name") })
+                conns.associate { it.id to (d?.strings(it.id) ?: emptyList()) }.toMutableMap(), j.objects("logins").map { it.optString("name") },
+                j.objects("logins").associate { it.optString("name") to Access.kinds(it.optJSONObject("access")) })
         }
     }
 }

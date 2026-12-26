@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Contact
 import com.bompotis.cloudcompanion.api.ContactRules
@@ -68,7 +69,7 @@ class SessionTest {
 
     private fun session(): Session = Session(store, http, scope, "Test phone").also { s ->
         s.addListener(object : Session.Listener {
-            override fun onSession() { statuses.trySend(s.status); has.trySend(Sections.available(s.admin, s.has).map { it.id }) }
+            override fun onSession() { statuses.trySend(s.status); has.trySend(Sections.available(s.access, s.has).map { it.id }) }
             override fun onEvent(event: Event) { events.trySend(event) }
             override fun onFrame(frame: Frame) { frames.trySend(frame) }
         })
@@ -91,7 +92,7 @@ class SessionTest {
         val s = session()
         s.pair(cloud.address, " abcd-efgh ") // as typed: the server's codes are upper case
         assertEquals(Status.ONLINE, s.status)
-        assertTrue(s.admin)
+        assertTrue(s.access.manage)
         assertEquals("dev-fake-1", store.saved!!.creds.dev)
         assertArrayEquals(cloud.key, store.saved!!.creds.key)
         assertEquals(cloud.address.text, store.saved!!.address)
@@ -181,7 +182,7 @@ class SessionTest {
         assertEquals("WXYZ-2345-6789-ABCD", s.signInRecovery(cloud.address, "abcd-efgh-jklm-npqr "))
         until(Status.ONLINE)
         assertEquals(cloud.dev, store.saved!!.creds.dev)
-        assertTrue(s.admin)
+        assertTrue(s.access.manage)
         // used up: the same code does not work again, and the server stops a row of tries
         val other = session()
         try { other.signInRecovery(cloud.address, "ABCD-EFGH-JKLM-NPQR"); fail("signed in") } catch (e: ApiException) { assertEquals(Rest.BAD_RECOVERY, e.message) }
@@ -359,7 +360,7 @@ class SessionTest {
         asked("mail.send").let { assertEquals(listOf("ada@hub.lan", "Re: Lunch", "Yes.", "m1@hub.lan", "a1"), listOf(it.str("rcpt"), it.str("subject"), it.str("body"), it.str("replyto"), it.str("acct"))) }
     }
 
-    @Test fun anAdminDeviceListsTheDevicesAndSignsOneOut() = onMain {
+    @Test fun aManagingDeviceListsTheDevicesAndSignsOneOut() = onMain {
         val s = session()
         s.pair(cloud.address, cloud.pairCode)
         assertTrue(s.request("devices"))
@@ -367,8 +368,9 @@ class SessionTest {
         do { list = withTimeout(5000) { frames.receive() } } while (list.str("t") != "devicelist")
         val devices = list.maps("list").map(Device::of)
         assertEquals(listOf("Test phone", "Firefox on laptop", ""), devices.map { it.name })
-        assertEquals(listOf(true, false, 1700003600L), devices[0].let { listOf(it.admin, it.revoked, it.seen) })
+        assertEquals(listOf(true, false, 1700003600L), devices[0].let { listOf(it.access.manage, it.revoked, it.seen) })
         assertEquals(listOf(true, 0L), listOf(devices[2].revoked, devices[1].seen))
+        assertEquals(listOf(false, "read", null), devices[1].access.let { listOf(it.manage, it.kinds["sms"], it.kinds["android"]) })
         assertEquals(cloud.dev, s.creds?.dev) // the one that is this app
         cloud.next("devices").let { assertFalse(it.containsKey("v")) } // no view goes with it
         assertTrue(s.request("revoke", mapOf("id" to "dev-2")))
@@ -423,13 +425,28 @@ class SessionTest {
         assertArrayEquals(Signer.hmac(cloud.key, "0123456789abcdefphecloud-v1".toByteArray()), Signer.helloMac(cloud.key, "0123456789abcdef".toByteArray()))
     }
 
-    @Test fun aDeviceThatIsNotAnAdminIsToldSo() = onMain {
-        cloud.admin = false
+    @Test fun aDeviceKnowsWhatItMayDoAndIsToldWhenThatChanges() = onMain {
+        cloud.access = Access.ORDINARY.with("sms", Access.OFF)
         store.save(cloud.address.text, Creds(cloud.dev, cloud.key))
         val s = session()
         s.restore()
         s.connect()
-        assertFalse(s.admin)
-        try { s.api { rest, c -> rest.conversations(c) }; fail("answered") } catch (e: ApiException) { assertEquals("sign in as the owner", e.message) }
+        assertFalse(s.access.manage)
+        assertTrue(s.access.may("mail", Access.CHANGE))
+        assertFalse(s.access.opens("sms"))
+        try { s.api { rest, c -> rest.conversations(c) }; fail("answered") } catch (e: ApiException) { assertEquals(403, e.status); assertTrue(e.message!!.endsWith("You can change that in Settings, Devices.")) }
+        suspend fun home(want: (List<String>) -> Boolean) { while (!want(has.receive())) { /* the ones before it */ } }
+        // its list is changed on another device while it is connected: Home follows at once
+        cloud.change(Access.ORDINARY.with("sms", Access.READ).with("feeds", Access.OFF))
+        home { "feeds" !in it && "devices" !in it && "chats" in it }
+        assertTrue(s.access.may("sms"))
+        assertFalse(s.access.may("sms", Access.CHANGE))
+        s.api { rest, c -> rest.conversations(c) }
+        cloud.change(Access.ORDINARY.managing(true))
+        home { "feeds" in it && "devices" in it }
+        // everything off: nothing is left, and it is still signed in
+        cloud.change(Access(false, emptyMap()))
+        home { it.isEmpty() }
+        assertEquals(Status.ONLINE, s.status)
     }
 }

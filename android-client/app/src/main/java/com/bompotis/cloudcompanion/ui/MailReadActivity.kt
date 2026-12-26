@@ -32,6 +32,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.bompotis.cloudcompanion.R
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.MailBody
 import com.bompotis.cloudcompanion.api.MailDraft
@@ -49,6 +50,7 @@ import java.io.File
  * Mark as read or unread, Move to and Delete. Opening a message does not mark it read, as in the web app.
  */
 class MailReadActivity : Screen() {
+    override val needs = listOf("mail")
     private lateinit var problem: TextView
     private lateinit var content: LinearLayout
     private var msg: MailBody? = null
@@ -100,6 +102,8 @@ class MailReadActivity : Screen() {
             }
         }
     }
+
+    override fun onAccess() = show()
 
     private fun show() {
         val m = msg ?: return
@@ -172,6 +176,7 @@ class MailReadActivity : Screen() {
             }
             content.addView(files, below(14))
         }
+        if (!mayChange("mail")) return
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }.also { actions.addView(it, below(8)) }
         fun quiet(label: CharSequence, onClick: (View) -> Unit) = quiet(this, label, onClick)
@@ -328,6 +333,8 @@ class MailReadActivity : Screen() {
 
 /** The composer, as the web app's: who from (with a connected account), who to, the subject and the text. */
 class MailWriteActivity : Screen() {
+    override val needs = listOf("mail")
+    override val level = Access.CHANGE
     private lateinit var problem: TextView
     private lateinit var to: EditText
     private lateinit var subject: EditText

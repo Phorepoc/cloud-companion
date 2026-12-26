@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.ChatConn
 import com.bompotis.cloudcompanion.api.ChatList
@@ -129,16 +130,16 @@ class ChatsTest {
         assertEquals(listOf("phone-1"), list.devices.map { it.device })
     }
 
-    @Test fun aDeviceThatIsNotTheOwnersSeesTheChatsWithoutTheTextMessages() {
-        cloud.admin = false
+    @Test fun aDeviceWithoutTextMessagesSeesTheChatsAlone() {
+        cloud.access = Access.of(Fixtures.frame("welcome")).with("sms", Access.OFF)
         cloud.chatConns = listOf("matrix:me" to "Home (Matrix)")
         cloud.sms(5, "+49 171 1234567", "Are you coming?")
         cloud.chat(3, "ada", "Tea?", label = "Home (Matrix)")
         val s = watching()
         val list = ChatList(s)
         onMain { list.loadTexts(); list.loadChats() }
-        assertEquals("text messages are the owner's alone", 403, list.textsError?.status)
-        assertFalse(list.loaded)
+        assertNull("nothing was asked that would be refused", list.textsError)
+        assertFalse(cloud.calls.any { it.startsWith("GET /sms/") })
         assertNull(list.chatsError)
         assertEquals(listOf("Ada"), list.rows().map { it.title })
     }
@@ -199,6 +200,20 @@ class ChatsTest {
         assertTrue(cloud.chatLog.none { it.str("peer") == "ada" && it.bool("unread") })
         onMain { t.fresh() }
         assertEquals("nothing new: nothing is marked", listOf("thread"), asked().map { it.str("op") })
+    }
+
+    @Test fun aChatThatMayOnlyBeReadIsNotMarkedRead() {
+        cloud.access = Access.ORDINARY.with("chat", Access.READ)
+        cloud.chat(1, "ada", "Tea?")
+        val s = watching()
+        val t = ChatThread(s, "matrix:me", "ada")
+        cloud.received.clear()
+        onMain { t.open() }
+        assertEquals(listOf("Tea?"), t.lines.map { it.body })
+        cloud.chat(2, "ada", "Hello?")
+        onMain { t.fresh() }
+        assertEquals(listOf("Tea?", "Hello?"), t.lines.map { it.body })
+        assertEquals("only read, nothing marked", listOf("thread", "thread"), asked().map { it.str("op") })
     }
 
     @Test fun whatIsSentShowsAtOnceAndSaysHowItFared() {

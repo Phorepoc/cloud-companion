@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.bompotis.cloudcompanion.R
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Cbor
 import com.bompotis.cloudcompanion.api.Contact
@@ -33,6 +34,7 @@ private fun Intent.contact(): Contact? = getByteArrayExtra("contact")?.let { Con
 
 /** One contact, as the web app shows it: the big squircle, the name in light type, Call and Email, then the details. */
 class ContactActivity : Screen() {
+    override val needs = listOf("contacts")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val c = intent.contact() ?: return finish()
@@ -75,9 +77,9 @@ class ContactActivity : Screen() {
 
         val scroll = ScrollView(this).apply { addView(body); clipToPadding = false }
         val header = Ui.Header(this, getString(R.string.contact), ContactsActivity.COLOR)
-        header.action(getString(R.string.edit)) { startActivity(ContactEditActivity.intent(this, c)); finish() }
+        only(header.action(getString(R.string.edit)) { startActivity(ContactEditActivity.intent(this, c)); finish() }) { mayChange("contacts") }
         // it leaves the list at once; the list offers Undo before the server is told
-        header.action(getString(R.string.delete)) { ContactsActivity.leaving = c; finish() }
+        only(header.action(getString(R.string.delete)) { ContactsActivity.leaving = c; finish() }) { mayChange("contacts") }
         page(header, scroll)
     }
 
@@ -105,6 +107,8 @@ class ContactActivity : Screen() {
  * changed or deleted meanwhile is never written over unasked: the edit stays in the form, and the person chooses.
  */
 class ContactEditActivity : Screen() {
+    override val needs = listOf("contacts")
+    override val level = Access.CHANGE
     /** A number or an address being edited: its field, and the label picked for it. */
     private class Line(val was: Labeled, val field: EditText, var type: String)
 

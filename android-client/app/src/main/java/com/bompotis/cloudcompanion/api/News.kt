@@ -72,12 +72,14 @@ class News(private val session: Session, private val memory: Memory, private val
         session.follow(buildSet { if (out.wants(CHAT)) add("chat"); if (out.wants(MAIL)) add("mail") })
     }
 
-    private fun kinds() = ALL.filter { out.wants(it) && (it != SMS || session.admin) }
+    // the kinds are named as in the access list; one that is off has no news for this device
+    private fun kinds() = ALL.filter { out.wants(it) && session.access.may(it) }
 
     override fun onSession() {
         val online = session.status == Session.Status.ONLINE
         if (online && !wasOnline) look(ALL)
         wasOnline = online
+        if (session.access.known) out.shown().filter { !session.access.may(it.substringBefore(':')) }.forEach { out.clear(it) }
         if (session.status == Session.Status.SIGNED_OUT) { memory.forget(); out.shown().forEach { out.clear(it) } }
     }
 

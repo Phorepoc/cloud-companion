@@ -57,6 +57,7 @@
         <activity android:name=".ui.FeedsActivity" android:exported="false" />
         <activity android:name=".ui.PostActivity" android:exported="false" />
         <activity android:name=".ui.DevicesActivity" android:exported="false" />
+        <activity android:name=".ui.DeviceActivity" android:exported="false" />
         <activity android:name=".ui.PairCodeActivity" android:exported="false" />
         <activity android:name=".ui.MailActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".ui.MailReadActivity" android:exported="false" />

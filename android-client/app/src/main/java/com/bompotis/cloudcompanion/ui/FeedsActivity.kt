@@ -20,6 +20,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bompotis.cloudcompanion.R
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Feeds
 import com.bompotis.cloudcompanion.api.Post
@@ -50,7 +51,7 @@ object FeedsStore {
 
     /** Marks posts here at once and on the server after; [failed] is told what the server said if it refused. */
     fun mark(scope: CoroutineScope, session: Session, op: String, ids: List<String>, failed: (String) -> Unit) {
-        if (ids.isEmpty()) return
+        if (ids.isEmpty() || !session.access.may("feeds", Access.CHANGE)) return // the marks are the same on every device: they change where that is allowed
         when (op) {
             "read" -> read = read + ids
             "unread" -> read = read - ids.toSet()
@@ -84,6 +85,7 @@ object FeedsStore {
  * starred ones), and the reader. Read and starred marks are the server's: the web app and every phone agree.
  */
 class FeedsActivity : Screen() {
+    override val needs = listOf("feeds")
     private lateinit var header: Ui.Header
     private lateinit var markAll: TextView
     private lateinit var problem: TextView
@@ -170,6 +172,8 @@ class FeedsActivity : Screen() {
         else -> FeedsStore.feeds.feeds.firstOrNull { it.url == of }?.title?.ifEmpty { of } ?: of
     }
 
+    override fun onAccess() = render()
+
     private fun render() {
         val f = FeedsStore.feeds
         ownBack(feed.isNotEmpty())
@@ -187,12 +191,12 @@ class FeedsActivity : Screen() {
                 }
             }
             rows = out
-            note.text = getString(if (session.admin) R.string.no_feeds_owner else R.string.no_feeds)
+            note.text = getString(if (mayChange("feeds")) R.string.no_feeds_owner else R.string.no_feeds)
             note.visibility = if (loaded && f.feeds.isEmpty()) View.VISIBLE else View.GONE
         } else {
             header.title.text = title(feed)
             val posts = FeedsStore.postsOf(feed)
-            markAll.visibility = if (posts.any { FeedsStore.unread(it) }) View.VISIBLE else View.GONE
+            markAll.visibility = if (mayChange("feeds") && posts.any { FeedsStore.unread(it) }) View.VISIBLE else View.GONE
             rows = posts
             note.text = getString(R.string.no_posts)
             note.visibility = if (posts.isEmpty()) View.VISIBLE else View.GONE
@@ -240,7 +244,7 @@ class FeedsActivity : Screen() {
                     row.title.setTextColor(if (unread) Ui.TEXT else 0xFF5A5A5A.toInt())
                     row.title.maxLines = 2
                     row.sub.setTextColor(if (unread) 0xFFD96A00.toInt() else Ui.SECONDARY)
-                    holder.star.visibility = View.VISIBLE
+                    holder.star.visibility = if (mayChange("feeds")) View.VISIBLE else View.GONE
                     holder.star.setImageDrawable(Icons.drawable("star", if (starred) 0xFFE0A400.toInt() else 0xFFBDBDBD.toInt()))
                     holder.star.contentDescription = getString(if (starred) R.string.unstar else R.string.star)
                     holder.star.setOnClickListener { _ -> FeedsStore.mark(scope, session, if (starred) "unstar" else "star", listOf(it.id)) { m -> say(m); load() }; render() }
@@ -260,6 +264,7 @@ class FeedsActivity : Screen() {
 
 /** The reader: one post's own text, here in the app (its page opens only when asked for). */
 class PostActivity : Screen() {
+    override val needs = listOf("feeds")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = { v: Int -> Ui.dp(this, v) }
@@ -274,10 +279,11 @@ class PostActivity : Screen() {
             label()
         }
         label()
-        header.action(getString(R.string.mark_unread)) {
+        only(star) { mayChange("feeds") }
+        only(header.action(getString(R.string.mark_unread)) {
             FeedsStore.mark(scope, session, "unread", listOf(post.id)) {}
             finish()
-        }
+        }) { mayChange("feeds") }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(16), d(16), d(16), d(24)) }
         col.addView(problem)
         col.addView(Ui.text(this, 22f, Ui.TEXT, Ui.bold).apply { text = post.title.ifEmpty { getString(R.string.no_title) }; setLineSpacing(0f, 1.1f); setTextIsSelectable(true) })

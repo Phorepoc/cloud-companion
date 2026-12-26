@@ -42,6 +42,7 @@ import com.bompotis.cloudcompanion.api.str
  * typing, Back, Forward and addresses go to the server.
  */
 class BrowserActivity : Screen(), BrowserView.Link {
+    override val needs = listOf("browser")
     private lateinit var view: BrowserView
     private lateinit var url: EditText
     private lateinit var back: ImageView

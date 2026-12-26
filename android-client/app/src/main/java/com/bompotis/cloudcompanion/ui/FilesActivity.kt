@@ -41,6 +41,7 @@ import java.util.Date
  * files of this phone into the folder shown. Folders of another service (Nextcloud, WebDAV) are read only here.
  */
 class FilesActivity : Screen() {
+    override val needs = listOf("files")
     private lateinit var header: Ui.Header
     private lateinit var upload: TextView
     private lateinit var crumbs: LinearLayout
@@ -115,7 +116,7 @@ class FilesActivity : Screen() {
                 entries = list
                 loaded = true
                 say("")
-                if (session.admin) photoDirs = try { session.api { rest, c -> rest.photoFolders(c) } } catch (e: ApiException) { photoDirs }
+                if (session.access.manage) photoDirs = try { session.api { rest, c -> rest.photoFolders(c) } } catch (e: ApiException) { photoDirs }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
@@ -138,11 +139,13 @@ class FilesActivity : Screen() {
     private fun mountName(top: String) = if (top.startsWith("~")) mounts[top] ?: getString(R.string.another_service) else top
     private val readOnly: Boolean get() = path.startsWith("~")
 
+    override fun onAccess() = render()
+
     private fun render() {
         val parts = path.split('/').filter { it.isNotEmpty() }
         ownBack(parts.isNotEmpty())
         header.title.text = if (parts.isEmpty()) getString(R.string.files) else if (parts.size == 1) mountName(parts[0]) else parts.last()
-        upload.visibility = if (readOnly) View.GONE else View.VISIBLE
+        upload.visibility = if (readOnly || !mayChange("files")) View.GONE else View.VISIBLE
         // the way back up, as links: at the top the title already says Files
         crumbs.removeAllViews()
         crumbScroll.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
@@ -158,7 +161,7 @@ class FilesActivity : Screen() {
         }
         crumbScroll.post { crumbScroll.fullScroll(View.FOCUS_RIGHT) }
         adapter.notifyDataSetChanged()
-        if (!busy) tell(if (loaded && entries.isEmpty()) getString(if (readOnly) R.string.folder_empty else R.string.folder_empty_upload) else "")
+        if (!busy) tell(if (loaded && entries.isEmpty()) getString(if (readOnly || !mayChange("files")) R.string.folder_empty else R.string.folder_empty_upload) else "")
     }
 
     private inner class Adapter : RecyclerView.Adapter<RowHolder>() {
@@ -171,7 +174,7 @@ class FilesActivity : Screen() {
             row.picture.setImageDrawable(picture(e))
             row.set(e.name, if (e.source.isNotEmpty()) e.source else (if (e.dir) getString(R.string.folder) else Ui.size(e.size)) + " · " + whenText(e.mod))
             row.line.setOnClickListener { open(e) }
-            holder.more.visibility = if (!e.dir || (session.admin && !e.readOnly && e.source.isEmpty())) View.VISIBLE else View.GONE
+            holder.more.visibility = if (!e.dir || (session.access.manage && !e.readOnly && e.source.isEmpty())) View.VISIBLE else View.GONE
             holder.more.contentDescription = getString(R.string.more_for, e.name)
             holder.more.setOnClickListener { menu(it, e) }
         }
@@ -201,7 +204,7 @@ class FilesActivity : Screen() {
     private fun menu(anchor: View, e: FileEntry) {
         val m = PopupMenu(this, anchor)
         if (!e.dir) m.menu.add(R.string.download).setOnMenuItemClickListener { download(e); true }
-        if (e.dir && session.admin) m.menu.add(if (e.path in photoDirs) R.string.photos_hide else R.string.photos_show).setOnMenuItemClickListener { togglePhotos(e); true }
+        if (e.dir && session.access.manage) m.menu.add(if (e.path in photoDirs) R.string.photos_hide else R.string.photos_show).setOnMenuItemClickListener { togglePhotos(e); true }
         m.show()
     }
 

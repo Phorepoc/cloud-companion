@@ -13,6 +13,7 @@ import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.News
 import com.bompotis.cloudcompanion.ui.ChatsActivity
@@ -60,6 +61,8 @@ class Notifier(private val ctx: Context) : News.Notices {
         post(tag, style, via, open, alert = true)
     }
 
+    private fun mayChange(kind: String) = CloudApp.get(ctx).session.access.may(kind, Access.CHANGE)
+
     private fun post(tag: String, style: NotificationCompat.MessagingStyle, via: String, open: Map<String, String>, alert: Boolean) {
         val sms = tag.startsWith(News.SMS + ":")
         val extras = Bundle().apply { open.forEach { (k, v) -> putString(k, v) } }
@@ -82,7 +85,8 @@ class Notifier(private val ctx: Context) : News.Notices {
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(screen(tag, thread))
             .addExtras(extras)
-            .addAction(NotificationCompat.Action.Builder(null, ctx.getString(R.string.reply), action(REPLY, true))
+        // answering and marking as read change something: only where this device may
+        if (mayChange(kind)) b.addAction(NotificationCompat.Action.Builder(null, ctx.getString(R.string.reply), action(REPLY, true))
                 .addRemoteInput(RemoteInput.Builder(TEXT).setLabel(ctx.getString(R.string.write_message)).build())
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).setAllowGeneratedReplies(false).build())
             .addAction(NotificationCompat.Action.Builder(null, ctx.getString(R.string.mark_read), action(READ, false))
@@ -142,7 +146,7 @@ class Notifier(private val ctx: Context) : News.Notices {
             .setGroup(News.MAIL)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(screen(tag, read))
-            .addAction(NotificationCompat.Action.Builder(null, ctx.getString(R.string.mark_read), mark)
+        if (mayChange(News.MAIL)) b.addAction(NotificationCompat.Action.Builder(null, ctx.getString(R.string.mark_read), mark)
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
         if (problem.isNotEmpty()) b.setStyle(NotificationCompat.BigTextStyle().bigText(text + "\n" + ctx.getString(R.string.not_marked_read, problem)))
         manager.notify(tag, NOTICE, b.build())

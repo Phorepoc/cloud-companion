@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 /**
  * Activity, as the web app's page: what the board's processor and memory are doing, read every two seconds while the
  * screen is in view, each with its last two minutes as a line, and the processes, searched and ordered by name,
- * processor or memory. Only on a board, for an admin device.
+ * processor or memory. Only on a board, for a device that can manage Cloud Companion.
  */
 class ActivityActivity : Screen() {
     private lateinit var problem: TextView

@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
  * when the app is left (MusicService). "Play on" there hands it to another of the owner's devices.
  */
 class MusicActivity : Screen() {
+    override val needs = listOf("music")
     private lateinit var header: Ui.Header
     private lateinit var problem: TextView
     private lateinit var note: TextView
@@ -56,7 +57,7 @@ class MusicActivity : Screen() {
     private var artists: List<Artist> = emptyList()
     private var loaded = false
     private var tab = "library"
-    private var targets: List<PlayTarget> = emptyList() // the devices "Play on" offers: an admin device knows them
+    private var targets: List<PlayTarget> = emptyList() // the devices "Play on" offers: those this device may reach
     private var castError = ""
     private var album: Album? = null
     private var artist = ""
@@ -145,12 +146,19 @@ class MusicActivity : Screen() {
 
     override fun onOnline() {
         if (!loaded) load()
-        if (session.admin) session.request("devices") // for "Play on"; the list is the owner's to see
+        askTargets()
     }
 
+    // for "Play on"
+    private fun askTargets() {
+        if (session.access.may("devices")) session.request("nodes") else targets = emptyList()
+    }
+
+    override fun onAccess() { askTargets(); now() }
+
     override fun onFrame(frame: Frame) {
-        if (frame.str("t") != "devicelist") return
-        targets = MusicLibrary.targets(frame.maps("list").map(Device::of), session.creds?.dev.orEmpty(), System.currentTimeMillis() / 1000)
+        if (frame.str("t") != "nodelist" || !session.access.may("devices")) return
+        targets = MusicLibrary.targets(frame.maps("list"))
         now()
     }
 

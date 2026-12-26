@@ -65,6 +65,7 @@ class ChatList(private val session: Session) {
 
     /** Asks for the text conversations; the server answers "the same" when nothing changed since the last time. */
     suspend fun loadTexts() = textsLock.withLock {
+        if (!session.access.opens("sms")) { texts = emptyList(); devices = emptyList(); seen = ""; loaded = true; textsError = null; return@withLock }
         try {
             val r = session.api { rest, c -> rest.conversations(c, seen) }
             seen = r.seen
@@ -78,6 +79,7 @@ class ChatList(private val session: Session) {
 
     /** Asks for the chats and for the connections a conversation can be started on. */
     suspend fun loadChats() = chatsLock.withLock {
+        if (!session.access.opens("chat")) { chats = emptyList(); conns = emptyList(); chatsError = null; return@withLock }
         try {
             chats = session.chat("list").maps("convs").map(ChatConv::of)
             conns = if (session.features.contains(PAGED)) session.chat("conns").maps("conns").map { ChatConn(it.str("conn"), it.str("label")) } else emptyList()
@@ -185,7 +187,7 @@ class ChatThread(private val session: Session, val conn: String, peer: String) {
 
     // what is on screen is read, here and on the owner's other devices
     private suspend fun read(ms: List<Frame>) {
-        if (ms.any { it.str("dir") == "in" && it.bool("unread") }) session.chat("read", where())
+        if (session.access.may("chat", Access.CHANGE) && ms.any { it.str("dir") == "in" && it.bool("unread") }) session.chat("read", where())
     }
 
     /**

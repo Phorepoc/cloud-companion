@@ -40,6 +40,7 @@ import java.util.Locale
  * month's agenda. An event opens; New adds one on the chosen day.
  */
 class CalendarActivity : Screen() {
+    override val needs = listOf("calendar")
     private lateinit var header: Ui.Header
     private lateinit var monthTab: TextView
     private lateinit var agendaTab: TextView
@@ -71,7 +72,7 @@ class CalendarActivity : Screen() {
         savedInstanceState?.getString("selected")?.let { selected = LocalDate.parse(it) }
         header = Ui.Header(this, "", COLOR)
         header.action(getString(R.string.today)) { month = YearMonth.now(); selected = LocalDate.now(); shown() }
-        header.action(getString(R.string.new_event)) { startActivity(EventEditActivity.fresh(this, if (agenda && YearMonth.from(selected) != month) month.atDay(1) else selected)) }
+        only(header.action(getString(R.string.new_event)) { startActivity(EventEditActivity.fresh(this, if (agenda && YearMonth.from(selected) != month) month.atDay(1) else selected)) }) { mayChange("calendar") }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // the bar: the month before and after, and the two views
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(8), d(6), d(12), d(6)); setBackgroundColor(Ui.LIST) }

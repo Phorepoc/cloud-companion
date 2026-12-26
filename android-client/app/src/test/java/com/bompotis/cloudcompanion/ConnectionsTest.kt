@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ConnAccount
 import com.bompotis.cloudcompanion.api.ConnField
 import com.bompotis.cloudcompanion.api.ConnRules
@@ -31,13 +32,14 @@ class ConnectionsTest {
 
     @Test fun theAccountsAsTheServerSendsThem() {
         val l = ConnAccount.list(JSONObject("""{"accounts":[
-            {"id":"a1","kind":"imap","provider":"generic","name":"Work mail","status":"ok","last_sync":1000,"last_error":""},
+            {"id":"a1","kind":"imap","provider":"generic","name":"Work mail","access":"read","writes":true,"status":"ok","last_sync":1000,"last_error":""},
             {"id":"a2","kind":"webdav","provider":"nextcloud","name":"Cloud","status":"error","last_sync":0,"last_error":"401 Unauthorized"},
             {"id":"a3","kind":"signal","provider":"generic","name":"Signal","status":"new"},
             {"id":"a4","kind":"later","provider":"","name":"Later","status":"resting"}]}"""))
         assertEquals(listOf("Mail · last sync 2 min ago", "Files (Nextcloud) · not synced yet", "Signal · not synced yet", "later · not synced yet"), l.map { ConnRules.line(it, 1120) })
         assertEquals(listOf("Connected", "Problem", "Not synced yet", "resting"), l.map(ConnRules::status)) // a state this app does not know is shown as sent
         assertEquals("401 Unauthorized", l[1].lastError)
+        assertEquals(listOf("read" to true, "change" to false), l.take(2).map { it.access to it.writes })
         assertEquals("Work mail will no longer be synced. Anything already copied stays on your server.", ConnRules.removeText(l[0]))
         assertEquals("Signal will stop forwarding messages. Rules that use it will stop working until you change them.", ConnRules.removeText(l[2]))
         assertEquals(emptyList<ConnAccount>(), ConnAccount.list(JSONObject("{}")))
@@ -120,10 +122,11 @@ class ConnectionsTest {
         val r = Routing.of(JSONObject("""{"connections":[{"id":"sms","label":"SMS (a phone)","options":[{"value":"","label":"Any phone"},{"value":"d1","label":"Pixel"}]},
                 {"id":"a3","label":"Signal"}],
             "routes":[{"kind":"number","value":"","conn":"sms","opt":"d1"},{"kind":"prefix","value":"sig.","conn":"a3","opt":""},{"kind":"prefix","value":"x.","conn":"gone","opt":""}],
-            "deliver":{"a3":["kitchen","n9"]},"logins":[{"name":"kitchen"},{"name":"n9"}]}"""))
+            "deliver":{"a3":["kitchen","n9"]},"logins":[{"name":"kitchen","access":{"sms":"read","files":"change"}},{"name":"n9"}]}"""))
         assertEquals(listOf("Phone numbers → SMS (a phone) (through Pixel)", "Starting with sig. → Signal", "Starting with x. → gone"), r.routes.map(r::text))
         assertEquals(listOf("Every login", "kitchen, n9"), listOf("sms", "a3").map(r::heard))
         assertEquals(listOf("kitchen", "n9"), r.logins)
+        assertEquals("Text messages: Read only, Chats: Off, Files: Read and change", Access.detail(r.access["kitchen"].orEmpty(), Access.LOGIN_KINDS))
         assertEquals(Routing.Route("prefix", "", "sms", ""), r.newRoute())
         assertEquals("Starting with … → SMS (a phone) (through Any phone)", r.text(r.newRoute()))
         // sent back: a rule for phone numbers carries no value, a prefix is trimmed, every connection names who hears it

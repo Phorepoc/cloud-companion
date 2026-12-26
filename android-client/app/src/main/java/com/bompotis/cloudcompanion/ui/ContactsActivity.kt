@@ -38,6 +38,7 @@ import java.text.Collator
  * the server is told when Undo was not taken.
  */
 class ContactsActivity : Screen() {
+    override val needs = listOf("contacts")
     private sealed class Row {
         class Letter(val letter: String) : Row()
         class Person(val contact: Contact) : Row()
@@ -64,7 +65,7 @@ class ContactsActivity : Screen() {
         super.onCreate(savedInstanceState)
         val d = { v: Int -> Ui.dp(this, v) }
         header = Ui.Header(this, getString(R.string.contacts), COLOR)
-        header.action(getString(R.string.new_contact)) { startActivity(ContactEditActivity.fresh(this)) }
+        only(header.action(getString(R.string.new_contact)) { startActivity(ContactEditActivity.fresh(this)) }) { mayChange("contacts") }
         header.action(getString(R.string.refresh)) { load() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         search = Ui.field(this, getString(R.string.search_contacts)).apply {

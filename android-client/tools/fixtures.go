@@ -17,6 +17,7 @@ import (
 	"image/color"
 	"image/png"
 
+	"github.com/phorepoc/cloud-companion/internal/access"
 	"github.com/phorepoc/cloud-companion/internal/proto"
 )
 
@@ -45,16 +46,25 @@ func main() {
 	nonce := []byte("0123456789abcdef")
 	key := bytes.Repeat([]byte{0x42}, 32)
 	top := 0
+	all, some := access.Everything().Map(), access.Ordinary().Map()
 
 	// ---- from the server ----
 	out("challenge", proto.Challenge{T: proto.TChallenge, Proto: proto.Version, Nonce: nonce})
-	out("welcome-pair", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Key: key, Server: "phecloud", Admin: true, Features: []string{"zoom", "tabs", "viewport"}})
-	out("welcome", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Server: "phecloud", Admin: true, Features: []string{"zoom", "tabs", "viewport"}})
-	out("welcome-plain", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Server: "phecloud", Features: []string{"zoom", "tabs", "viewport"}})
+	out("welcome-pair", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Key: key, Server: "phecloud", Manage: true, Admin: true, Access: all, Features: []string{"zoom", "tabs", "viewport"}})
+	out("welcome", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Server: "phecloud", Manage: true, Admin: true, Access: all, Features: []string{"zoom", "tabs", "viewport"}})
+	out("welcome-plain", proto.Welcome{T: proto.TWelcome, Dev: "dev-fake-1", Server: "phecloud", Access: some, Features: []string{"zoom", "tabs", "viewport"}})
 	out("open-scaled", proto.Open{T: proto.TOpen, V: 1, URL: "https://example.org/", Width: 1080, Height: 2100, DPR: 1, Site: "mobile", Zoom: 250})
 	out("error-revoked", proto.Error{T: proto.TError, Msg: proto.ErrRevoked})
 	out("error-code", proto.Error{T: proto.TError, Msg: "unknown or expired pairing code"})
-	out("error-admin", proto.Error{T: proto.TError, Msg: "admin only"})
+	// what a device may do, changed while it is connected: some of it, and nothing at all
+	out("access", proto.Access{T: proto.TAccess, Access: map[string]string{"sms": "read", "mail": "read", "photos": "on"}})
+	out("access-none", proto.Access{T: proto.TAccess, Access: map[string]string{}})
+	out("error-access", proto.Error{T: proto.TError, Msg: (access.List{}).CheckManage().Error(), Code: access.Code})
+	out("nodelist", proto.NodeList{T: proto.TNodeList, List: []proto.NodeInfo{
+		{Dev: "dev-fake-1", Name: "Test phone", Online: true, Self: true, Caps: []string{"media.play"}, Sync: []string{"sms"}},
+		{Dev: "dev-2", Name: "Firefox on laptop", Online: true, Caps: []string{}, Sync: []string{}},
+		{Dev: "dev-4", Name: "Tablet", Caps: []string{"media.play"}, Sync: []string{}, Seen: 1700000300},
+	}})
 	out("hubres-contacts", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Contacts: []proto.Contact{
 		{Href: "/dav/card/owner/default/a.vcf", ETag: "\"1\"", Name: "Ada Lovelace", Given: "Ada", Family: "Lovelace", Org: "Analytical Engines",
 			Note: "Wrote the first programme.", Phones: []proto.Labeled{{Type: "cell", Value: "+44 20 7946 0001"}, {Type: "work", Value: "+44 20 7946 0002"}},
@@ -90,8 +100,8 @@ func main() {
 	}})
 	out("hubres-accounts", proto.HubRes{T: proto.THubRes, ID: 1, OK: true, Accounts: []proto.MailAccount{{ID: "a1", Name: "Work", From: "me@work.example"}}})
 	out("devicelist", proto.DeviceList{T: proto.TDeviceList, List: []proto.DeviceInfo{
-		{ID: "dev-fake-1", Name: "Test phone", Created: 1700000000, Seen: 1700003600, Admin: true},
-		{ID: "dev-2", Name: "Firefox on laptop", Created: 1700000100, Seen: 0},
+		{ID: "dev-fake-1", Name: "Test phone", Created: 1700000000, Seen: 1700003600, Manage: true, Admin: true, Access: all},
+		{ID: "dev-2", Name: "Firefox on laptop", Created: 1700000100, Seen: 0, Access: some},
 		{ID: "dev-3", Name: "", Created: 1700000200, Seen: 1700000300, Revoked: true},
 	}})
 	out("hubres-nohub", proto.HubRes{T: proto.THubRes, ID: 1, Err: "the hub is not set up on this server"})

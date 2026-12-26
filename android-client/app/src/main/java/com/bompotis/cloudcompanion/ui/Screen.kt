@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.bompotis.cloudcompanion.CloudApp
 import com.bompotis.cloudcompanion.R
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.Session
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -27,6 +28,30 @@ abstract class Screen : Activity(), Session.Listener {
     protected val scope = MainScope()
     private var offline: LinearLayout? = null
     private var offlineText: TextView? = null
+
+    /** The kinds this screen is for ([Access.MANAGE] for the server's own pages): it closes when the last of them is off. */
+    protected open val needs: List<String> = emptyList()
+    /** The level it needs: a form that saves something needs "change". */
+    protected open val level: String = ""
+    private val gates = ArrayList<Pair<View, () -> Boolean>>()
+    private var shownFor: Access? = null
+
+    /** [view] shows only while [open] says so: an action this device may not do isn't offered. */
+    protected fun <V : View> only(view: V, open: () -> Boolean): V { gates += view to open; view.visibility = if (open()) View.VISIBLE else View.GONE; return view }
+    protected fun mayChange(kind: String) = session.access.may(kind, Access.CHANGE)
+    /** What this device may do changed: the screen draws again what depends on it. */
+    protected open fun onAccess() {}
+
+    // false when the screen closed
+    private fun followAccess(): Boolean {
+        val a = session.access
+        if (a === shownFor) return true
+        shownFor = a
+        if (a.known && needs.isNotEmpty() && needs.none { a.opens(it) && (level.isEmpty() || a.may(it, level)) }) { finish(); return false }
+        gates.forEach { (v, open) -> v.visibility = if (open()) View.VISIBLE else View.GONE }
+        onAccess()
+        return true
+    }
 
     /** Builds the page: [header], the offline strip, then [content]; [bottom] is the view that keeps clear of the navigation bar and the keyboard. */
     protected fun page(header: Ui.Header, content: View, bottom: View = content) {
@@ -89,6 +114,7 @@ abstract class Screen : Activity(), Session.Listener {
             finish()
             return
         }
+        if (!followAccess()) return
         // said from the first failed try until the server answers: the tries in between do not take the strip away
         when (session.status) {
             Session.Status.OFFLINE -> { offline?.visibility = View.VISIBLE; offlineText?.text = offlineReason() }

@@ -5,9 +5,9 @@ package com.bompotis.cloudcompanion
 import com.bompotis.cloudcompanion.api.Album
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Creds
-import com.bompotis.cloudcompanion.api.Device
 import com.bompotis.cloudcompanion.api.Handover
 import com.bompotis.cloudcompanion.api.MusicLibrary
+import com.bompotis.cloudcompanion.api.maps
 import com.bompotis.cloudcompanion.api.Rest
 import com.bompotis.cloudcompanion.api.Track
 import okhttp3.OkHttpClient
@@ -65,14 +65,11 @@ class MusicTest {
     }
 
     @Test fun playOnOffersTheOtherDevicesAndSaysWhichPlayAtOnce() {
-        val now = 1_700_000_000L
-        fun dev(id: String, name: String, seen: Long, revoked: Boolean = false) = Device(id, name, 0, seen, revoked, false)
-        val list = listOf(dev("me", "This phone", now), dev("web", "Firefox", now - 30), dev("old", "Tablet", now - 3600), dev("new", "Never seen", 0), dev("gone", "Removed", now, revoked = true))
-        val t = MusicLibrary.targets(list, "me", now)
-        assertEquals(listOf("web", "old", "new"), t.map { it.id })
-        assertEquals(listOf(true, false, false), t.map { it.online })
-        assertEquals("Firefox", t[0].name)
-        assertEquals(emptyList<String>(), MusicLibrary.targets(listOf(dev("me", "This phone", now)), "me", now).map { it.id })
+        val t = MusicLibrary.targets(Fixtures.frame("nodelist").maps("list"))
+        assertEquals(listOf("dev-2", "dev-4"), t.map { it.id })
+        assertEquals(listOf(true, false), t.map { it.online })
+        assertEquals("Firefox on laptop", t[0].name)
+        assertEquals(emptyList<String>(), MusicLibrary.targets(emptyList()).map { it.id })
     }
 
     @Test fun whatPlaysIsHandedOverFromTheSongItIsAt() {

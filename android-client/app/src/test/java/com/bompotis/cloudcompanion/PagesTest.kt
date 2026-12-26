@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion
 
+import com.bompotis.cloudcompanion.api.Access
 import com.bompotis.cloudcompanion.api.ApiException
 import com.bompotis.cloudcompanion.api.Creds
 import com.bompotis.cloudcompanion.api.PhotoAlbum
@@ -127,11 +128,15 @@ class PagesTest {
         assertEquals(4, cloud.calls.count { it.startsWith("POST /phe/feeds/mark") })
     }
 
-    @Test fun aPairingCodeIsTheOwnersToMake() {
-        val c = rest.pairCode(me, admin = false)
-        assertEquals(listOf("WXYZ-2345", 600, false, "ab:cd"), listOf(c.code, c.ttl, c.admin, c.fingerprint))
-        assertTrue(rest.pairCode(me, admin = true).admin)
-        cloud.admin = false
-        try { rest.pairCode(me, false); fail("made") } catch (e: ApiException) { assertEquals(403, e.status) }
+    @Test fun aPairingCodeCarriesWhatTheNewDeviceMayDo() {
+        val c = rest.pairCode(me, Access.ORDINARY.with("mail", Access.READ).with("photos", Access.OFF))
+        assertEquals(listOf("WXYZ-2345", 600, false, "ab:cd"), listOf(c.code, c.ttl, c.access.manage, c.fingerprint))
+        assertEquals(listOf("read", "read", "change", null, null), listOf("sms", "mail", "files", "photos", "devices").map { c.access.kinds[it] })
+        assertTrue(rest.pairCode(me, Access.ORDINARY.managing(true)).access.manage)
+        val kept = rest.setAccess(me, "dev-2", Access.ORDINARY.with("feeds", Access.READ))
+        assertEquals("read", kept.kinds["feeds"])
+        assertTrue(cloud.calls.contains("PUT /phe/devices/dev-2/access"))
+        cloud.access = Access.ORDINARY
+        try { rest.pairCode(me, Access.ORDINARY); fail("made") } catch (e: ApiException) { assertEquals(403, e.status) }
     }
 }
