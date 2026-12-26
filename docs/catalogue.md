@@ -140,7 +140,7 @@ Both fields are derived from the file name. For apps that are not for Symbian, `
 | Public catalogue | `GET /catalogue/<id>/index.json` and the listed files require no sign-in. |
 | Private catalogue | The token is required, either in the address (`/catalogue/<id>/<token>/index.json`) or as `Authorization: Bearer <token>`. |
 | Files | A file is served only if the catalogue lists it. |
-| Owner API | `/phe/catalogue...` accepts only owner devices, with requests signed like other owner requests. |
+| Owner API | `/phe/catalogue...` accepts only devices that can manage Cloud Companion, with requests signed like other owner requests. |
 
 For a private catalogue, wrong addresses return "not found", so the catalogue's existence is not revealed. Wrong tokens are
 limited to 8 per minute per address. **Make a new token** invalidates the old address immediately. Because the token is

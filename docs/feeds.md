@@ -2,15 +2,16 @@
 # Feeds
 
 Feeds is the owner's list of RSS and Atom feeds. The server fetches the feeds, because most feeds cannot be read directly
-from a browser, and shows their posts, newest first, on the **Feeds** page, in the Feeds widget and in Events. Any paired
-device can read the posts, but only the owner can add and remove feeds. Read and unread marks are shared across browsers.
+from a browser, and shows their posts, newest first, on the **Feeds** page, in the Feeds widget and in Events. A device
+with **Feeds** in its list reads the posts; with **Read and change** it also adds and removes feeds (see
+[What each device may do](access.md)). Read and unread marks are shared across browsers.
 
 ## Use Feeds on a paired device
 
 A paired device, such as an Etesian phone with a Cloud Companion account, keeps read and starred marks in sync with the web
-app and can add or remove feeds. A post you read on the phone is marked as read in every browser.
+app and can add or remove feeds, with **Feeds** at **Read and change**. A post you read on the phone is marked as read in every browser.
 
-Only the owner's admin devices can add a feed whose address is on your own network.
+Only a device that can manage Cloud Companion can add a feed whose address is on your own network, or share the feeds.
 
 | Method and path | Description |
 |---|---|
@@ -47,7 +48,7 @@ Only the feed list and the posts are shared. Read marks, devices and all other d
 
 ### API reference
 
-These calls are available to the owner's admin devices and are signed like the other `/phe` calls.
+These calls are available to devices that can manage Cloud Companion and are signed like the other `/phe` calls.
 
 | Method and path | Description |
 |---|---|

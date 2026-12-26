@@ -12,7 +12,8 @@ several phones are combined into one thread. If a hub contact has the number, th
 - A message you send shows **waiting for the phone**, then **sent**, **delivered**, or **not sent** with the reason.
 - **New** starts a conversation with any number. Short codes and sender names such as `BANK` also have conversations.
 
-Reading and sending messages requires the owner, that is, an admin device. A phone's own key cannot read other messages.
+What a device sees of them is set in its list: **Text messages** at **Read only** shows every message, at **Read and change** it
+also sends and marks as read. A phone syncs its own messages with either. See [What each device may do](access.md).
 
 ## API reference for the phone app
 

@@ -37,7 +37,7 @@ Cloud Companion turns off the Tailscale program's own reports, so its logs are n
 
 ## Connect a board
 
-1. Open **Settings → Tailscale** on an admin device and select **Install Tailscale**. On a new board, you can do all of
+1. Open **Settings → Tailscale** on a device that can manage Cloud Companion and select **Install Tailscale**. On a new board, you can do all of
    this [in the first setup](#connect-in-the-first-setup) instead.
 2. Choose a name for the server and select **Connect**.
 3. Select **Open the sign-in page**, or scan the code with your phone. Sign in to Tailscale and confirm that you want to

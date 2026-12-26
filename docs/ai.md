@@ -110,7 +110,7 @@ GET  /phe/ai/v1/models
 POST /phe/ai/v1/chat/completions      (stream: true for server-sent events)
 ```
 
-Each request is either signed by a paired device, like the device's other requests, or carries
+Each request is either signed by a paired device with **AI models** in its [list](access.md), like the device's other requests, or carries
 `Authorization: Bearer <API key>`. Requests to Anthropic are translated to and from its Messages API, so tools, pictures
 and streaming work the same way for every service.
 

@@ -21,9 +21,12 @@ off there. The app stays connected.
 
 | Kind | What arrives | On the notification |
 |---|---|---|
-| **Text messages** | A text that one of your phones received. Only on an admin device. | **Reply**, **Mark as read** |
+| **Text messages** | A text that one of your phones received. | **Reply**, **Mark as read** |
 | **Chats** | A message on one of the chat accounts under **Connections**. | **Reply**, **Mark as read** |
 | **Mail** | A new unread message in an inbox. | **Mark as read** |
+
+Each needs its kind in the phone's list, and **Reply** and **Mark as read** need **Read and change**. See
+[What each device may do](access.md).
 
 A tap opens the conversation or the message. Each kind is a notification channel of its own: tap one on the
 **Notifications** page to switch it off, or to make it silent, in the phone's settings.

@@ -1,8 +1,8 @@
 # Passkeys
 
 You can sign in to the web app with a pairing code or with a passkey, such as your fingerprint, face, phone or security key.
-A recovery code lets you sign in if you lose every passkey. Signing in makes the browser an admin device, in the same way as
-pairing it. Phones continue to pair with codes.
+A recovery code lets you sign in if you lose every passkey. A browser that signs in can manage Cloud Companion and has every kind of
+data (see [What each device may do](access.md)). Phones continue to pair with codes.
 
 ## Before you begin
 
@@ -23,12 +23,12 @@ pairing it. Phones continue to pair with codes.
 ## Set up a passkey
 
 1. On a new server, find the first-start code in the log (`docker logs phe-cloud`), or set your own with
-   `PHECLOUD_FIRST_OWNER_CODE`. The code works once, and only while the server has no owner. To add another administrator,
-   create an admin pairing code with `docker exec phe-cloud phecloud paircode --admin`.
+   `PHECLOUD_FIRST_OWNER_CODE`. The code works once, and only while the server has no owner. To add a passkey with
+   another code, create one with `docker exec phe-cloud phecloud paircode --manage`.
 2. Open the web app, enter the code, and select **Set up a passkey**. Your browser asks you to create a passkey.
 3. A recovery code, such as `ABCD-EFGH-JKLM-NPQR`, is shown once. Store it in a safe place, then select **I saved it**.
 
-A standard (non-admin) pairing code cannot set up a passkey.
+A pairing code without **Can manage Cloud Companion** cannot set up a passkey.
 
 <p align="center">
   <img src="images/security.png" width="720" alt="The Security page in Settings, with Add a passkey and Create a new recovery code">
@@ -46,7 +46,7 @@ minute.
 
 ## Manage passkeys
 
-When you are signed in as an admin, **Settings → Security** contains the following:
+On a device that can manage Cloud Companion, **Settings → Security** contains the following:
 
 - **Passkeys.** Each passkey's name, when it was added and when it was last used, with **Remove**. Removing a passkey does
   not sign out browsers that are already signed in.
@@ -60,12 +60,12 @@ Passkeys are stored in the server database, `/data/phecloud.db`. Back it up with
 
 ## API reference
 
-These calls are on the web port, under `/passkey/`. A sign-in creates an admin device, which you can revoke on the
+These calls are on the web port, under `/passkey/`. A sign-in creates a device that can manage, which you can revoke on the
 **Devices** page.
 
 | Method and path | Description |
 |---|---|
-| `POST /passkey/register/begin`, `POST /passkey/register/finish` | Create a passkey. `begin` requires an unused admin pairing code. |
+| `POST /passkey/register/begin`, `POST /passkey/register/finish` | Create a passkey. `begin` requires an unused pairing code of a device that can manage. |
 | `POST /passkey/login/begin`, `POST /passkey/login/finish` | Sign in with a passkey. |
 | `POST /passkey/recover` | Sign in with the recovery code. |
 | `GET /passkey/status` | Returns `{owner, passkeys}`. |

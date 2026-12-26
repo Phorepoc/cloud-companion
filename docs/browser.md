@@ -1,7 +1,7 @@
 # Browser
 
 Browser is an optional add-on that runs Firefox on your Cloud Companion server and displays it in the web app. Your tabs,
-sign-ins, bookmarks and history are stored on the server and are available on every paired device.
+sign-ins, bookmarks and history are stored on the server and are available on every device with **Browser** in its [list](access.md).
 
 ## Before you begin
 

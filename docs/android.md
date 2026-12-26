@@ -34,7 +34,8 @@ Cloud Companion does not include the following components.
    docker compose $F pull && docker compose $F up -d
    ```
 
-3. In the web app, open **Android**. Only owner devices can use it.
+3. In the web app, open **Android**. A device needs **Android** in its list; see
+   [What each device may do](access.md).
 
 ## Use Android
 
@@ -90,6 +91,6 @@ The bridge has no full Docker access. It uses a proxy that can only start, stop,
 
 - The Android container runs in privileged mode, which Redroid requires. It is connected only to the internal Docker
   network, and its adb port is not exposed outside it.
-- Only owner devices can open a stream. The bridge rejects any stream without a valid, short-lived ticket.
+- Only a device with **Android** in its list can open a stream, and the stream ends when you switch that off. The bridge rejects any stream without a valid, short-lived ticket.
 - Android on your server holds the data of every account you sign in to on it. Protect its `redroid-data` volume as you
   would the data on a phone.

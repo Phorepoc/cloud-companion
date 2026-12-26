@@ -8,7 +8,8 @@ under `/phe/`. Each device has two roles:
 - **Node.** Other devices can use the device, for example to send an SMS through a phone or to play music on it.
 
 Each device decides what it allows in its own settings; on an Etesian phone, open **Settings → Accounts → Cloud Companion**.
-The device announces what it allows. The server routes only what was announced and never extends it, and the device still
+The device announces what it allows. The owner sets what each device gets in
+**Settings → Devices** (see [What each device may do](access.md)). The server routes only what both allow and never extends it, and the device still
 refuses anything it did not allow.
 
 ## Frames
@@ -18,6 +19,7 @@ refuses anything it did not allow.
 | `node` | Device to server | `caps` (commands other devices may run on this device), `sync` (topics to push), `info` (model, operating system and similar details) |
 | `nodes` | Device to server | None |
 | `nodelist` | Server to device | `list`: `dev`, `name`, `online`, `self`, `caps`, `sync`, `info`, `seen` |
+| `access` | Server to device | `manage`, `access`: what this device may do, sent when it changes. The `welcome` frame has the same fields. |
 | `event` | Server to device | `topic`, `kind`, `data` |
 | `cmd` | Device to server | `id` (chosen by the sender), `to`, `cap`, `args` |
 | `cmd` | Server to device | `id` (chosen by the server), `from`, `from_name`, `cap`, `args` |
@@ -28,10 +30,11 @@ refuses anything it did not allow.
 Send `node` after `hello`, and again whenever the user changes what the device allows. Names are lower case, in the form
 `topic` or `topic.action`, with letters, digits, `.` and `-`, and at most 40 characters.
 
-- `nodes` lists the devices the sender may reach. The owner's admin devices see every device; any other device sees only
+- `nodes` lists the devices the sender may reach. A device with **Other devices** in its list sees every device; any other device sees only
   itself. What a device last announced is kept while it is offline.
 - `cmd` reaches the target only if the target is connected and has announced that capability. Otherwise, the sender
-  immediately receives a `cmdres` with `err`. Only the owner's devices may control another device. If the target does not
+  immediately receives a `cmdres` with `err`. The sender needs **Other devices**, and both ends need the kind that the
+  command is about. If the target does not
   answer within 30 seconds, the sender receives `err: "no answer from the device"`, and any later result is discarded.
 - `event` is sent to the connected devices that announced the topic. When a device announces what it allows, every device
   receives the event `nodes`/`changed`.

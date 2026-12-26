@@ -125,7 +125,7 @@ Proton Calendar, Contacts and Drive are not supported, because Proton offers no 
 
 ## API reference
 
-These calls are available to admin devices and are signed like the other `/phe` calls.
+These calls are available to devices that can manage Cloud Companion and are signed like the other `/phe` calls.
 
 | Method and path | Description |
 |---|---|

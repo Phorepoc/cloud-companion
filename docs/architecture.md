@@ -8,19 +8,19 @@ see the [README](../README.md).
 
 | Component | Location | Description |
 |---|---|---|
-| Server | `cmd/phecloud`, `internal/` | A single Go program that provides the phone port, the web app and the admin commands. |
+| Server | `cmd/phecloud`, `internal/` | A single Go program that provides the phone port, the web app and the server commands. |
 | Web app | `web/` | A Vue and Quasar app, embedded in the server program. |
 | Cloud browser | `deploy/browser`, `internal/browser` | Firefox in its own container, used by the Browser page and the phone link. |
 | Phone client | `client/` | A C library that implements the phone protocol, and Symbian programs built on it. |
 | Additional containers | `deploy/` | The mail hub, Asterisk, Caddy, the Android bridge and the board image. |
 
-## Admin commands
+## Server commands
 
-Admin commands run inside the container, for example `docker exec phe-cloud phecloud devices`.
+Server commands run inside the container, for example `docker exec phe-cloud phecloud devices`.
 
 | Command | Description |
 |---|---|
-| `phecloud paircode [--admin]` | Prints a one-time pairing code, valid for 10 minutes, and the server certificate fingerprint. |
+| `phecloud paircode [--manage]` | Prints a one-time pairing code (`--manage`: for a device that can manage Cloud Companion, see [What each device may do](access.md)), valid for 10 minutes, and the server certificate fingerprint. |
 | `phecloud devices` | Lists paired devices. |
 | `phecloud revoke <id>` | Signs a device out permanently. |
 | `phecloud snapshot <path>` | Writes a copy of the database. |

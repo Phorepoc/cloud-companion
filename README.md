@@ -95,11 +95,13 @@ You need Docker with the Compose plugin and a few gigabytes of memory.
    |         HFRE-RHAX-K3MN                                                     |
    +----------------------------------------------------------------------------+
    ```
-3. Open <http://127.0.0.1:8080> and enter the code. This browser becomes your admin device.
+3. Open <http://127.0.0.1:8080> and enter the code. This browser can now manage Cloud
+   Companion.
 4. In **Settings → Security**, add a passkey and create a recovery code.
 
 The first-start code works once and does not expire. Until the server has an owner, each restart prints a new code. You
-can also enter the code on a phone while pairing it; that phone then becomes the admin device.
+can also enter the code on a phone while pairing it; that phone then manages Cloud
+Companion.
 
 To choose the code yourself, set `PHECLOUD_FIRST_OWNER_CODE` in `docker-compose.yml`. The code must have at least 12
 characters (letters, digits, `-` or `_`), with at least 6 different characters. If the value is too weak, the server
@@ -122,12 +124,14 @@ To include the Android bridge, also add `-f docker-compose.android.build.yml`. T
 the `read:packages` scope in `GITHUB_PACKAGES_TOKEN`, because GitHub serves the Etesian design packages only to
 signed-in users. The token is passed as a build secret and is not stored in the image.
 
-### Add admins and devices
+### Add devices
 
-- **Add another admin device** (another browser or computer, or a replacement passkey): create an admin pairing code,
-  valid for 10 minutes, with `docker exec phe-cloud phecloud paircode --admin`.
+- **Add another device that can manage Cloud Companion** (another browser or computer, or a replacement passkey): create a
+  pairing code, valid for 10 minutes, with `docker exec phe-cloud phecloud paircode --manage`.
 - **Pair a phone:** run `docker exec phe-cloud phecloud paircode` and enter the code on the phone. For Phorepoc OS phones,
   see [Use Cloud Companion from a Phorepoc phone](docs/phorepoc-phone.md).
+- **Choose what a device may do:** each device has its own list, from text messages to files. See
+  [What each device may do](docs/access.md).
 - **Manage devices:** `phecloud devices` lists paired devices, and `phecloud revoke <id>` signs a device out.
 
 ## Connect from other computers
@@ -174,8 +178,8 @@ and open it on the phone. Android asks once whether your browser may install app
   while you were editing it is not written over: your changes stay in the form, and you choose between saving them
   over the newer version and taking that one.
 - **Calendar** shows a month or an agenda, opens an event, and adds and changes events.
-- **Files** browses your folders, opens a file, saves it on the phone, and uploads from the phone. An admin device
-  marks a folder to show in Photos.
+- **Files** browses your folders, opens a file, saves it on the phone, and uploads from the phone. A device that can
+  manage Cloud Companion marks a folder to show in Photos.
 - **Photos** shows your photos by month and by album, opens them full screen, and uploads into a photo folder. Two
   fingers or a double tap look closer at a picture, there and in Files.
 - **Feeds** lists your feeds and their posts, reads a post in the app, and keeps read marks and stars on the server.
@@ -186,38 +190,38 @@ and open it on the phone. Android asks once whether your browser may install app
 - **Music** opens on your library, with the covers of your albums, and shows the songs in your files by album, by
   artist and one by one, and plays them. The music goes on when you leave the app, with the phone's own media
   controls: the notification, the lock screen and a headset's buttons. **Play on** hands what is playing to another
-  of your devices, on an admin device. Music that another of your devices sends to this phone plays here, and the
+  of your devices. Music that another of your devices sends to this phone plays here, and the
   app says which device sent it: at once while the app is open or already playing, else when you next open it.
   Music that was sent more than a minute before is asked about first.
-- **Activity**, on a Cloud Companion board, shows what the processor and memory are doing and lists the processes,
-  for an admin device.
+- **Activity**, on a Cloud Companion board, shows what the processor and memory are doing and lists the processes.
 - **System**, on a board, shows the board, sets its name, time zone and Wi-Fi country, and switches SSH access on and
-  off, for an admin device.
+  off.
 - **Updates**, on a board, shows whether a new version is ready, installs it and waits while the server restarts, and
-  switches automatic updates on and off, for an admin device.
+  switches automatic updates on and off.
 - **Backups**, on a board, shows whether your data is backed up, backs up now, sets where the backups go and when, and
-  turns them off, for an admin device.
+  turns them off.
 - **Features**, on a board, lists the optional parts of your server, shows how each is doing, and installs and
-  removes them, for an admin device.
+  removes them.
 - **Services** lists the containers on your server through Portainer, shows a container's recent log, and starts,
-  restarts and stops it, for an admin device.
+  restarts and stops it.
 - **AI** lists the AI services your server reaches, adds, changes and removes them, and makes and revokes the keys
-  other apps use them with, for an admin device.
+  other apps use them with.
 - **Connections** lists the accounts your server copies from and sends through, adds one of any kind, tests, syncs
   and removes it, makes the logins for older phones, sets which message goes to which account and who receives it,
-  and merges contacts that look like the same person, for an admin device. Signing in at a service itself (Google,
+  and merges contacts that look like the same person. Signing in at a service itself (Google,
   Microsoft, Nextcloud) opens your browser.
 - **Catalogue** makes and removes the app lists your server hosts for the Catalogue app, uploads an install file
-  from the phone, publishes, edits and deletes the files of the library, and merges in other lists, for an admin
-  device.
-- **Devices** lists the devices connected to your account. An admin device signs one out and makes the code for a
-  new one.
+  from the phone, publishes, edits and deletes the files of the library, and merges in other lists.
+- **Devices** lists the devices connected to your account, sets what each may do, signs one out, and makes the code for
+  a new one.
 - **Notifications** has the switch **Stay connected**. On, the app tells you about new text messages, chats and mail
   while it is closed, through its connection to your own server. With a second switch, other apps that support
   [UnifiedPush](https://unifiedpush.org) get their notifications through your server too. Both are off until you
   switch them on. See [Notifications on your phone](docs/notifications.md).
 
-For every other part of your server, the app tells you where it is in the web app.
+The app shows what the phone may do, and nothing else: see [What each device may do](docs/access.md). Activity, System,
+Updates, Backups, Features, Services, AI, Connections, Catalogue and the list of devices need a phone that can manage
+Cloud Companion. For every other part of your server, the app tells you where it is in the web app.
 
 To connect the app:
 
@@ -225,8 +229,8 @@ To connect the app:
    from home the address must use HTTPS. A server on your home network may use plain HTTP; Android 17 and later ask
    you to let the app reach devices on your local network first.
 2. Sign in with your user name and password, and the code of your authenticator app if you set one up. Or pair with a
-   code: **Settings → Pair a new device** in the web app, or `docker exec phe-cloud phecloud paircode --admin` on the
-   server. Text messages and the server's own pages are shown only to an admin device.
+   code: **Settings → Pair a new device** in the web app, or `docker exec phe-cloud phecloud paircode --manage` on
+   the server. A sign-in gives the phone everything; a code gives it the list you chose.
 
 The app cannot sign in with a passkey. If passkeys are all you set up, use your recovery code: the app shows the new
 code that replaces it, once.
@@ -253,7 +257,7 @@ You configure Cloud Companion with environment variables in `docker-compose.yml`
 | `PHECLOUD_CATALOGUE_DIR`, `PHECLOUD_CATALOGUE_MAX_FILE` | Folder for uploaded and kept installation files, and the largest file size in bytes. Default folder: `/data/catalogue`. See [Catalogue](docs/catalogue.md). |
 | `PHECLOUD_PORTAINER_URL`, `PHECLOUD_PORTAINER_TOKEN` | A Portainer server for **Settings → Services**. See [Services and Portainer](docs/portainer.md). |
 | `PHECLOUD_AI_OLLAMA_URL`, `PHECLOUD_AI_URL`, `PHECLOUD_AI_KIND`, `PHECLOUD_AI_PUBLIC_URL` | An Ollama for the AI gateway; an Open WebUI or Ollama of your own for paired phones. See [AI](docs/ai.md). |
-| `PHECLOUD_FILES_DIR` | Folder for Files and the Music library: the owner's files, shared by every paired device. Public share links are served at `/s/<token>`. Default: `/data/files`. |
+| `PHECLOUD_FILES_DIR` | Folder for Files and the Music library: your files, for every device with **Files** in its list. Public share links are served at `/s/<token>`. Default: `/data/files`. |
 
 Your devices, keys and certificate are stored in the `phecloud-data` volume. Back up this volume regularly;
 `phecloud snapshot` writes a copy of the database.
@@ -326,8 +330,10 @@ Cloud Companion provides the following protections by default:
 - The web app listens only on the local machine. The phone port accepts only TLS 1.3 connections from paired devices,
   and a device's key is never sent over the network after pairing.
 - The web app uses a strict Content Security Policy, passkeys with a recovery code, rate limits on pairing and sign-in,
-  and signed requests for all admin actions.
-- The Android stream requires a short-lived ticket that only a signed-in admin can obtain. The Android container must
+  and signed requests for everything that manages the server.
+- Each device gets only the data its list allows, and only a device that can manage Cloud Companion changes the server. See
+  [What each device may do](docs/access.md).
+- The Android stream requires a short-lived ticket that only a device with **Android** in its list can obtain. The Android container must
   run privileged, so keep it on an internal network.
 
 You are responsible for the following:
