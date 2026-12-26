@@ -1,6 +1,6 @@
 <!-- Copyright The Phorepoc Authors
      SPDX-License-Identifier: AGPL-3.0-only -->
-<!-- AI (owner only): the services Cloud Companion's AI gateway uses (/phe/ai/connections, internal/webui/ai.go, docs/ai.md), connected
+<!-- AI (for a device that can manage): the agents (AgentsSection), and the services Cloud Companion's AI gateway uses (/phe/ai/connections, internal/webui/ai.go, docs/ai.md), connected
      once here: Ollama servers, OpenAI, Anthropic, Nous Portal, OpenRouter, any OpenAI-compatible server. Their keys are sealed on the
      server and never shown again. Paired phones use the gateway with no key; other apps get an API key below. -->
 <template>
@@ -35,6 +35,8 @@
         </ul>
         <div class="ph-ai__acts"><HdButton variant="accent" data-test="ai-add" @click="add">Add a service</HdButton></div>
       </section>
+
+      <AgentsSection />
 
       <section class="ph-card" aria-labelledby="ai-h-use" data-test="ai-use">
         <h2 id="ai-h-use">Other apps</h2>
@@ -124,6 +126,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { HdButton, HdCheckBox, HdStatusState, HdTextField } from '@etesian-design/vue'
 import { HOW, mine } from '../access'
+import AgentsSection from '../components/AgentsSection.vue'
 import { apiCall } from '../cloud'
 import { toast } from '../toast'
 

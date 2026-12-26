@@ -66,8 +66,11 @@ export interface SentFrame { t: 'sent'; url: string; title?: string; from: strin
 export interface ChallengeFrame { t: 'challenge'; nonce: Uint8Array }
 export interface HubResFrame extends HubResult { t: 'hubres'; id: number; ok: boolean; err?: string; code?: string }
 
+/** Something changed in a topic this connection syncs (docs/nodes.md). */
+export interface EventFrame { t: 'event'; topic: string; kind: string; data?: Record<string, unknown> }
+
 export type ServerFrame = WelcomeFrame | PageFrame | TileFrame | LayersFrame | RegionsFrame | FocusFrame | DoneFrame | DialogFrame | DownloadFrame
-  | DeviceListFrame | TabsFrame | SessionListFrame | NodeListFrame | ErrorFrame | AccessFrame | PongFrame | ChallengeFrame | HubResFrame | SentFrame
+  | DeviceListFrame | TabsFrame | SessionListFrame | NodeListFrame | ErrorFrame | AccessFrame | PongFrame | ChallengeFrame | HubResFrame | SentFrame | EventFrame
 
 // ---- the personal hub (contacts, calendar, mail) ----
 
@@ -126,6 +129,37 @@ export interface SmsMessage {
   dir: 'in' | 'out'; body: string; ts: number
   status: 'received' | 'queued' | 'sent' | 'delivered' | 'failed'
   error?: string
+}
+/** GET /phe/agents: one agent (internal/webui/agents.go, docs/agents.md). */
+export interface Agent {
+  id: string; name: string; address: string; purpose: string
+  model: string     // the gateway's id, "local/qwen3:1.7b"
+  compact: boolean  // older messages are summed up by themselves
+  logins?: string[] // the phone logins that may write to it; on admin devices
+  where: string     // where it runs; empty: its service is not connected
+  service: string
+  picture?: string  // a data: URL
+}
+/** GET /phe/agents/models: what an agent can be. */
+export interface AgentModel { id: string; name: string; service: string; where: string }
+/** GET /phe/agents/chats: a conversation with one agent, or a group (internal/agents/view.go). */
+export interface AgentChat {
+  id: number; kind: 'agent' | 'group'
+  name: string; title?: string
+  members: { id: string; name: string; gone?: boolean }[]
+  archived?: boolean; unread: number
+  last: string; last_role?: 'user' | 'agent'; last_sender?: string; last_ts: number
+  state?: 'writing' | 'waiting' | 'compacting' | 'paused'
+  speaker?: string; next?: string[]
+  where: string[]
+  points?: { kind: 'clear' | 'compact'; upto: number; agent?: string }[]
+}
+/** GET /phe/agents/chats/{id}: one message (internal/store/agents.go AgentMsg). */
+export interface AgentMessage {
+  id: number; chat: number; role: 'user' | 'agent' | 'note'
+  sender?: string; body: string; ts: number
+  state?: 'writing' | 'failed' | 'stopped' | 'full'
+  error?: string; via?: string
 }
 /** POST /phe/pair/code: a single-use pairing code (internal/webui/pair.go). `expires` is unix seconds. */
 export interface PairCodeInfo { code: string; expires: number; ttl: number; manage: boolean; access: Record<string, string>; fingerprint: string }

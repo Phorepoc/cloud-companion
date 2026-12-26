@@ -167,6 +167,12 @@ function onFrame(f: ServerFrame) {
     case 'sent':
       state.sent.push({ url: f.url, title: f.title || '', from: f.from })
       break
+    case 'event':
+      if (f.topic === 'nodes') {
+        if (f.data?.dev === state.dev) for (const t of topics.values()) t.again() // the server heard which topics these are
+      } else if (f.kind === 'again') topics.get(f.topic)?.again()
+      else topics.get(f.topic)?.on(f.kind, f.data || {})
+      break
   }
 }
 
@@ -226,6 +232,19 @@ function watchAlive(c: PheClient) {
   pingTimer = setInterval(() => { if (client !== c || state.status !== 'online') clearInterval(pingTimer); else checkAlive(c) }, PING_MS)
 }
 
+// ---- topics (docs/nodes.md): what the server tells as it happens ----
+
+interface Follower { on: (kind: string, data: Record<string, unknown>) => void; again: () => void }
+const topics = new Map<string, Follower>()
+
+/** Hears of every change in a topic from now on. `again` is called when all has to be read anew: once the server knows of the topic
+ *  (what is read then misses nothing), and after every reconnection. */
+export function follow(topic: string, f: Follower) {
+  topics.set(topic, f)
+  if (state.status === 'online') announce()
+}
+const announce = () => client?.send({ t: 'node', caps: [], sync: [...topics.keys()], info: {} })
+
 async function finishConnect(w: WelcomeFrame) {
   state.dev = w.dev
   setMine(!!w.manage, (w.access || {}) as Access)
@@ -239,6 +258,7 @@ async function finishConnect(w: WelcomeFrame) {
   watchAlive(c)
   retry = 0
   if (state.settings.q !== 70 || state.settings.gray) c.settings(state.settings.q, state.settings.gray)
+  if (topics.size) announce()
   window.__phe = Object.assign(window.__phe || {}, { state, mine, forget })
 }
 
