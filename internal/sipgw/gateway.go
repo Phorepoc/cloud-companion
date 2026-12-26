@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
@@ -55,6 +57,14 @@ type Gateway struct {
 	mu    sync.Mutex
 	binds map[string]binding
 	kick  chan struct{}
+	parts map[string]part // by login; only deliverAll uses it
+}
+
+// part is how far a text that goes out in parts has come: a device that refuses one, or goes away, is sent the rest later and not
+// the beginning again.
+type part struct {
+	id  int64 // the message
+	off int   // the bytes its device has
 }
 
 // New prepares a gateway; Listen and Run start it.
@@ -73,7 +83,7 @@ func New(st *store.Store, hub *chat.Hub, log *slog.Logger) (*Gateway, error) {
 	}
 	key := make([]byte, 32)
 	rand.Read(key)
-	g := &Gateway{St: st, Hub: hub, Log: log, Tick: 3 * time.Second, ua: ua, srv: srv, cli: cli, key: key, binds: map[string]binding{}, kick: make(chan struct{}, 1)}
+	g := &Gateway{St: st, Hub: hub, Log: log, Tick: 3 * time.Second, ua: ua, srv: srv, cli: cli, key: key, binds: map[string]binding{}, parts: map[string]part{}, kick: make(chan struct{}, 1)}
 	hub.OnIn(g.Kick)
 	srv.OnRegister(g.onRegister)
 	srv.OnMessage(g.onMessage)
@@ -305,22 +315,106 @@ func (g *Gateway) deliverAll(ctx context.Context) {
 	for user, b := range g.bound() {
 		for _, m := range g.St.ChatFor(user) {
 			from := "sip:" + g.Hub.Address(m.Conn, m.Peer) + "@" + store.SIPRealm
-			if g.send(ctx, b, from, m.PeerName, m.Body) != nil {
+			if g.deliver(ctx, user, b, from, m) != nil {
 				break // keep the order: the rest waits for the next round
 			}
+			delete(g.parts, user)
 			g.St.ChatTaken(user, m.ID)
 		}
 	}
 }
 
-// send delivers one MESSAGE to a registered device; nil once the device has accepted it (2xx).
-func (g *Gateway) send(ctx context.Context, b binding, fromURI, fromName, body string) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+// deliver sends one message, whole when it fits. SIP over UDP takes 1300 bytes with the headers (RFC 3428): a longer text goes out
+// in several messages, each once.
+func (g *Gateway) deliver(ctx context.Context, user string, b binding, from string, m store.ChatMessage) error {
+	off := 0
+	if p := g.parts[user]; p.id == m.ID && p.off < len(m.Body) {
+		off = p.off
+	}
+	for {
+		rest := m.Body[off:]
+		err := g.send(ctx, b, from, m.PeerName, rest)
+		if !errors.Is(err, sip.ErrUDPMTUCongestion) {
+			return err
+		}
+		name := m.PeerName
+		room := g.room(b, from, name)
+		if room < minRoom { // a very long name leaves no room for the text
+			name = ""
+			room = g.room(b, from, name)
+		}
+		if room < minRoom {
+			return err
+		}
+		piece, next := cut(rest, room)
+		if piece != "" {
+			if err := g.send(ctx, b, from, name, piece); err != nil {
+				return err
+			}
+		}
+		off += next
+		g.parts[user] = part{m.ID, off}
+		if off >= len(m.Body) {
+			return nil
+		}
+	}
+}
+
+const minRoom = 100
+
+// room is how many bytes of text fit in one message over UDP.
+func (g *Gateway) room(b binding, from, name string) int {
+	req, err := g.request(b, from, name, strings.Repeat(" ", 1000)) // as long as the real one, so its length takes as many digits
+	if err != nil || sipgo.ClientRequestBuild(g.cli, req) != nil {
+		return 0
+	}
+	// 200 bytes less than the MTU is what the SIP library sends at most, headers included
+	const sentBy = 64 // the address in Via is only known once it is sent
+	return sip.UDPMTUSize - 200 - sentBy - (len(req.String()) - 1000)
+}
+
+// cut takes the first piece of s, at most n bytes: up to a line end or a space where there is one in its second half, else between two
+// characters. next is where the rest begins, without the line ends or the space between them.
+func cut(s string, n int) (piece string, next int) {
+	if len(s) <= n {
+		return s, len(s)
+	}
+	at := n
+	for at > 0 && !utf8.RuneStart(s[at]) {
+		at--
+	}
+	for at > n/2 { // not between a letter and its accent, or inside a joined emoji
+		r, _ := utf8.DecodeRuneInString(s[at:])
+		p, size := utf8.DecodeLastRuneInString(s[:at])
+		if !unicode.In(r, unicode.Mn, unicode.Me) && r != zwj && p != zwj && !(r >= 0x1F3FB && r <= 0x1F3FF) {
+			break
+		}
+		at -= size
+	}
+	if i := strings.LastIndexByte(s[:n+1], '\n'); i > n/2 {
+		at = i
+	} else if i := strings.LastIndexByte(s[:n+1], ' '); i > n/2 {
+		at = i
+	}
+	next = at
+	switch {
+	case s[at] == ' ':
+		next++
+	case s[at] == '\n':
+		for next < len(s) && s[next] == '\n' {
+			next++
+		}
+	}
+	return strings.TrimRight(s[:at], " \r\n"), next
+}
+
+const zwj = '\u200d'
+
+func (g *Gateway) request(b binding, fromURI, fromName, body string) (*sip.Request, error) {
 	req := sip.NewRequest(sip.MESSAGE, b.contact)
 	var fu sip.Uri
 	if err := sip.ParseUri(fromURI, &fu); err != nil {
-		return err
+		return nil, err
 	}
 	tag := make([]byte, 8)
 	rand.Read(tag)
@@ -331,6 +425,17 @@ func (g *Gateway) send(ctx context.Context, b binding, fromURI, fromName, body s
 	req.SetDestination(b.source)
 	if b.transport != "" {
 		req.SetTransport(b.transport)
+	}
+	return req, nil
+}
+
+// send delivers one MESSAGE to a registered device; nil once the device has accepted it (2xx).
+func (g *Gateway) send(ctx context.Context, b binding, fromURI, fromName, body string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := g.request(b, fromURI, fromName, body)
+	if err != nil {
+		return err
 	}
 	res, err := g.cli.Do(ctx, req)
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
@@ -39,6 +40,8 @@ type phone struct {
 	cli   *sipgo.Client
 	got   chan *sip.Request
 	reply atomic.Int32 // what it answers to a MESSAGE (200 by default)
+	after atomic.Int32 // it refuses the one that comes after this many (0: none)
+	seen  atomic.Int32
 }
 
 func newPhone(t *testing.T, ctx context.Context, gwAddr, login, pw string) *phone {
@@ -48,6 +51,9 @@ func newPhone(t *testing.T, ctx context.Context, gwAddr, login, pw string) *phon
 	srv, _ := sipgo.NewServer(ua)
 	srv.OnMessage(func(req *sip.Request, tx sip.ServerTransaction) {
 		code := int(p.reply.Load())
+		if n := p.seen.Add(1); p.after.Load() > 0 && n == p.after.Load()+1 {
+			code = 480
+		}
 		tx.Respond(sip.NewResponseFromRequest(req, code, "x", nil))
 		if code < 300 {
 			p.got <- req
@@ -295,5 +301,60 @@ func TestRegisterOnlyYourOwnLogin(t *testing.T) {
 	req.AppendHeader(&sip.ContactHeader{Address: c})
 	if res := p.do(req); res.StatusCode != 403 {
 		t.Fatalf("n9 registered as e7: %d", res.StatusCode)
+	}
+}
+
+// SIP over UDP carries 1300 bytes at most: a long text arrives in parts, and what comes after it arrives as well.
+func TestALongTextArrivesInPartsAndHoldsUpNothing(t *testing.T) {
+	st, g, addr, ctx := startGateway(t)
+	pw, _ := st.AddSIPUser("n9")
+	p := newPhone(t, ctx, addr, "n9", pw)
+	p.after.Store(2) // it takes two parts and refuses the third once: that one is sent again, the first two are not
+	p.register(600)
+	var words []string
+	for i := range 700 {
+		words = append(words, fmt.Sprintf("wört%d", i))
+	}
+	long := strings.Join(words, " ")
+	g.Hub.In(store.ChatMessage{Conn: "matrix:x", Peer: "bob", PeerName: "Bob", Body: long})
+	g.Hub.In(store.ChatMessage{Conn: "matrix:x", Peer: "bob", PeerName: "Bob", Body: "short"})
+	var parts []string
+	for {
+		b := string(p.wait("the long text, then the short one").Body())
+		if b == "short" {
+			break
+		}
+		if !utf8.ValidString(b) || len(b) > 1300 {
+			t.Fatalf("a part of %d bytes, or cut inside a letter", len(b))
+		}
+		parts = append(parts, b)
+	}
+	if len(parts) < 4 || strings.Join(parts, " ") != long {
+		t.Fatalf("%d parts, %d bytes of %d", len(parts), len(strings.Join(parts, " ")), len(long))
+	}
+	p.none("a part that was taken comes once")
+}
+
+func TestWhereALongTextIsCut(t *testing.T) {
+	for _, c := range []struct {
+		s     string
+		n     int
+		piece string
+		rest  string
+	}{
+		{"short", 10, "short", ""},
+		{"one two three", 8, "one two", "three"},
+		{"one two three", 7, "one two", "three"},
+		{"one\ntwo three", 10, "one\ntwo", "three"},
+		{"one two\n\nthree four", 11, "one two", "three four"},
+		{"abcdefghij", 4, "abcd", "efghij"},
+		{"äöüäöü", 5, "äö", "üäöü"},
+		{"abcdefe\u0301x", 7, "abcdef", "e\u0301x"}, // e and its accent stay together
+		{strings.Repeat("\n", 12), 8, "", ""},
+	} {
+		piece, next := cut(c.s, c.n)
+		if piece != c.piece || c.s[next:] != c.rest {
+			t.Errorf("cut(%q, %d) = %q, %q", c.s, c.n, piece, c.s[next:])
+		}
 	}
 }
