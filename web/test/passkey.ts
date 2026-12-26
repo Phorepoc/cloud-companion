@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // Owner sign-in (passkeys + recovery code) with a Chromium VIRTUAL authenticator:
-//   BASE=http://phecloud:8080 CODES=<admin>,<plain>,<plain> OUT=/out node --experimental-strip-types passkey.ts
+//   BASE=http://phecloud:8080 CODES=<managing>,<plain>,<plain> OUT=/out node --experimental-strip-types passkey.ts
 // WebAuthn needs a secure origin: the test container shares the server's network namespace and uses http://localhost:8080
 // (real use: https, or localhost).
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8080'
-const [ADMIN, PLAIN1, PLAIN2] = (process.env.CODES || '').split(',')
+const [MANAGE, PLAIN1, PLAIN2] = (process.env.CODES || '').split(',')
 const OUT = process.env.OUT || '.'
-assert(ADMIN && PLAIN1 && PLAIN2, 'CODES=<admin>,<plain>,<plain> is required')
+assert(MANAGE && PLAIN1 && PLAIN2, 'CODES=<managing>,<plain>,<plain> is required')
 
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 900, height: 1000 } })
@@ -51,16 +51,16 @@ assert.equal(await page.locator('[data-test=passkey-login]').count(), 0, 'no pas
 await shots('1-setup')
 step('setup page: no owner, passkey registration offered')
 
-// 2. a plain (non-admin) code must not register a passkey
+// 2. a code without "Can manage" must not register a passkey
 await page.fill('[data-test=code]', PLAIN1)
 await page.click('[data-test=passkey-register]')
 await page.waitForSelector('[data-test=pair-error]')
-assert.match((await page.textContent('[data-test=pair-error]')) ?? '', /admin/i)
+assert.match((await page.textContent('[data-test=pair-error]')) ?? '', /manage/i)
 assert.equal((await creds()).length, 0)
-step('a non-admin code is refused, no credential was made')
+step('a code without "Can manage" is refused, no credential was made')
 
-// 3. an admin code registers the owner passkey and shows the recovery code once
-await page.fill('[data-test=code]', ADMIN)
+// 3. a managing code registers the owner passkey and shows the recovery code once
+await page.fill('[data-test=code]', MANAGE)
 await page.click('[data-test=passkey-register]')
 await page.waitForSelector('[data-test=recovery-dialog]')
 let rec1 = ((await page.textContent('[data-test=recovery-shown]')) ?? '').trim()
@@ -69,9 +69,9 @@ assert.equal((await creds()).length, 1)
 await shots('2-recovery-code')
 await page.click('[data-test=recovery-saved]')
 await online()
-assert.equal(await page.evaluate(() => window.__phe.state.admin), true)
+assert.equal(await page.evaluate(() => window.__phe.mine.manage), true)
 assert.equal((await status()).owner, true)
-step(`owner passkey registered (${rec1.slice(0, 4)}-....), signed in as admin`)
+step(`owner passkey registered (${rec1.slice(0, 4)}-....), signed in as a managing device`)
 
 // 4. sign out; the page now offers the passkey
 await forget()
@@ -79,7 +79,7 @@ await page.waitForSelector('[data-test=passkey-login]')
 await shots('3-signin')
 await page.click('[data-test=passkey-login]')
 await online()
-assert.equal(await page.evaluate(() => window.__phe.state.admin), true)
+assert.equal(await page.evaluate(() => window.__phe.mine.manage), true)
 const cred = (await creds())[0]
 assert(cred.signCount >= 1, 'the assertion bumped the sign counter')
 step('sign in with the passkey')
@@ -134,7 +134,7 @@ const codeNew = ((await page.textContent('[data-test=pair-code]')) ?? '').trim()
 assert.match(codeNew, /^[A-Z0-9]{4}-[A-Z0-9]{4}$/)
 const fpShown = ((await page.textContent('[data-test=pair-fingerprint]')) ?? '').replace(/\s+/g, '')
 assert.match(fpShown, /^[0-9a-f]{64}$/, 'the server certificate fingerprint is shown')
-assert.match((await page.textContent('[data-test=pair-countdown]')) ?? '', /Expires in (9:[3-5]\d|10:00).*normal device/)
+assert.match((await page.textContent('[data-test=pair-countdown]')) ?? '', /Expires in (9:[3-5]\d|10:00)/)
 await shots('7-pair-code')
 // the countdown is live
 const c1 = (await page.textContent('[data-test=pair-countdown]')) ?? ''
@@ -147,21 +147,21 @@ await page.click('[data-test=pair-copy-fp]')
 assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\s+/g, ''), fpShown, 'the fingerprint was copied')
 step('Settings: a normal pairing code, large, with a live countdown, the fingerprint and copy buttons')
 
-// the code pairs a NORMAL device once, and only once
+// the code pairs a device that can't manage once, and only once
 const ctx2 = await browser.newContext({ bypassCSP: true, viewport: { width: 900, height: 1000 } })
 const p2 = await ctx2.newPage()
 await p2.goto(BASE)
 await p2.fill('[data-test=code]', codeNew)
 await p2.click('[data-test=pair]')
 await p2.waitForFunction(() => window.__phe && window.__phe.state.status === 'online', null, { timeout: 20000 })
-assert.equal(await p2.evaluate(() => window.__phe.state.admin), false, 'a normal code makes a normal device')
+assert.equal(await p2.evaluate(() => window.__phe.mine.manage), false, 'the code makes a device without Can manage')
 await p2.goto(BASE + '/#/settings/pair')
-await p2.waitForSelector('[data-test=pair-denied]')
-assert.equal(await p2.locator('[data-test=pair-generate]').count(), 0, 'a normal device cannot make codes')
+await p2.waitForSelector('#set-appearance') // the page isn't there for it: the first of its own opens
+assert.equal(await p2.locator('[data-test=pair-generate]').count(), 0, 'such a device cannot make codes')
 assert.equal(
-  await p2.evaluate(async () => (await window.__phe.apiCall('POST', '/phe/pair/code', { admin: false }).then(() => 200, () => 403))),
-  403, 'the server refuses a normal device too')
-await shots('8-pair-denied-non-admin')
+  await p2.evaluate(async () => (await window.__phe.apiCall('POST', '/phe/pair/code', { manage: false, access: {} }).then(() => 200, () => 403))),
+  403, 'the server refuses it too')
+await shots('8-pair-denied')
 const ctx3 = await browser.newContext({ bypassCSP: true, viewport: { width: 900, height: 1000 } })
 const p3 = await ctx3.newPage()
 await p3.goto(BASE)
@@ -170,26 +170,26 @@ await p3.click('[data-test=pair]')
 await p3.waitForSelector('[data-test=pair-error]')
 assert.match((await p3.textContent('[data-test=pair-error]')) ?? '', /code|invalid|expired/i)
 await ctx3.close()
-step('the code works once; a normal device sees the reason instead of the action and the server refuses it')
+step('the code works once; a device without "Can manage" has no page to make one and the server refuses it')
 
-// generate another, as an admin device
-await page.click('[data-test=pair-kind] >> text=Admin device')
-await page.waitForSelector('[data-test=pair-admin-note]')
-await page.click('[data-test=pair-another]')
-await page.waitForFunction((old) => document.querySelector('[data-test=pair-code]')?.textContent?.trim() !== old, codeNew)
+// another one, for a device that can manage: the list belongs to the code, so changing it asks for a new code
+await page.click('[data-test=access-manage-switch]')
+await page.waitForSelector('[data-test=pair-result]', { state: 'detached' })
+await page.click('[data-test=pair-generate]')
+await page.waitForSelector('[data-test=pair-code]')
 const codeAdm = ((await page.textContent('[data-test=pair-code]')) ?? '').trim()
-assert.match((await page.textContent('[data-test=pair-countdown]')) ?? '', /admin device/)
+assert.notEqual(codeAdm, codeNew)
 const ctx4 = await browser.newContext({ bypassCSP: true, viewport: { width: 900, height: 1000 } })
 const p4 = await ctx4.newPage()
 await p4.goto(BASE)
 await p4.fill('[data-test=code]', codeAdm)
 await p4.click('[data-test=pair]')
 await p4.waitForFunction(() => window.__phe && window.__phe.state.status === 'online', null, { timeout: 20000 })
-assert.equal(await p4.evaluate(() => window.__phe.state.admin), true, 'an admin code makes an admin device')
+assert.equal(await p4.evaluate(() => window.__phe.mine.manage), true, 'a managing code makes a managing device')
 await p4.goto(BASE + '/#/settings/pair')
 await p4.waitForSelector('[data-test=pair-generate]')
 await ctx4.close()
-step('"Generate another" with the admin choice: a different code that makes an admin device')
+step('"Can manage Cloud Companion" switched on: a different code, whose device manages')
 
 // the expiry state: shorten the lifetime the page is told about (the real code stays valid on the server)
 await page.route('**/phe/pair/code', async (route) => {
@@ -245,7 +245,7 @@ step('the used recovery code no longer works')
 await page.fill('[data-test=code]', PLAIN2)
 await page.click('[data-test=pair]')
 await online()
-assert.equal(await page.evaluate(() => window.__phe.state.admin), false, 'a plain code pairs a non-admin device')
+assert.equal(await page.evaluate(() => window.__phe.mine.manage), false, 'a plain code pairs a device without Can manage')
 step('a plain pairing code still pairs a device')
 
 assert.deepEqual(log, [], 'page errors: ' + log.join('; '))

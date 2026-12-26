@@ -16,7 +16,7 @@ import { openApp } from './chrome.ts'
 const BASE = process.env.BASE || 'http://127.0.0.1:8080'
 const CODE = process.env.CODE
 const OUT = process.env.OUT || '.'
-assert(CODE, 'CODE (a pairing code from `phecloud paircode --admin`) is required')
+assert(CODE, 'CODE (a pairing code from `phecloud paircode --manage`) is required')
 
 const browser = await firefox.launch()
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', serviceWorkers: 'block' })

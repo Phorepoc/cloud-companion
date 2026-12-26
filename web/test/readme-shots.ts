@@ -3,7 +3,7 @@
 
 // The README screenshots, with DEMO data only (invented numbers and messages). A fake phone (a second paired context) uploads a few
 // text messages; the owner's browser (1440 x 900) shows Chats, the Browser page on a real site, and the desktop with windows open.
-//   BASE=http://localhost:8080 CODES=<admin>,<plain> SITE_URL=https://example.com OUT=/out node --experimental-strip-types readme-shots.ts
+//   BASE=http://localhost:8080 CODES=<managing>,<plain> SITE_URL=https://example.com OUT=/out node --experimental-strip-types readme-shots.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { openApp } from './chrome.ts'
@@ -11,8 +11,8 @@ import { openApp } from './chrome.ts'
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
 const SITE = process.env.SITE_URL || 'https://en.wikipedia.org/wiki/Symbian'
-const [ADMIN, PLAIN] = (process.env.CODES || '').split(',')
-assert(ADMIN && PLAIN, 'CODES=<admin>,<plain> is required')
+const [MANAGE, PLAIN] = (process.env.CODES || '').split(',')
+assert(MANAGE && PLAIN, 'CODES=<managing>,<plain> is required')
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
 const errors: string[] = []
 const step = (s: string) => console.log('ok -', s)
@@ -28,7 +28,7 @@ async function pairIn(code: string, name: string, viewport: { width: number; hei
   for (let i = 0; !(await page.evaluate(() => window.__phe?.state.status === 'online')); i++) { assert(i < 150, 'online'); await page.waitForTimeout(200) }
   return page
 }
-const owner = await pairIn(ADMIN, 'Laptop', { width: 1440, height: 900 })
+const owner = await pairIn(MANAGE, 'Laptop', { width: 1440, height: 900 })
 const phone = await pairIn(PLAIN, 'Phone', { width: 400, height: 700 })
 const sync = (body: Record<string, unknown>) => phone.evaluate((b) => window.__phe.apiCall('POST', '/sms/sync', b), body)
 const now = Math.floor(Date.now() / 1000)

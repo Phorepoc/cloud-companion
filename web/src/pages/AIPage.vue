@@ -6,7 +6,7 @@
 <template>
   <q-page class="ph-page ph-ai" data-test="ai">
     <h1>AI</h1>
-    <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can see this page" text="Open this page on an admin device." />
+    <HdStatusState v-if="!mine.manage" icon="lock" title="This device can't manage Cloud Companion" :text="HOW" />
     <HdStatusState v-else-if="!cfg && !error" state="loading" title="Connecting to the server" text="One moment…" />
     <q-banner v-else-if="!cfg" class="ph-note is-error" role="alert">{{ error }}</q-banner>
     <template v-else>
@@ -123,7 +123,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { HdButton, HdCheckBox, HdStatusState, HdTextField } from '@etesian-design/vue'
-import { apiCall, state } from '../cloud'
+import { HOW, mine } from '../access'
+import { apiCall } from '../cloud'
 import { toast } from '../toast'
 
 interface Preset { kind: string; name: string; url?: string; keyRequired: boolean; keyAllowed: boolean; needsUrl: boolean; hint: string }
@@ -212,7 +213,7 @@ async function askOk() {
   busy.value = true
   try { await a.run() } catch (e) { error.value = (e as Error).message } finally { busy.value = false; asking.value = null }
 }
-onMounted(() => { if (state.admin) void load() })
+onMounted(() => { if (mine.manage) void load() })
 </script>
 
 <style scoped>

@@ -4,7 +4,8 @@
 // The music player: one audio element for the whole app, so music keeps playing while you move between sections and windows.
 // Songs stream from the owner's files (Range requests: seeking works at once). The system's media keys and lock-screen controls
 // work through the Media Session API. "Play on" hands the queue to another device, which checks every few seconds.
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
+import { may } from './access'
 import { apiCall } from './cloud'
 import { fileURL, type Track } from './files'
 
@@ -89,6 +90,7 @@ let polling = 0
 export function listenForRemote(tracks: () => Promise<Track[]>) {
   if (polling) return
   const tick = async () => {
+    if (!may('music')) return
     try {
       const j = await apiCall('GET', '/phe/music/remote')
       if (j.cast) {
@@ -100,6 +102,7 @@ export function listenForRemote(tracks: () => Promise<Track[]>) {
       }
     } catch { /* offline or signed out: try again later */ }
   }
+  watch(() => may('music'), (on) => { if (!on) stop() }) // turned off for this device: the song stops with it
   polling = window.setInterval(tick, 5000)
   tick()
 }

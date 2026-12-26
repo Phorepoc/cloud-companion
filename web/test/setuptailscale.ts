@@ -210,7 +210,7 @@ await visible('[data-test=code]')
 assert.ok(page.url().startsWith(TAILNET + '/#/pair'), page.url())
 assert.equal(await page.inputValue('[data-test=code]'), code)
 await page.click('[data-test=pair]')
-const owner = () => page.evaluate(() => window.__phe?.state.status === 'online' && window.__phe.state.admin)
+const owner = () => page.evaluate(() => window.__phe?.state.status === 'online' && window.__phe.mine.manage)
 await until('the owner', owner)
 console.log('setup ok')
 
@@ -224,7 +224,7 @@ await until('port 80 leads to https', async () => {
 assert.ok(!existsSync(`${FAKE}/power-cut`))
 
 // at home: signing in and a passkey of its own, then again with Tailscale in every kind of trouble
-const { code: second } = await page.evaluate(() => window.__phe.apiCall('POST', '/phe/pair/code', { admin: true })) as { code: string }
+const { code: second } = await page.evaluate(() => window.__phe.apiCall('POST', '/phe/pair/code', { manage: true })) as { code: string }
 const cdp = await ctx.newCDPSession(page)
 await cdp.send('WebAuthn.enable')
 await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })

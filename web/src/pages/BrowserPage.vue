@@ -15,7 +15,7 @@
             <q-item clickable v-close-popup data-test="tab-new" @click="newTab"><q-item-section>New tab</q-item-section></q-item>
             <q-item clickable v-close-popup data-test="saved-open" @click="openSaved('marks')"><q-item-section>Bookmarks and history</q-item-section></q-item>
             <q-item clickable v-close-popup data-test="other-devices" @click="othersOpen = true"><q-item-section>Tabs on your devices</q-item-section></q-item>
-            <q-item clickable v-close-popup :disable="!activeTab()?.url || shown(activeTab()?.url) === ''" data-test="send-device" @click="openSend"><q-item-section>Send to device</q-item-section></q-item>
+            <q-item v-if="may('devices')" clickable v-close-popup :disable="!activeTab()?.url || shown(activeTab()?.url) === ''" data-test="send-device" @click="openSend"><q-item-section>Send to device</q-item-section></q-item>
             <q-item clickable v-close-popup role="menuitemcheckbox" :aria-checked="String(desktopSite)" :disable="!activeTab()" data-test="desktop-site" @click="toggleSite">
               <q-item-section>Desktop site</q-item-section>
               <q-item-section side><q-toggle :model-value="desktopSite" dense tabindex="-1" aria-hidden="true" @click.stop="toggleSite" /></q-item-section>
@@ -43,7 +43,7 @@
           <template #avatar><q-icon name="sym_o_download" aria-hidden="true" /></template>
           {{ engine.note }}
           <template #action>
-            <q-btn v-if="engine.saved" flat label="Show in Files" data-test="download-show" @click="showDownloads" />
+            <q-btn v-if="engine.saved && may('files')" flat label="Show in Files" data-test="download-show" @click="showDownloads" />
             <q-btn flat label="OK" @click="engine.note = ''" />
           </template>
         </q-banner>
@@ -153,6 +153,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { state, api, apiUpload, browserPrefs, setBrowserPref } from '../cloud'
+import { may } from '../access'
 import { toast } from '../toast'
 import { passkeyProvider } from '../passkeys'
 import { useRouter } from 'vue-router'

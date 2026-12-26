@@ -52,7 +52,7 @@ pw recreated -e PHASE=kept
 
 for b in firefox chromium; do
     rm -f "$OUT"/certrenew-flag-*
-    A=$(docker exec "$CLOUD" phecloud paircode --admin 2>/dev/null)
+    A=$(docker exec "$CLOUD" phecloud paircode --manage 2>/dev/null)
     # Caddy starts again when the browser has seen the renewal: what the browser remembered of the old connection is then gone
     ( i=0; while [ $i -lt 400 ] && [ ! -f "$OUT/certrenew-flag-need" ]; do sleep 0.5; i=$((i + 1)); done
       [ -f "$OUT/certrenew-flag-need" ] && docker restart "$RENEW" >/dev/null && touch "$OUT/certrenew-flag-done" ) &

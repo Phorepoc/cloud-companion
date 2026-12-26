@@ -17,6 +17,7 @@
       <li v-for="l in logins" :key="l.name" class="ph-lrow" data-test="sip-login">
         <HdThumbnail icon="phone" :size="32" color="#62B700" />
         <div class="ph-grow"><span class="ph-lrow__t">{{ l.name }}</span><span class="ph-lrow__s">SIP, XMPP and WebDAV login</span></div>
+        <q-btn flat no-caps color="primary" :label="summary(l.access, LOGIN_KINDS)" :aria-label="'Access of ' + l.name" data-test="sip-login-access" @click="open = l; openError = ''" />
         <q-btn flat round icon="sym_o_delete" :aria-label="'Remove ' + l.name" data-test="sip-login-remove" @click="removeLogin(l.name)" />
       </li>
     </ul>
@@ -34,6 +35,17 @@
       this machine. The same login also opens Files in a file manager (WebDAV, see Files → Use from other apps). Write the password
       down now. It won't be shown again.
     </p>
+
+    <q-dialog :model-value="!!open" @update:model-value="open = null">
+      <q-card class="ph-dialog" data-test="login-access">
+        <q-card-section>
+          <h2 class="ph-h3">{{ open?.name }}</h2>
+          <AccessList v-if="open" :access="open.access as Access" :kinds="LOGIN_KINDS" :disabled="setting" :label="'What ' + open.name + ' may do'" @change="setAccess" />
+          <p v-if="openError" class="ph-error" role="alert">{{ openError }}</p>
+        </q-card-section>
+        <q-card-actions align="right"><q-btn flat no-caps label="Close" data-test="login-access-close" @click="open = null" /></q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <h3 class="ph-h3 ph-sub">Rules</h3>
     <ol v-if="routes.length" class="ph-list" aria-label="Rules, first match wins">
@@ -71,6 +83,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { apiCall } from '../cloud'
 import { HdThumbnail } from '@etesian-design/vue'
+import AccessList from './AccessList.vue'
+import { summary, type Access, type Kind } from '../access'
 
 interface Opt { value: string; label: string }
 interface Conn { id: string; label: string; options?: Opt[] }
@@ -80,7 +94,12 @@ const KINDS = [{ value: 'prefix', label: 'Starting with…' }, { value: 'number'
 const conns = ref<Conn[]>([])
 const routes = ref<Route[]>([])
 const deliver = ref<Record<string, string[]>>({})
-const logins = ref<{ name: string }[]>([])
+interface Login { name: string; access: Record<string, string> }
+const LOGIN_KINDS: Kind[] = ['sms', 'chat', 'files']
+const logins = ref<Login[]>([])
+const open = ref<Login | null>(null)
+const openError = ref('')
+const setting = ref(false)
 const newLogin = ref('')
 const made = ref<{ name: string; password: string; realm: string } | null>(null)
 const saving = ref(false)
@@ -119,6 +138,12 @@ async function addLogin() {
   if (!name) return
   error.value = ''
   try { made.value = await apiCall('POST', '/phe/sip/logins', { name }); newLogin.value = ''; await load() } catch (e) { error.value = (e as Error).message }
+}
+async function setAccess(a: Access) {
+  const l = open.value
+  if (!l) return
+  setting.value = true; openError.value = ''
+  try { l.access = (await apiCall('PUT', '/phe/sip/logins/' + encodeURIComponent(l.name) + '/access', { access: a })).access } catch (e) { openError.value = (e as Error).message } finally { setting.value = false }
 }
 async function removeLogin(name: string) {
   error.value = ''

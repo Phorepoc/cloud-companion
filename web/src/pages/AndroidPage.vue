@@ -11,7 +11,6 @@
     </span>
 
     <h1 class="ph-sr">Android</h1>
-    <p v-if="state.admin === false" class="ph-note" role="note">Only an admin device can open Android.</p>
     <p v-if="loaded && !configured" class="ph-note" role="note" data-test="android-off">
       <q-icon name="sym_o_info" size="20px" aria-hidden="true" /> Android is not set up on this server. See docs/android.md for the two extra containers it needs.
     </p>
@@ -52,7 +51,7 @@
 import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { useQuasar } from 'quasar'
-import { apiCall, state } from '../cloud'
+import { apiCall } from '../cloud'
 import { useChrome } from '@etesian-design/shell'
 import { AndroidStream, type StreamState, type StreamStats } from '../android/stream'
 
@@ -128,13 +127,18 @@ async function connect() {
   if (busy.value) return
   busy.value = true; problem.value = ''; note.value = ''
   try {
-    const j = await apiCall('GET', '/phe/android/ticket') // a fresh two-minute ticket, from this signed-in device
+    const j = await apiCall('GET', '/phe/android/ticket') // a fresh two-minute ticket, from this signed-in device; renew() keeps the stream open with new ones
     configured.value = j.configured
     if (j.configured) {
       const q = route.query as Record<string, string | undefined> // single values: ?codec=vp8&fps=30
       stream.value.connect(j.ticket, { codec: q.codec, size: q.size, fps: q.fps, kbps: q.kbps, kind: q.kind || (mode.value === 'auto' ? undefined : wire(mode.value)), audio: q.audio !== '0' })
     }
   } catch (e) { problem.value = (e as Error).message } finally { busy.value = false; loaded.value = true }
+}
+// the stream lasts as long as its ticket: a new one goes to the bridge well before that, for as long as this device may use Android
+async function renew() {
+  if (conn.value !== 'live' && conn.value !== 'starting') return
+  try { const j = await apiCall('GET', '/phe/android/ticket'); if (j.configured) stream.value.renew(j.ticket) } catch { /* the next turn tries again; without a ticket the bridge ends the stream */ }
 }
 function toggleSound() { sound.value = !sound.value; stream.value.setSound(sound.value) }
 // one install at a time: a double tap installed twice, and a large APK gave no sign that anything was happening
@@ -163,8 +167,10 @@ onMounted(() => {
   ro = new ResizeObserver(measure)
   if (stage.value) ro.observe(stage.value)
   connect()
+  renewing = setInterval(renew, 40000)
 })
-onBeforeUnmount(() => { ro?.disconnect(); stream.value.dispose() })
+let renewing: ReturnType<typeof setInterval> | undefined
+onBeforeUnmount(() => { clearInterval(renewing); ro?.disconnect(); stream.value.dispose() })
 </script>
 
 <style scoped>

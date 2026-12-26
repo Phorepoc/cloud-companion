@@ -39,7 +39,7 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, co
 const page = await ctx.newPage()
 process.on('uncaughtException', async (e) => {
   await page.screenshot({ path: `${OUT}/backup-failed.png`, fullPage: true }).catch(() => {})
-  console.error('app state:', await page.evaluate(() => JSON.stringify({ status: window.__phe?.state.status, admin: window.__phe?.state.admin, error: window.__phe?.state.error, url: location.href })).catch((x) => String(x)))
+  console.error('app state:', await page.evaluate(() => JSON.stringify({ status: window.__phe?.state.status, manage: window.__phe?.mine.manage, error: window.__phe?.state.error, url: location.href })).catch((x) => String(x)))
   console.error('console:\n' + consoleLog.slice(-15).join('\n'))
   console.error('page errors:', errors.slice(-5))
   console.error(e); process.exit(1)
@@ -52,7 +52,7 @@ const visible = (sel: string, ms = 30000) => page.waitForSelector(sel, { state: 
 const pick = async (sel: string, text: string) => { await page.click(sel); await page.click(`.q-menu .q-item:has-text("${text}")`) }
 // a q-input's data-test lands on its <input> or on its wrapper, depending on the version: fill whichever it is
 const field = (t: string) => page.locator(`input[data-test=${t}], [data-test=${t}] input`).first()
-const isOwner = () => page.evaluate(() => window.__phe?.state.status === 'online' && window.__phe.state.admin)
+const isOwner = () => page.evaluate(() => window.__phe?.state.status === 'online' && window.__phe.mine.manage)
 async function waitText(sel: string, re: RegExp, ms: number) {
   const text = () => page.locator(sel).first().textContent({ timeout: 1000 }).catch(() => '')
   for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(500)) if (re.test((await text()) || '')) return

@@ -1,12 +1,12 @@
 // Copyright The Phorepoc Authors
 // SPDX-License-Identifier: AGPL-3.0-only
-// The app must work under its own Content-Security-Policy: pair as admin, open every section, and fail on any CSP violation or page error. (The other browser tests run with the policy
+// The app must work under its own Content-Security-Policy: pair as a device that can manage, open every section, and fail on any CSP violation or page error. (The other browser tests run with the policy
 // bypassed because Playwright evaluates code inside the page; this one runs with it enforced.) Also checks the security headers.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 
 const BASE = process.env.BASE, CODE = process.env.CODE
-assert(BASE && CODE, 'BASE and CODE (an admin pairing code) are required')
+assert(BASE && CODE, 'BASE and CODE (a pairing code from `phecloud paircode --manage`) are required')
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } })
 const page = await ctx.newPage()

@@ -14,7 +14,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 const BASE = process.env.BASE || 'http://127.0.0.1:8080'
 const CODE = process.env.CODE
 const OUT = process.env.OUT || '.'
-assert(CODE, 'CODE (a pairing code from `phecloud paircode --admin`) is required')
+assert(CODE, 'CODE (a pairing code from `phecloud paircode --manage`) is required')
 
 const browser = await firefox.launch()
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, colorScheme: 'light', serviceWorkers: 'block' })
@@ -27,7 +27,7 @@ const disabled = (sel: string) => page.locator(sel).evaluate((e) => e.hasAttribu
 await page.goto(BASE + '/#/pair')
 await page.fill('[data-test=code]', CODE)
 await page.click('[data-test=pair]')
-for (let i = 0; i < 60 && !(await page.evaluate(() => window.__phe?.state.status === 'online' && window.__phe.state.admin)); i++) await page.waitForTimeout(500)
+for (let i = 0; i < 60 && !(await page.evaluate(() => window.__phe?.state.status === 'online' && window.__phe.mine.manage)); i++) await page.waitForTimeout(500)
 await page.goto(BASE + '/#/settings/features')
 await page.waitForSelector('[data-test=features-available]', { timeout: 30000 })
 assert.match(await page.textContent('[data-test=features-board]') || '', /GB memory/, 'the board is named')

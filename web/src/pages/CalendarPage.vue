@@ -12,7 +12,7 @@
       <q-btn flat round text-color="white" icon="sym_o_chevron_right" aria-label="Next month" data-test="cal-next" @click="shift(1)" />
       <q-btn flat no-caps text-color="white" label="Today" data-test="cal-today" @click="today" />
       <!-- with a header (the classic bar, a desktop window) New event is there -->
-      <q-btn v-if="!chrome.hosted" flat round text-color="white" icon="sym_o_add" aria-label="New event" data-test="event-new" @click="openNew()" />
+      <q-btn v-if="!chrome.hosted && change" flat round text-color="white" icon="sym_o_add" aria-label="New event" data-test="event-new" @click="openNew()" />
     </header>
     <div class="ph-cal__bar">
       <q-btn-toggle v-model="view" no-caps unelevated toggle-color="primary"
@@ -58,8 +58,8 @@
     <section v-if="view === 'agenda'" class="ph-cal__day ph-scroll" aria-label="Agenda">
       <HdStatusState v-if="loading && !events.length" state="loading" title="Loading events" text="This takes a moment." />
       <HdStatusState v-else-if="!loading && !events.length && !error" icon="calendar" title="Nothing on this month"
-                  text="Add an event. It will show on every device that syncs with your hub.">
-        <q-btn outline color="primary" label="New event" @click="openNew()" />
+                  :text="change ? 'Add an event. It will show on every device that syncs with your hub.' : ''">
+        <q-btn v-if="change" outline color="primary" label="New event" @click="openNew()" />
       </HdStatusState>
       <section v-for="g in groups" :key="g.key" class="ph-day" :aria-label="g.label">
         <h3 class="ph-day-head" :class="{ 'is-today': g.today }">{{ g.label }}<span v-if="g.today" class="ph-small"> (today)</span></h3>
@@ -87,9 +87,9 @@
           <p v-if="current.recurs" class="ph-small ph-muted">This event repeats. Editing changes the whole series.</p>
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn flat color="negative" label="Delete" data-test="event-delete" @click="remove(current)" />
+          <q-btn v-if="change" flat color="negative" label="Delete" data-test="event-delete" @click="remove(current)" />
           <q-btn flat label="Close" v-close-popup />
-          <q-btn unelevated color="primary" label="Edit" data-test="event-edit" @click="openNew(current)" />
+          <q-btn v-if="change" unelevated color="primary" label="Edit" data-test="event-edit" @click="openNew(current)" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -126,7 +126,7 @@
           </q-card-section>
           <q-card-actions align="right">
             <q-btn flat label="Cancel" :disable="saving" data-test="event-cancel" @click="editOpen = false" />
-            <q-btn unelevated color="primary" label="Save" type="submit" :loading="saving" data-test="event-save" />
+            <q-btn unelevated color="primary" label="Save" type="submit" :loading="saving" :disable="!change" data-test="event-save" />
           </q-card-actions>
         </form>
       </q-card>
@@ -137,6 +137,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
+import { may } from '../access'
 import { hubCall, NO_HUB } from '../cloud'
 import { toast } from '../toast'
 import { ymd, toDate, addDays, toFields, fromFields, monthLabel, dayLabel, timeLabel, gridDays, browserZone, type EventFields } from '../dates'
@@ -166,7 +167,8 @@ const form = ref<EventForm>({ title: '', location: '', notes: '', allday: false,
 const zone = browserZone()
 const view = ref('month')
 
-const chrome = useChrome(() => ({ title: 'Calendar', tools: [{ icon: 'add', label: 'New event' }] }))
+const change = computed(() => may('calendar', 'change'))
+const chrome = useChrome(() => ({ title: 'Calendar', tools: change.value ? [{ icon: 'add', label: 'New event' }] : [] }))
 chrome.on('tool', (l) => { if (l === 'New event') openNew() })
 const selected = ref(ymd(now))
 const dows = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']

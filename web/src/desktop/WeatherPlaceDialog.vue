@@ -31,7 +31,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { state } from '../cloud'
+import { manages } from '../access'
 import { myPlace, setMyPlace, searchPlaces, loadWeather, noPlace, type Place } from './weather'
 
 defineProps<{ modelValue: boolean }>()
@@ -57,7 +57,7 @@ async function pick(p: Place | null) {
   setMyPlace(p)
   await loadWeather()
   // no default place yet: this is where it is set; a device that cannot set it is told so
-  if (!p && noPlace.value && !state.admin) { note.value = 'The server has no default place yet. Pick a town above, or ask its owner to set one.'; return }
+  if (!p && noPlace.value && !manages.value) { note.value = 'The server has no default place yet. Pick a town above.'; return }
   emit('update:modelValue', false)
   if (!p && noPlace.value) router.push('/settings/weather')
 }

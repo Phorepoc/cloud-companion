@@ -5,7 +5,7 @@
 // checked by hand, docs/messaging.md): the sign-in button waits for the API ID and hash; Test and Add refuse an account that is not
 // signed in (the real server); then the sign-in's states as the server reports them (the browser answers /phe/telegram/login*):
 // a QR code that changes, the two-step password asked and sent, signed in, and Test then sends the signed-in user's ID.
-//   BASE=http://localhost:8080 CODE=<admin code> OUT=/out node --experimental-strip-types telegram.ts
+//   BASE=http://localhost:8080 CODE=<managing code> OUT=/out node --experimental-strip-types telegram.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { addAccount } from './chrome.ts'

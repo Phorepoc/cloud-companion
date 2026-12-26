@@ -105,7 +105,7 @@ cat > "$OUT/Caddyfile.t" <<'EOC'
 EOC
 docker run -d --name phe-caddy-t --network phepa --cpus 0.5 --memory 128m -v "$OUT/Caddyfile.t":/etc/caddy/Caddyfile:ro caddy:2 >/dev/null
 sleep 8
-CODE=$(docker exec phe-cloud-t phecloud paircode --admin 2>/dev/null)
+CODE=$(docker exec phe-cloud-t phecloud paircode --manage 2>/dev/null)
 docker run --rm --name phe-playwright --cpus 2 --memory 2g --network container:phe-caddy-t --ipc=host     -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODE="$CODE" -e OUT=/out     mcr.microsoft.com/playwright:v1.49.1-noble sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning androidapp.ts' || { docker logs phe-android-t 2>&1 | tail -5; docker logs phe-cloud-t 2>&1 | tail -5; exit 1; }
 [ "${ONLY:-}" = app ] && exit 0   # ONLY=app: just the web app's own Android page
 # parking: the standalone page against the bridge again (the app run above has finished); parking after $PARK_AFTER (default 30s here, 15m in production)

@@ -35,7 +35,7 @@ async function open() {
 
 await page.goto(`${BASE}/#/pair?code=${CODE}`)
 await page.click('[data-test=pair]')
-for (let i = 0; i < 60 && !(await page.evaluate(() => window.__phe?.state.admin)); i++) await page.waitForTimeout(500)
+for (let i = 0; i < 60 && !(await page.evaluate(() => window.__phe?.mine.manage)); i++) await page.waitForTimeout(500)
 
 setUpdate({})
 await open()

@@ -9,7 +9,7 @@
     <div v-if="!chrome.hosted" class="ph-head">
       <h1>{{ album ? album.name : 'Photos' }}</h1>
       <span class="ph-head__acts">
-        <q-btn v-if="state.admin && !album" flat no-caps icon="sym_o_folder_special" label="Photo folders" data-test="photos-folders" @click="openFolders" />
+        <q-btn v-if="mine.manage && !album" flat no-caps icon="sym_o_folder_special" label="Photo folders" data-test="photos-folders" @click="openFolders" />
       </span>
     </div>
     <template v-if="!chrome.hosted">
@@ -40,7 +40,7 @@
     </template>
     <template v-else>
       <HdStatusState v-if="!loading && !items.length && !error" icon="photo" :title="album ? 'This album is empty' : 'No photos yet'" data-test="photos-empty"
-                  :text="album ? '' : state.admin ? 'Connect Immich in Connections, or mark folders in Files as photo folders.' : 'The owner can connect Immich, or mark folders as photo folders.'" />
+                  :text="album ? '' : mine.manage ? 'Connect Immich in Connections, or mark folders in Files as photo folders.' : 'Photos come from Immich and from photo folders in Files.'" />
       <section v-for="g in groups" :key="g.title" class="ph-month">
         <h2 class="ph-small">{{ g.title }}</h2>
         <div class="ph-grid" data-test="photos-grid">
@@ -92,6 +92,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { HdStatusState } from '@etesian-design/vue'
 import { useChrome } from '@etesian-design/shell'
 import { latest } from '../latest'
+import { mine } from '../access'
 import { state } from '../cloud'
 import { hasThumb, loadAlbum, loadAlbums, loadTimeline, photoFolders, photoURL, setPhotoFolders, type Photo, type PhotoAlbum } from '../photos'
 
@@ -140,7 +141,7 @@ const chrome = useChrome(() => ({
   back: !!album.value,
   views: album.value ? undefined : Object.keys(VIEWS),
   view: tab.value === 'albums' ? 'Albums' : 'Timeline',
-  tools: state.admin && !album.value ? [{ icon: 'folder', label: 'Photo folders' }] : [],
+  tools: mine.manage && !album.value ? [{ icon: 'folder', label: 'Photo folders' }] : [],
 }))
 chrome.on('back', closeAlbum)
 chrome.on('view', (v) => { const t = v ? VIEWS[v] : undefined; if (t) tab.value = t })

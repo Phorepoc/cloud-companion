@@ -17,7 +17,7 @@ docker run -d --name phe-imapmem --cpus 0.5 --memory 256m --network "$NET" golan
 for i in $(seq 1 60); do docker logs phe-imapmem 2>&1 | grep -q "listening" && break; sleep 3; done
 docker logs phe-imapmem 2>&1 | tail -2
 sleep 3
-A=$(docker exec phe-cloud-pk phecloud paircode --admin 2>/dev/null)
+A=$(docker exec phe-cloud-pk phecloud paircode --manage 2>/dev/null)
 docker run --rm --name phe-playwright --cpus 2 --memory 2g --network container:phe-cloud-pk --ipc=host \
     -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODE="$A" -e OUT=/out \
     -e DAV_URL="${DAV_URL:?set DAV_URL (a Radicale collection with a fixture contact)}" -e DAV_USER="${DAV_USER:-phone}" -e DAV_PASS="${DAV_PASS:-phonepass}" \

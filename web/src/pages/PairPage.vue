@@ -7,7 +7,7 @@
       <h1>Connect this browser</h1>
       <p class="ph-muted">{{ brand.tagline }}</p>
 
-      <!-- right after the first owner (or another admin) pairs: the owner account -->
+      <!-- right after the first owner (or another device that can manage Cloud Companion) pairs: the owner account -->
       <section v-if="stage === 'account'" class="ph-signin" aria-labelledby="account-h" data-test="account-step">
         <h2 id="account-h" class="ph-h2">Choose your user name and password</h2>
         <p class="ph-muted">You're connected. With a password you can sign in on any browser later, without a pairing code.</p>
@@ -72,7 +72,7 @@
         <q-separator class="ph-sep" />
         <h2 id="setup-h" class="ph-h2">{{ status.owner ? 'Add a passkey' : 'Sign in with a passkey next time' }}</h2>
         <p class="ph-muted ph-small">
-          Enter an <strong>admin</strong> code above (<code>phecloud paircode --admin</code> on the server), then register a passkey on this device.
+          Enter the code of a device that can manage Cloud Companion above (<code>phecloud paircode --manage</code> on the server), then register a passkey on this device.
           {{ status.owner ? '' : 'You also get a recovery code, shown once.' }}
         </p>
         <q-btn outline color="primary" icon="sym_o_passkey" :label="status.owner ? 'Add a passkey' : 'Set up a passkey'" :loading="busy === 'register'" data-test="passkey-register" @click="doRegister" />
@@ -101,6 +101,7 @@ import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { state, pair, authStatus, passkeysSupported, passkeyRegister, passkeyLogin, recoverLogin, passkeyBlocker, loginStatus, passwordLogin, totpLogin, signInSettings,
   type LoginStatus, type SecondStep, type SignInSettings } from '../cloud'
+import { mine } from '../access'
 import PasswordSettings from '../components/settings/PasswordSettings.vue'
 import TwoStepSettings from '../components/settings/TwoStepSettings.vue'
 import { brand } from '../brand'
@@ -122,7 +123,7 @@ const recoveryDialog = ref(false)
 const shownCode = ref('')
 
 const login = ref<LoginStatus>({ password: false, required: false })
-// connect (pair or sign in) -> for an admin without a password: account (user name and password) -> twostep (offer an authenticator)
+// connect (pair or sign in) -> for a device that can manage, without a password: account (user name and password) -> twostep (offer an authenticator)
 const stage = ref<'connect' | 'account' | 'twostep'>('connect')
 const account = ref<SignInSettings>({ username: '', password: false, totp: false, passkeys: 0, required: false })
 const second = ref<SecondStep | null>(null)
@@ -159,7 +160,7 @@ async function doPair() {
   } catch (e) { message.value = (e as Error).message; return }
   // handed over by the board's setup page (the code in the address): the owner has no password yet, so offer to choose one
   // (a code typed by hand goes straight on; Settings, Security asks for a password then)
-  if (typeof q === 'string' && q && state.admin && !login.value.password) {
+  if (typeof q === 'string' && q && mine.manage && !login.value.password) {
     try { await refreshAccount(); if (!account.value.password) { stage.value = 'account'; return } } catch (e) { /* an older server */ }
   }
   done()
@@ -195,7 +196,7 @@ async function doLogin() {
 }
 
 async function doRegister() {
-  if (!code.value.trim()) { message.value = 'Enter an admin pairing code first.'; return }
+  if (!code.value.trim()) { message.value = 'Enter a pairing code first.'; return }
   const r = await run('register', async () => ({ rec: await passkeyRegister(code.value.trim().toUpperCase(), name.value) }))
   if (r) afterSignIn(r.rec)
 }

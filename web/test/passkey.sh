@@ -13,7 +13,7 @@ sh web/test/pull.sh $DC
 $DC up -d ${PHE_UP:---build} phecloud >/dev/null 2>&1
 trap '$DC down -v >/dev/null 2>&1' EXIT
 sleep 6
-A=$(docker exec phe-cloud-pk phecloud paircode --admin 2>/dev/null)
+A=$(docker exec phe-cloud-pk phecloud paircode --manage 2>/dev/null)
 P1=$(docker exec phe-cloud-pk phecloud paircode 2>/dev/null)
 P2=$(docker exec phe-cloud-pk phecloud paircode 2>/dev/null)
 docker run --rm --name phe-playwright --cpus 2 --memory 2g --network container:phe-cloud-pk --ipc=host \

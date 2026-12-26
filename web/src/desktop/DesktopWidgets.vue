@@ -6,7 +6,7 @@
      dragging or, focused, with the arrow keys; Delete removes it; Done or Esc ends editing. No long-press, no context menu. -->
 <template>
   <div class="ph-wg" :class="{ 'is-editing': editing }" data-test="widgets">
-    <div v-for="w in list" :key="w.id" class="ph-wg__w" :class="['ph-wg__w--' + w.kind, { 'is-dragging': drag?.id === w.id }]" :style="boxOf(w)"
+    <div v-for="w in shown" :key="w.id" class="ph-wg__w" :class="['ph-wg__w--' + w.kind, { 'is-dragging': drag?.id === w.id }]" :style="boxOf(w)"
          :tabindex="editing ? 0 : undefined" :role="editing ? 'group' : undefined" :aria-label="editing ? KINDS[w.kind].label + ' widget, arrow keys move it' : undefined"
          :data-test="'widget-' + w.kind" @pointerdown="startDrag($event, w)" @keydown="onKey($event, w)">
       <!-- clocks -->
@@ -242,11 +242,10 @@
         </div>
       </div>
 
-      <!-- devices: the paired devices, connected ones first (only the owner sees them) -->
+      <!-- devices: the paired devices, connected ones first (on a device that can manage Cloud Companion) -->
       <div v-else-if="w.kind === 'devices'" class="ph-wg__panel" data-test="widget-devices">
         <header class="ph-wg__head"><SectionTile :section="byId.devices" :size="32" /><b>Devices</b></header>
-        <p v-if="!state.admin" class="ph-wg__none">Only the owner sees the devices.</p>
-        <p v-else-if="!devices.length" class="ph-wg__none">No devices yet.</p>
+        <p v-if="!devices.length" class="ph-wg__none">No devices yet.</p>
         <div v-else v-scroll-thumb class="ph-wg__list">
           <button v-for="d in devices" :key="d.id" type="button" class="ph-wg__dev" :disabled="editing" @click="emit('open', 'devices')">
             <i class="ph-wg__devdot" :class="{ 'is-on': d.online }" /><span class="ph-wg__title">{{ d.name }}</span>
@@ -311,7 +310,7 @@ import { current as currentSong, next as musicNext, player, prev as musicPrev, t
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { state, api } from '../cloud'
 import { feedList, posts, feedsError, loadFeeds, showPost, postTs, isUnread, type Post } from './feeds'
-import { sections } from '../nav'
+import { sections, visibleSections } from '../nav'
 import { timeLabel, toDate, dayLabel } from '../dates'
 import type { CalendarEvent, Contact, MailItem, SmsConversation } from '../proto'
 import SectionTile from '../components/SectionTile.vue'
@@ -322,7 +321,7 @@ import { vScrollThumb } from './scrollThumb'
 import { forecast, noPlace, weatherError, loadWeather, weatherIcon } from './weather'
 import { getPref, setPref } from '../prefs'
 import { BelleWidget, BelleGearDial } from '@etesian-design/shell'
-import { CELL, MARGIN, KINDS, loadWidgets, saveWidgets, gridSize, fits, freeSpot, type Widget, type WidgetKind } from './widgets'
+import { CELL, MARGIN, KINDS, allowed, loadWidgets, saveWidgets, gridSize, fits, freeSpot, type Widget, type WidgetKind } from './widgets'
 
 const props = defineProps<{ now: Date; area: { w: number; h: number }; editing: boolean }>()
 const emit = defineEmits<{ open: [id: string]; done: [] }>()
@@ -332,10 +331,12 @@ const list = reactive<Widget[]>(loadWidgets())
 watch(list, () => saveWidgets(list), { deep: true })
 const grid = computed(() => gridSize(props.area.w, props.area.h))
 const full = ref(false)
+/** the widgets whose kind this device may see; the others keep their place and come back with it */
+const shown = computed(() => list.filter((w) => allowed(w.kind)))
 
 const groups = computed(() => {
   const out: { group: string; kinds: WidgetKind[] }[] = []
-  for (const k of Object.keys(KINDS) as WidgetKind[]) {
+  for (const k of (Object.keys(KINDS) as WidgetKind[]).filter(allowed)) {
     const g = KINDS[k].group
     const at = out.find((x) => x.group === g)
     if (at) at.kinds.push(k); else out.push({ group: g, kinds: [k] })
@@ -434,10 +435,10 @@ const cal = reactive({ items: [] as CalendarEvent[], error: '' })
 const chats = reactive({ items: [] as SmsConversation[], error: '' })
 const people = reactive({ items: [] as Contact[], error: '' })
 const today = computed(() => eventsOn(cal.items, props.now))
-const has = (...k: WidgetKind[]) => list.some((w) => k.includes(w.kind))
+const has = (...k: WidgetKind[]) => shown.value.some((w) => k.includes(w.kind))
 function refresh() {
   if (has('weather')) loadWeather()
-  for (const acct of new Set(list.filter((w) => w.kind.startsWith('mail')).map((w) => w.opt || ''))) {
+  for (const acct of new Set(shown.value.filter((w) => w.kind.startsWith('mail')).map((w) => w.opt || ''))) {
     const m = mailBy[acct] || (mailBy[acct] = { items: [], unread: 0, error: '' })
     loadMail(20, acct).then((r) => { m.unread = r.unread; m.items = r.items; m.error = '' }, (e) => { m.error = quiet(e, 'Mail') })
   }
@@ -445,7 +446,7 @@ function refresh() {
   if (has('chats')) loadChats(20).then((c) => { chats.items = c; chats.error = '' }, (e) => { chats.error = quiet(e, 'Chats') })
   if (has('today') && !has('agenda', 'month')) loadEvents(props.now, 1).then((ev) => { cal.items = ev; cal.error = '' }, (e) => { cal.error = quiet(e, 'The calendar') })
   if (has('feeds')) loadFeeds()
-  if (has('devices') && state.admin) api.devices()
+  if (has('devices')) api.devices()
   if (has('contacts')) loadContacts().then((c) => { people.items = c; people.error = '' }, (e) => { people.error = quiet(e, 'Contacts') })
 }
 /** a mail's time: the time today, else the day and month */
@@ -517,7 +518,7 @@ function addNote() { notes.list.push(''); notes.at = notes.list.length - 1; save
 function deleteNote() { notes.list.splice(notes.at, 1); if (!notes.list.length) notes.list.push(''); notes.at = Math.min(notes.at, notes.list.length - 1); saveNotes() }
 
 // shortcuts: the four primary sections
-const shortcutSections = sections.filter((x) => x.primary).slice(0, 4)
+const shortcutSections = computed(() => visibleSections().filter((x) => x.primary).slice(0, 4))
 
 // the time in words: "ten past" / "nine", or "quarter to" / "ten"
 const NUM = ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven']
@@ -528,7 +529,7 @@ const words = computed(() => {
   return m <= 30 ? [MIN[m] + ' past', hour] : [MIN[60 - m] + ' to', hour]
 })
 // a newly added kind loads at once
-watch(() => list.map((w) => w.kind).sort().join(), refresh)
+watch(() => shown.value.map((w) => w.kind).sort().join(), refresh)
 let timer: ReturnType<typeof setInterval> | undefined
 // after a dropped connection comes back, catch up
 watch(() => state.status, (s, old) => { if (s === 'online' && old !== 'online') refresh() })

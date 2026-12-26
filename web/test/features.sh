@@ -21,7 +21,7 @@ B docker tag phe-cloud:dev ghcr.io/phorepoc/phecloud:v0.2.0
 B sh -c 'mkdir -p /run/phehost && (/t/phehost -compose /t/cloud -state /t/state -socket /run/phehost/api.sock >/t/phehost.log 2>&1 &)'
 for i in $(seq 1 120); do B docker exec phe-cloud true >/dev/null 2>&1 && break; sleep 1; done
 sleep 4
-A=$(B docker exec phe-cloud phecloud paircode --admin 2>/dev/null)
+A=$(B docker exec phe-cloud phecloud paircode --manage 2>/dev/null)
 rm -f "$OUT/features-on-done" "$OUT/features-checked"
 fail() { echo "$1"; B cat /t/phehost.log | tail -20; exit 1; }
 docker run --rm --network container:phe-board --ipc=host -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp \

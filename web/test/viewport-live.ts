@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // A look at a RUNNING server: the cloud browser and Android at full size, the Desktop site switch, the Android mode buttons, wide and narrow, light and dark.
-// Pairs a throwaway admin browser named "viewport-live" (revoke it afterwards: `phecloud devices`, `phecloud revoke <id>`).
-//   BASE=https://host:9443 CODE=<admin code> OUT=/out node --experimental-strip-types viewport-live.ts
+// Pairs a throwaway managing browser named "viewport-live" (revoke it afterwards: `phecloud devices`, `phecloud revoke <id>`).
+//   BASE=https://host:9443 CODE=<managing code> OUT=/out node --experimental-strip-types viewport-live.ts
 import { chromium } from 'playwright'
 import { view } from './chrome.ts'
 import assert from 'node:assert/strict'

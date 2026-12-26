@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The feeds (the Feeds page, the Feeds widget and the Feeds part of Events, after the Etesian phone's and Plasma's Feeds), from the
-// server's /phe/feeds (internal/webui/feeds.go): the owner's RSS and Atom feeds, newest posts first. Only the owner changes the list.
+// server's /phe/feeds (internal/webui/feeds.go): the owner's RSS and Atom feeds, newest posts first.
 import { reactive, ref } from 'vue'
+import { may } from '../access'
 import { apiCall } from '../cloud'
 import { getPref, loadPrefs, setPref } from '../prefs'
 
@@ -16,6 +17,7 @@ export const feedErrors = ref<Record<string, string>>({})
 export const feedsError = ref('')
 
 export async function loadFeeds() {
+  if (!may('feeds')) { feedList.value = []; posts.value = []; return }
   try {
     await loadPrefs().then(loadRead, () => { /* read marks start empty */ })
     const j = await apiCall('GET', '/phe/feeds')
@@ -23,14 +25,14 @@ export async function loadFeeds() {
   } catch (e) { feedsError.value = (e as Error).message }
 }
 
-/** Replaces the owner's list (the server reads each new address first) and reloads the posts. */
+/** Replaces the list (the server reads each new address first) and reloads the posts. */
 export async function saveFeeds(list: Feed[]) {
   const j = await apiCall('POST', '/phe/feeds', { feeds: list })
   feedList.value = j.feeds || []
   await loadFeeds()
 }
 
-/** Adds an address the owner pasted. */
+/** Adds an address that was pasted. */
 export const addFeed = (url: string) => saveFeeds([...feedList.value, { url: url.trim(), title: '' }])
 export const removeFeed = (url: string) => saveFeeds(feedList.value.filter((f) => f.url !== url))
 
@@ -44,6 +46,7 @@ function loadRead() { try { read.value = new Set(JSON.parse(getPref(READ_KEY) ||
 function saveRead() { setPref(READ_KEY, JSON.stringify([...read.value].slice(-READ_MAX))) }
 export const isUnread = (p: Post) => !read.value.has(p.id)
 export function markRead(ids: string[], on = true) {
+  if (!may('feeds', 'change')) return
   const s = new Set(read.value)
   for (const id of ids) { if (on) s.add(id); else s.delete(id) }
   read.value = s; saveRead()

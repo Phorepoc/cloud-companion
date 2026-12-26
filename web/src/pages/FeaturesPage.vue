@@ -6,7 +6,7 @@
 <template>
   <q-page class="ph-page ph-feat" data-test="features">
     <h1>Features</h1>
-    <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can change features" text="Open this page on an admin device." />
+    <HdStatusState v-if="!mine.manage" icon="lock" title="This device can't manage Cloud Companion" :text="HOW" />
     <HdStatusState v-else-if="available === null" state="loading" title="Connecting to the server" text="One moment…" />
     <p v-else-if="!available && unreachable" class="ph-muted" data-test="features-unreachable">This server's system manager
       isn't answering yet. It can take a few minutes after the server starts; this page keeps trying.</p>
@@ -104,7 +104,8 @@
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
 import { HdButton, HdListItem, HdProgressBar, HdSectionHeader, HdSheet, HdSquircle, HdStatusState, HdToolIcon } from '@etesian-design/vue'
 import { useRoute, useRouter } from 'vue-router'
-import { state, apiCall } from '../cloud'
+import { HOW, mine } from '../access'
+import { apiCall } from '../cloud'
 import { settingsPage } from '../settingsNav'
 
 // Tailscale has a page of its own in Settings, beside this one
@@ -306,10 +307,10 @@ async function rejoin() {
     }
   } catch { /* nothing running, or an older manager */ }
 }
-watch(() => state.admin, async (a) => { if (a && available.value === null) { await load(); if (available.value) rejoin() } }, { immediate: true })
+watch(() => mine.manage, async (a) => { if (a && available.value === null) { await load(); if (available.value) rejoin() } }, { immediate: true })
 // a board whose manager isn't up yet (first boot waits for the network): try again until it answers
-const retry = setInterval(() => { if (unreachable.value && state.admin) load() }, 5000)
-const healthTick = setInterval(() => { if (available.value && state.admin && !busy.value) loadHealth() }, 15000)
+const retry = setInterval(() => { if (unreachable.value && mine.manage) load() }, 5000)
+const healthTick = setInterval(() => { if (available.value && mine.manage && !busy.value) loadHealth() }, 15000)
 onBeforeUnmount(() => { clearInterval(retry); clearInterval(healthTick) })
 </script>
 

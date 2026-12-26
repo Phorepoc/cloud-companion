@@ -13,7 +13,7 @@ sh web/test/pull.sh $DC
 $DC up -d ${PHE_UP:---build} > "$OUT/run-up.log" 2>&1 || { tail -20 "$OUT/run-up.log"; exit 1; }
 trap '$DC --profile tls down >/dev/null 2>&1' EXIT
 sleep 6
-CODE=$(docker exec phe-cloud phecloud paircode --admin 2>/dev/null)
+CODE=$(docker exec phe-cloud phecloud paircode --manage 2>/dev/null)
 NET=$(docker inspect phe-cloud --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}')
 docker run --rm --name phe-playwright --cpus 2 --memory 2g --network "$NET" --ipc=host \
     -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://phecloud:8080 -e CODE="$CODE" -e OUT=/out \
@@ -27,7 +27,7 @@ if [ "${TLS_CHECK:-1}" = 1 ]; then
     echo "== HTTPS via Caddy (profile tls)"
     PHECLOUD_HTTPS_PORT=18443 PHECLOUD_DOMAIN=caddy CADDYFILE=./deploy/Caddyfile.local $DC --profile tls up -d caddy >/dev/null 2>&1
     sleep 6
-    CODE2=$(docker exec phe-cloud phecloud paircode --admin 2>/dev/null)
+    CODE2=$(docker exec phe-cloud phecloud paircode --manage 2>/dev/null)
     docker run --rm --name phe-playwright --cpus 2 --memory 2g --network "$NET" --ipc=host \
         -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=https://caddy -e CODE="$CODE2" -e OUT=/out -e QUICK=1 -e IGNORE_TLS=1 \
         mcr.microsoft.com/playwright:v1.49.1-noble sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning smoke.ts'
@@ -35,7 +35,7 @@ fi
 
 # two devices at once: signing one out from the other
 echo "== tabs across devices"
-CA=$(docker exec phe-cloud phecloud paircode --admin 2>/dev/null); CB=$(docker exec phe-cloud phecloud paircode 2>/dev/null)
+CA=$(docker exec phe-cloud phecloud paircode --manage 2>/dev/null); CB=$(docker exec phe-cloud phecloud paircode 2>/dev/null)
 docker run --rm --name phe-playwright --cpus 2 --memory 2g --network "$NET" --ipc=host \
     -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://phecloud:8080 -e CODES="$CA,$CB" -e OUT=/out \
     mcr.microsoft.com/playwright:v1.49.1-noble sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning multi.ts'

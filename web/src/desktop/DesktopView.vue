@@ -32,14 +32,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, type Component } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { QLayout, QPageContainer } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { XShell, type ShellApp, type ShellMenu } from '@etesian-design/shell'
 import '@etesian-design/vue/style.css'
 import '@etesian-design/shell/style.css'
 import { state } from '../cloud'
-import { sections } from '../nav'
+import { may } from '../access'
+import { sections, visibleSections } from '../nav'
 import { brand } from '../brand'
 import BrandLogo from '../components/BrandLogo.vue'
 import { HdTheme } from '@etesian-design/vue'
@@ -57,7 +58,7 @@ import { loadPrefs, shellStorage } from '../prefs'
 const route = useRoute()
 const router = useRouter()
 const shell = ref<InstanceType<typeof XShell> | null>(null)
-const visible = computed(() => sections.filter((s) => !s.admin || state.admin))
+const visible = computed(visibleSections)
 // the dock pins the main sections (the phone's bottom bar ones); the others show there while they are open
 const apps = computed<ShellApp[]>(() => visible.value.map((s) => ({ id: s.id, title: s.label, icon: s.glyph, color: s.color, pinned: !!s.primary })))
 
@@ -91,7 +92,7 @@ function leave() {
   const f = shell.value?.wm.focused.value
   router.push(f === 'settings' ? '/settings/' + settingsPage.value : sections.find((s) => s.id === f)?.path ?? '/browse')
 }
-function open(id: string) { shell.value?.open(id) }
+function open(id: string) { if (visible.value.some((s) => s.id === id)) shell.value?.open(id) }
 /** a page that links to another section opens it as a window instead of leaving the desktop */
 const stopGuard = router.beforeEach((to, from) => {
   if (leaving || !from.meta.desktop || getLayout() !== 'desktop') return
@@ -104,9 +105,14 @@ const stopGuard = router.beforeEach((to, from) => {
 const statusText = computed(() => ({ online: 'Connected', connecting: 'Connecting', offline: 'Offline' } as Record<string, string>)[state.status] || state.status)
 const now = ref(new Date())
 const unread = ref(0)
-async function checkUnread() { try { unread.value = (await loadUnread(0)).unread } catch { unread.value = 0 } }
+async function checkUnread() {
+  if (!may('mail')) { unread.value = 0; return }
+  try { unread.value = (await loadUnread(0)).unread } catch { unread.value = 0 } }
 
 let clock: ReturnType<typeof setInterval> | undefined, mailTimer: ReturnType<typeof setInterval> | undefined
+// a section that was turned off for this device closes its window
+watch(visible, (now, was) => { for (const s of was) if (!now.includes(s)) shell.value?.wm.close(s.id) })
+
 // the desktop starts once its windows, dock and widgets are read from the server (offline: as new, and kept from here)
 const ready = ref(false)
 onMounted(async () => {
@@ -119,8 +125,8 @@ onMounted(async () => {
   const want = String(route.query.open || '')
   const sp = want.match(/^settings\/(\w+)$/)?.[1]
   if (sp && settingsPageIds.includes(sp)) { settingsPage.value = sp; open('settings') }
-  else if (sections.some((s) => s.id === want)) open(want)
-  else if (!shell.value?.wm.shown.value.length) open('browse')
+  else if (visible.value.some((s) => s.id === want)) open(want)
+  else if (!shell.value?.wm.shown.value.length) open(visible.value[0].id)
 })
 onBeforeUnmount(() => { stopGuard(); clearInterval(clock); clearInterval(mailTimer) })
 </script>

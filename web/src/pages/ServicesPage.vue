@@ -6,7 +6,7 @@
 <template>
   <q-page class="ph-page ph-svc" data-test="services">
     <h1>Services</h1>
-    <section v-if="state.admin && ai?.configured" class="ph-card" aria-labelledby="svc-h-ai" data-test="svc-ai">
+    <section v-if="mine.manage && ai?.configured" class="ph-card" aria-labelledby="svc-h-ai" data-test="svc-ai">
       <h2 id="svc-h-ai">AI</h2>
       <div class="ph-svc__head">
         <p class="ph-muted ph-svc__lead" data-test="svc-ai-text">
@@ -17,7 +17,7 @@
         <HdButton v-if="ai.url && ai.kind !== 'ollama'" :href="ai.url" target="_blank" rel="noopener noreferrer" data-test="svc-ai-open">Open Open WebUI</HdButton>
       </div>
     </section>
-    <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can see this page" text="Open this page on an admin device." />
+    <HdStatusState v-if="!mine.manage" icon="lock" title="This device can't manage Cloud Companion" :text="HOW" />
     <HdStatusState v-else-if="cfg === null && !error" state="loading" title="Connecting to the server" text="One moment…" />
     <template v-else-if="cfg && !cfg.configured">
       <HdStatusState v-if="cfg.fromEnv" state="empty" title="Portainer is not fully set up"
@@ -119,7 +119,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { HdButton, HdStatusState } from '@etesian-design/vue'
 import { useRoute, useRouter } from 'vue-router'
-import { state, apiCall } from '../cloud'
+import { HOW, mine } from '../access'
+import { apiCall } from '../cloud'
 import { settingsPage } from '../settingsNav'
 import { toast } from '../toast'
 import PortainerForm from '../components/PortainerForm.vue'
@@ -219,7 +220,7 @@ async function askOk() {
   try { await a.run() } catch (e) { error.value = (e as Error).message } finally { asking.value = null }
 }
 onMounted(() => {
-  if (!state.admin) return
+  if (!mine.manage) return
   void loadAll()
   apiCall('GET', '/phe/ai').then((a) => { ai.value = a as AI }, () => { ai.value = null }) // (docs/ai.md) shown only when set up
 })

@@ -8,14 +8,14 @@ import { onResume } from './toast'
 import { PheClient, REFUSED, CLOSED, SLOW, type Creds } from './pheclient'
 import { idbGet, idbSet, idbDel } from './idb'
 import { brand } from './brand'
-import type { DeviceInfo, Dialog, Focus, HubRequest, HubResFrame, Layer, PageInfo, PairCodeInfo, Region, ServerFrame, SessionInfo, TabInfo, TileFrame, WelcomeFrame } from './proto'
+import { mine, clearMine, setMine, type Access } from './access'
+import type { DeviceInfo, Dialog, Focus, HubRequest, HubResFrame, Layer, NodeInfo, PageInfo, PairCodeInfo, Region, ServerFrame, SessionInfo, TabInfo, TileFrame, WelcomeFrame } from './proto'
 
 export interface AppState {
   status: 'offline' | 'connecting' | 'online'
   error: string
   away: Away
   dev: string
-  admin: boolean
   page: PageInfo
   layers: Layer[]
   regions: Region[]
@@ -24,10 +24,10 @@ export interface AppState {
   dialogs: Dialog[]
   downloadNote: string
   deviceList: DeviceInfo[]
-  adminError: string
   tabs: TabInfo[]
   activeView: number
   sessions: SessionInfo[]
+  nodes: NodeInfo[] // the devices this one may reach, itself too
   sent: { url: string; title: string; from: string }[] // pages other devices sent here, not answered yet
   features: string[]
   settings: { q: number; gray: boolean }
@@ -39,7 +39,6 @@ export const state = reactive<AppState>({
   error: '',
   away: '',                 // why a paired browser is not connected, once that is known (ServerAway.vue says it)
   dev: '',
-  admin: false,
   page: { pid: 0, zoom: 100, url: '', title: '', w: 360, h: 640, back: false, fwd: false, trunc: false },
   layers: [],
   regions: [],
@@ -48,11 +47,11 @@ export const state = reactive<AppState>({
   dialogs: [],              // pending JS/passkey/cert dialogs
   downloadNote: '',
   deviceList: [],
-  adminError: '',
   tabs: [],                 // the views of this connection: [{v, title, url}]
   activeView: 1,
   sent: [],
   sessions: [],             // the connected devices and their tabs (for the "other devices" list)
+  nodes: [],
   features: [],             // optional server features from the welcome frame (zoom, tabs)
   settings: { q: 70, gray: false },
   viewport: { w: 360, h: 640, phone: true }, // the size the cloud lays pages out at: the browser window's, or the phone's 360 x 640
@@ -111,6 +110,9 @@ function onFrame(f: ServerFrame) {
     case 'sessionlist':
       state.sessions = f.list || []
       break
+    case 'nodelist':
+      state.nodes = f.list || []
+      break
     case 'tabs':
       state.tabs = f.list || []
       if (f.active && f.active !== state.activeView) showView(f.active)
@@ -151,15 +153,16 @@ function onFrame(f: ServerFrame) {
       break
     case 'devicelist':
       state.deviceList = f.list || []
-      state.adminError = ''
       break
     case 'error':
       if (f.msg === REVOKED) { removed(); break }
       state.error = f.msg
       state.loading = false
-      if (/admin only/.test(f.msg)) state.adminError = f.msg
       break
     case 'pong':
+      break
+    case 'access': // the owner changed what this device may do: menus, pages and widgets follow
+      setMine(!!f.manage, (f.access || {}) as Access)
       break
     case 'sent':
       state.sent.push({ url: f.url, title: f.title || '', from: f.from })
@@ -225,7 +228,7 @@ function watchAlive(c: PheClient) {
 
 async function finishConnect(w: WelcomeFrame) {
   state.dev = w.dev
-  state.admin = !!w.admin
+  setMine(!!w.manage, (w.access || {}) as Access)
   state.features = w.features || []
   state.status = 'online'
   state.error = ''
@@ -236,7 +239,7 @@ async function finishConnect(w: WelcomeFrame) {
   watchAlive(c)
   retry = 0
   if (state.settings.q !== 70 || state.settings.gray) c.settings(state.settings.q, state.settings.gray)
-  window.__phe = Object.assign(window.__phe || {}, { state, forget })
+  window.__phe = Object.assign(window.__phe || {}, { state, mine, forget })
 }
 
 // The server went away (restarted for a backup or an update, or the network dropped): connect again, after 1 s, then less
@@ -329,7 +332,7 @@ function removed() {
 }
 
 // what Mail, Contacts and Calendar say when the server has no mail service (the hub) switched on
-export const NO_HUB = "Mail, contacts and calendar isn't set up on this server. An admin can turn it on in Settings → Features."
+export const NO_HUB = "Mail, contacts and calendar isn't set up on this server. It can be turned on in Settings → Features."
 
 export async function forget() {
   if (client) client.close()
@@ -338,7 +341,7 @@ export async function forget() {
   creds.value = null
   state.status = 'offline'
   state.dev = ''
-  state.admin = false
+  clearMine()
 }
 
 export const api = {
@@ -353,6 +356,7 @@ export const api = {
   select: (id: number, i: number) => client && client.select(id, i),
   zoom: (pct: number) => client && client.zoom(pct),
   tab: (action: string, v?: number) => client && client.tab(action, v),
+  nodes: () => client && client.send({ t: 'nodes' }),
   sessions: () => client && client.send({ t: 'sessions' }),
   remote: (msg: { sid: number; action: 'close' | 'open' | 'send'; view?: number; url?: string; title?: string }) => client && client.send({ t: 'remote', ...msg }),
   settings(q: number, gray: boolean) {
@@ -370,7 +374,7 @@ export const api = {
 }
 
 // test/debug hook (the Playwright smoke test reads it)
-window.__phe = Object.assign(window.__phe || {}, { state, api, hubCall: (m: HubRequest) => hubCall(m), apiCall: (m: string, p: string, b?: unknown) => apiCall(m, p, b) })
+window.__phe = Object.assign(window.__phe || {}, { state, mine, api, hubCall: (m: HubRequest) => hubCall(m), apiCall: (m: string, p: string, b?: unknown) => apiCall(m, p, b) })
 
 // ---- the personal hub (contacts, calendar): one request, one answer, matched by id ----
 const hubPending = new Map<number, { resolve: (f: HubResFrame) => void; reject: (e: Error) => void }>()
@@ -441,7 +445,7 @@ async function finish(path: string, sid: string, name: string, cred: Credential 
   return j
 }
 
-// register a passkey with an admin pairing code; returns the recovery code (first passkey only, else '')
+// register a passkey with the pairing code of a device that can manage Cloud Companion; returns the recovery code (first passkey only, else '')
 export async function passkeyRegister(code: string, name: string) {
   const { sid, options } = await authCall('/passkey/register/begin', { code })
   const pk = options.publicKey
@@ -480,7 +484,7 @@ export async function passwordLogin(username: string, password: string, name: st
 }
 export async function totpLogin(ticket: string, code: string, name: string) { await adopt(await authCall('/auth/login/totp', { ticket, code, name })) }
 
-// ---- Settings -> Security: calls signed with this browser's device key (an admin device) ----
+// ---- Settings -> Security: calls signed with this browser's device key (a device that can manage Cloud Companion) ----
 // The X-Phe-Auth header (v2, internal/webui/auth.go): good for this one request, its address with the query, and its body
 // (the text sent, or "u" for a multipart upload). A header seen on the network cannot be sent again.
 async function signed(method: string, target: string, body: string | 'u' = '') {
@@ -506,8 +510,10 @@ async function signedJSON(method: string, path: string, body?: unknown): Promise
   return j
 }
 
-/** Settings, Pair a new device: a single-use code (admin devices only). */
-export const pairCodeNew = (admin: boolean): Promise<PairCodeInfo> => signedJSON('POST', '/phe/pair/code', { admin })
+/** Settings, Pair a new device: a single-use code that carries what the new device may do. */
+export const pairCodeNew = (manage: boolean, access: Access): Promise<PairCodeInfo> => signedJSON('POST', '/phe/pair/code', { manage, access })
+/** Settings, Devices: what a device may do, from now on. */
+export const setDeviceAccess = (id: string, manage: boolean, access: Access) => signedJSON('PUT', '/phe/devices/' + encodeURIComponent(id) + '/access', { manage, access })
 export const passkeyList = () => signedJSON('GET', '/passkey/list')
 export const passkeyRemove = (id: string) => signedJSON('POST', '/passkey/remove', { id })
 export const recoveryRegenerate = () => signedJSON('POST', '/passkey/recovery', {})
@@ -519,7 +525,7 @@ export const totpBegin = (): Promise<{ secret: string; uri: string; qr: string }
 export const totpConfirm = (code: string) => signedJSON('POST', '/auth/totp/confirm', { code })
 export const totpRemove = (b: { current?: string; code?: string }) => signedJSON('POST', '/auth/totp/remove', b)
 
-// add a passkey while signed in as an admin: no pairing code
+// add a passkey on a device that can manage Cloud Companion: no pairing code
 export async function passkeyAdd(name: string) {
   let s = await signed('POST', '/passkey/register/begin', '{}')
   let r = await fetch('/passkey/register/begin', { method: 'POST', headers: { ...s.headers, 'Content-Type': 'application/json' }, body: '{}' })
@@ -558,7 +564,7 @@ export function setBrowserPref<K extends keyof typeof browserPrefs>(k: K, v: (ty
   try { localStorage.setItem('phecloud-browser-tabs', String(v ?? '')) } catch { /* private window */ }
 }
 
-// the Connections API (admin devices; internal/webui/connections.go)
+// the Connections API (internal/webui/connections.go)
 export const apiCall = (method: string, path: string, body?: unknown) => signedJSON(method, path, body)
 
 // a signed multipart upload (the Catalogue page: installation files; internal/webui/catalogue.go)

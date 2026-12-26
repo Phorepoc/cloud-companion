@@ -13,7 +13,7 @@ $DC down -v >/dev/null 2>&1 || true
 sh web/test/pull.sh $DC
 $DC up -d ${PHE_UP:---build} phecloud fakes > "$OUT/services-up.log" 2>&1 || { tail -20 "$OUT/services-up.log"; exit 1; }
 trap '$DC down -v >/dev/null 2>&1' EXIT
-A=$(docker exec phe-cloud-pk phecloud paircode --admin 2>/dev/null)
+A=$(docker exec phe-cloud-pk phecloud paircode --manage 2>/dev/null)
 docker run --rm --name phe-playwright-svc --cpus 2 --memory 2g --network container:phe-cloud-pk --ipc=host \
     -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODE="$A" -e OUT=/out \
     -e SERVER=http://portainer:9000 -e TOKEN=ptr_fake-portainer-token \

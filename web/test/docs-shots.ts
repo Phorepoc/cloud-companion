@@ -7,8 +7,8 @@ import assert from 'node:assert/strict'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
-const [ADMIN, PLAIN] = (process.env.CODES || '').split(',')
-assert(ADMIN && PLAIN, 'CODES=<admin>,<plain> is required')
+const [MANAGE, PLAIN] = (process.env.CODES || '').split(',')
+assert(MANAGE && PLAIN, 'CODES=<managing>,<plain> is required')
 const browser = await chromium.launch()
 const errors: string[] = []
 
@@ -24,7 +24,7 @@ async function pairIn(code: string, name: string, viewport: { width: number; hei
   return page
 }
 // tall enough for the longest section and the whole Add an account dialog (empty space below is trimmed afterwards)
-const owner = await pairIn(ADMIN, 'Laptop', { width: 1280, height: 1300 })
+const owner = await pairIn(MANAGE, 'Laptop', { width: 1280, height: 1300 })
 await pairIn(PLAIN, 'Nokia N9', { width: 400, height: 700 })
 
 // a fresh load for every shot (no dialog left open from the one before); [part] is what is captured: the page's own pane, a

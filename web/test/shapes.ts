@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8080'
 const CODE = process.env.CODE
-assert(CODE, 'CODE (a pairing code from `phecloud paircode --admin`) is required')
+assert(CODE, 'CODE (a pairing code from `phecloud paircode --manage`) is required')
 const ALLOWED = ['q-toggle', 'hd-switch', 'q-radio', 'hd-radio', 'q-linear-progress', 'hd-progress', 'hd-page-indicator',
   'q-slider', 'q-range', 'q-scrollarea', // Belle widget artwork as on the 701 (panel heads, LCD digits, the music bar, the date bubble)
   'bw-mail__head', 'bw-rss__head', 'bw-music__ctl', 'bw-datebub', 'bw-lcd__d', 'q-carousel__navigation', 'q-spinner', 'hd-busy', 'hd-squircle', 'hd-sq',

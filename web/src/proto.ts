@@ -38,12 +38,14 @@ export interface Focus { kind: string; id: number; type: string; value: string; 
 export interface Dialog { id: number; kind: string; message: string; def: string }
 export interface TabInfo { v: number; title?: string; url?: string }
 export interface SessionInfo { sid: number; dev: string; name: string; self?: boolean; tabs?: TabInfo[] }
-export interface DeviceInfo { id: string; name: string; created: number; seen: number; revoked?: boolean; admin?: boolean }
+export interface DeviceInfo { id: string; name: string; created: number; seen: number; revoked?: boolean; manage?: boolean; access?: Record<string, string> }
 
 // ---- frames from the server ----
 
 interface ViewFrame { v?: number } // the view (tab) a frame is about; 0 / absent = view 1
-export interface WelcomeFrame { t: 'welcome'; dev: string; key?: number[] | Uint8Array; server: string; admin?: boolean; features?: string[] }
+export interface WelcomeFrame { t: 'welcome'; dev: string; key?: number[] | Uint8Array; server: string; manage?: boolean; access?: Record<string, string>; features?: string[] }
+/** What this device may do has changed. */
+export interface AccessFrame { t: 'access'; manage?: boolean; access?: Record<string, string> }
 export interface PageFrame extends ViewFrame { t: 'page'; pid: number; seq: number; url: string; title: string; w: number; h: number; tw: number; th: number; trunc?: boolean; zoom?: number; reset?: boolean; back?: boolean; fwd?: boolean }
 export interface TileFrame extends ViewFrame { t: 'tile'; pid: number; layer: number; x: number; y: number; w: number; h: number; fmt: 'png' | 'jpeg'; hash: number; data: Uint8Array }
 export interface LayersFrame extends ViewFrame { t: 'layers'; pid: number; seq: number; list?: Layer[] }
@@ -55,14 +57,17 @@ export interface DownloadFrame extends ViewFrame { t: 'download'; url: string; n
 export interface DeviceListFrame { t: 'devicelist'; list?: DeviceInfo[] }
 export interface TabsFrame { t: 'tabs'; active: number; list?: TabInfo[] }
 export interface SessionListFrame { t: 'sessionlist'; list?: SessionInfo[] }
-export interface ErrorFrame { t: 'error'; msg: string }
+export interface NodeInfo { dev: string; name: string; online: boolean; self?: boolean; seen?: number }
+export interface NodeListFrame { t: 'nodelist'; list?: NodeInfo[] }
+/** `code` "access": this device's list doesn't allow it. */
+export interface ErrorFrame { t: 'error'; msg: string; code?: string }
 export interface PongFrame { t: 'pong' }
 export interface SentFrame { t: 'sent'; url: string; title?: string; from: string }
 export interface ChallengeFrame { t: 'challenge'; nonce: Uint8Array }
-export interface HubResFrame extends HubResult { t: 'hubres'; id: number; ok: boolean; err?: string }
+export interface HubResFrame extends HubResult { t: 'hubres'; id: number; ok: boolean; err?: string; code?: string }
 
 export type ServerFrame = WelcomeFrame | PageFrame | TileFrame | LayersFrame | RegionsFrame | FocusFrame | DoneFrame | DialogFrame | DownloadFrame
-  | DeviceListFrame | TabsFrame | SessionListFrame | ErrorFrame | PongFrame | ChallengeFrame | HubResFrame | SentFrame
+  | DeviceListFrame | TabsFrame | SessionListFrame | NodeListFrame | ErrorFrame | AccessFrame | PongFrame | ChallengeFrame | HubResFrame | SentFrame
 
 // ---- the personal hub (contacts, calendar, mail) ----
 
@@ -70,7 +75,7 @@ export interface Labeled { type?: string; value: string }
 export interface Contact { href?: string; etag?: string; name: string; given?: string; family?: string; org?: string; note?: string; phones?: Labeled[]; emails?: Labeled[] }
 export interface CalendarEvent { href?: string; etag?: string; title: string; start: string; end?: string; allday?: boolean; location?: string; notes?: string; recurs?: boolean; tz?: string }
 export interface MailAccount { id: string; name: string; from: string }
-export interface AppPassword { id: string; name: string; created?: string; expires?: string }
+export interface AppPassword { id: string; name: string; created?: string; expires?: string; access?: Record<string, string> }
 export interface MailFolder { id: string; name: string; role?: 'inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | 'archive'; total: number; unread: number; parent?: string }
 export interface MailItem { id: string; subject: string; from: string; fromaddr?: string; date: string; preview?: string; unread?: boolean; attach?: boolean }
 /** A file of a message: `id` names it in its message (GET /phe/mail/file), or is what an upload gave (mail.send's files). */
@@ -84,7 +89,7 @@ export interface HubRequest {
   contact?: Contact; event?: CalendarEvent
   href?: string; etag?: string
   from?: string; to?: string
-  name?: string; days?: number
+  name?: string; days?: number; access?: Record<string, string>
   id2?: string; folder?: string; pos?: number; flag?: 'read' | 'unread'; role?: string
   rcpt?: string; subject?: string; body?: string; htmlbody?: string; acct?: string; replyto?: string
   pics?: boolean; files?: string[]; fwdid?: string; fwdparts?: string[]
@@ -123,7 +128,7 @@ export interface SmsMessage {
   error?: string
 }
 /** POST /phe/pair/code: a single-use pairing code (internal/webui/pair.go). `expires` is unix seconds. */
-export interface PairCodeInfo { code: string; expires: number; ttl: number; admin: boolean; fingerprint: string }
+export interface PairCodeInfo { code: string; expires: number; ttl: number; manage: boolean; access: Record<string, string>; fingerprint: string }
 
 /** GET /passkey/list: one of the owner's passkeys (internal/store/passkey.go). */
 export interface PasskeyInfo { id: string; name: string; created: number; last_used: number }
@@ -133,6 +138,7 @@ export interface ConnAccount {
   id: string; kind: 'imap' | 'carddav' | 'caldav' | 'ics' | 'sip' | 'matrix' | 'xmpp' | 'irc' | 'nctalk' | 'signal' | 'telegram' | 'webdav' | 'seafile' | 'immich'; provider: string; name: string
   config: string // JSON without secrets
   status: 'new' | 'ok' | 'error' | 'syncing'; last_sync: number; last_error: string; created: number
+  access: 'read' | 'change'; writes: boolean // writes: it can be set to read only
 }
 /** POST /phe/connections/test and /sync: whether it worked and what happened. */
 export interface CheckResult { ok: boolean; detail?: string }

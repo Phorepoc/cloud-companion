@@ -6,16 +6,16 @@
       <template #list>
         <div class="ph-chats__head">
           <HdPageHeader :level="2" title="Chats" :subtitle="subtitle" colored accent="#09A7CC" />
-          <q-btn flat round text-color="white" icon="sym_o_edit_square" aria-label="New message" data-test="new-chat" @click="startNew" />
+          <q-btn v-if="canSend" flat round text-color="white" icon="sym_o_edit_square" aria-label="New message" data-test="new-chat" @click="startNew" />
         </div>
         <div v-if="convs.length > 4 || showSearch" class="ph-list-search"><HdSearchField v-model="q" placeholder="Search chats" label="Search chats" /></div>
         <div class="ph-scroll ph-chats__list">
           <div v-if="error" class="ph-banner is-error ph-chats__note" role="alert" data-test="chat-error"><q-icon name="sym_o_error" aria-hidden="true" /><span>{{ error }}</span></div>
           <p v-if="loaded && !devices.length" class="ph-banner ph-chats__note" role="note" data-test="no-sms-devices">
-            <q-icon name="sym_o_info" aria-hidden="true" /><span>Text messages (SMS) from your own phones show here: each phone syncs its own, and a message you send goes out through the phone you pick.
+            <q-icon name="sym_o_info" aria-hidden="true" /><span>Text messages (SMS) from your own phones show here: each phone syncs its own{{ canSend ? ', and a message you send goes out through the phone you pick' : '' }}.
               No phone is sharing its text messages yet. Pair a phone that has the Cloud Companion app, and its messages will appear here.</span>
           </p>
-          <HdEmptyState v-if="loaded && devices.length && !convs.length" text="No messages yet. Text messages from your phones show here; a message you send goes out through the phone you pick." data-test="no-convs" />
+          <HdEmptyState v-if="loaded && devices.length && !convs.length" :text="'No messages yet. Text messages from your phones show here' + (canSend ? '; a message you send goes out through the phone you pick.' : '.')" data-test="no-convs" />
           <ul class="ph-rows">
             <li v-for="c in shown" :key="c.key">
               <button type="button" class="ph-row2" :class="{ 'is-selected': current && current.key === c.key }" data-test="conv" @click="open(c)">
@@ -37,7 +37,7 @@
             <template v-if="current.key"><HdAvatar v-if="current.name || !/\d/.test(current.number)" :name="current.name || current.number" :size="43" /><HdThumbnail v-else icon="person" :size="43" :color="tint(current.number)" /></template>
             <div class="ph-detail-head__text">
               <b>{{ current.name || current.number || 'New message' }}</b>
-              <span>{{ current.name ? current.number + ' · ' : '' }}<template v-if="deviceOptions.length === 1">sent through <span data-test="send-via">{{ deviceOptions[0].label }}</span></template>
+              <span>{{ current.name ? current.number + ' · ' : '' }}<template v-if="!canSend">text messages</template><template v-else-if="deviceOptions.length === 1">sent through <span data-test="send-via">{{ deviceOptions[0].label }}</span></template>
                 <!-- several phones: which one sends is a menu here, not a field in the composer -->
                 <button v-else-if="deviceOptions.length > 1" type="button" class="ph-chats__via hd-focusable" aria-haspopup="menu" data-test="send-via">sent through {{ deviceName(sendVia) }} <q-icon name="sym_o_expand_more" size="16px" aria-hidden="true" />
                   <q-menu auto-close><q-list style="min-width: 180px"><q-item v-for="d in deviceOptions" :key="d.value" clickable :active="d.value === sendVia" @click="sendVia = d.value"><q-item-section>{{ d.label }}</q-item-section></q-item></q-list></q-menu>
@@ -57,8 +57,9 @@
               <q-btn flat class="hd-sq hd-q-back ph-split__back" aria-label="Back to the conversations" @click="current = null">
                 <svg width="33" height="33" viewBox="0 0 24 24" aria-hidden="true"><path :d="BACK_ARROW_PATH" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
               </q-btn>
-              <q-input v-model="text" dense outlined autogrow class="col ph-chats__field" placeholder="Write a message" aria-label="Message (Ctrl+Enter sends)" data-test="sms-text" @keyup.ctrl.enter="send" />
-              <q-btn flat class="hd-sq ph-chats__send" icon="sym_o_chat_bubble" aria-label="Send" :disable="!text.trim() || !sendVia" :loading="sending" data-test="sms-send" @click="send" />
+              <p v-if="!canSend" class="col ph-chats__ro" role="note" data-test="sms-read-only">{{ READ_ONLY }}</p>
+              <q-input v-else v-model="text" dense outlined autogrow class="col ph-chats__field" placeholder="Write a message" aria-label="Message (Ctrl+Enter sends)" data-test="sms-text" @keyup.ctrl.enter="send" />
+              <q-btn v-if="canSend" flat class="hd-sq ph-chats__send" icon="sym_o_chat_bubble" aria-label="Send" :disable="!text.trim() || !sendVia" :loading="sending" data-test="sms-send" @click="send" />
             </q-toolbar>
           </div>
         </div>
@@ -77,6 +78,7 @@ import { HdAvatar, HdEmptyState, HdPageHeader, HdSearchField, HdThumbnail } from
 import SplitView from '../components/SplitView.vue'
 import { BACK_ARROW_PATH } from '@etesian-design/vue/components/backArrow'
 import { fillPage } from '../fillPage'
+import { may, READ_ONLY } from '../access'
 import { apiCall } from '../cloud'
 import { latest } from '../latest'
 import type { SmsConversation, SmsDevice, SmsMessage } from '../proto'
@@ -89,6 +91,9 @@ chrome.on('tool', (l) => {
   else if (l === 'Search') { current.value = null; showSearch.value = true; nextTick(() => (document.querySelector('.ph-chats .hd-search input') as HTMLInputElement | null)?.focus()) }
 })
 const showSearch = ref(false)
+// read only: everything shows, and nothing can be written; a message that was being addressed is dropped with it
+const canSend = computed(() => may('sms', 'change'))
+watch(canSend, (on) => { if (!on && current.value && !current.value.key) current.value = null })
 
 /** The open conversation: a stored one, or a new message (empty key) still to be addressed. */
 type Current = Pick<SmsConversation, 'key' | 'number'> & Partial<SmsConversation>
@@ -230,6 +235,7 @@ onBeforeUnmount(() => { alive = false; clearTimeout(timer); document.removeEvent
 .ph-chats__field :deep(.q-field__control::before) { border-color: rgba(0,0,0,.6) !important; border-radius: 12px; }
 .ph-chats__field :deep(.q-field__native) { color: #fff; }
 .ph-chats__field :deep(.q-field__native::placeholder) { color: #9a9a9a; opacity: 1; }
+.ph-chats__ro { margin: 0; padding: 0 8px; font-size: var(--hd-font-size-small); }
 .ph-chats__send.q-btn { --hd-sq-size: 44px; --hd-sq-fill: linear-gradient(#A6A6A8, #858587 50%, #6C6C6E); --hd-sq-ring: rgba(0,0,0,.3); color: #fff; width: 53px; min-width: 53px; height: 44px; }
 .ph-chats__send.q-btn .q-btn__content { position: relative; z-index: 1; }
 .ph-chats__send.q-btn.disabled { opacity: .55 !important; }

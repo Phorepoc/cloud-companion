@@ -6,7 +6,7 @@
 <template>
   <q-page class="ph-page ph-act" data-test="activity">
     <h1>Activity</h1>
-    <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can see this page" text="Open this page on an admin device." />
+    <HdStatusState v-if="!mine.manage" icon="lock" title="This device can't manage Cloud Companion" :text="HOW" />
     <HdStatusState v-else-if="available === false" state="empty" title="Not available on this server"
                    text="Activity is part of Cloud Companion boards. On another server, use its own tools, or Portainer under Services." data-test="activity-unavailable" />
     <HdStatusState v-else-if="!u && !error" state="loading" title="Reading the activity" text="One moment…" />
@@ -64,7 +64,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { HdStatusState } from '@etesian-design/vue'
-import { state, apiCall } from '../cloud'
+import { HOW, mine } from '../access'
+import { apiCall } from '../cloud'
 
 interface Proc { pid: number; name: string; command: string; user: string; cpu: number; memory: number; container?: string }
 interface Usage { cpu: number; cores: number[]; memory: { total: number; used: number; cache: number; swapTotal: number; swapUsed: number }; load: number[]; temperature?: number; uptime: number; processes: Proc[] }
@@ -129,7 +130,7 @@ async function tick() {
   }
   if (alive) timer = window.setTimeout(tick, 2000)
 }
-onMounted(() => { if (state.admin) tick() })
+onMounted(() => { if (mine.manage) tick() })
 onBeforeUnmount(() => { alive = false; clearTimeout(timer) })
 </script>
 

@@ -4,6 +4,7 @@
 // Desktop widgets (after the Etesian Belle widgets): what kinds there are, their size on the 90 px grid, and where they are.
 // The arrangement is kept on the server (prefs.ts), like the windows, so every browser shows the same desktop.
 
+import { manages, may, type Kind } from '../access'
 import { getPref, setPref } from '../prefs'
 
 export type WidgetKind = 'clock-digital' | 'clock-analog' | 'clock-flip' | 'clock-word' | 'clock-gear' | 'clock-lcd' | 'weather' | 'mail' | 'mail-stack' | 'mail-light' | 'mail-stack-light' | 'agenda' | 'month' | 'today'
@@ -16,7 +17,7 @@ export interface Widget { id: string; kind: WidgetKind; x: number; y: number; op
 export const CELL = 90 // px per grid cell
 export const MARGIN = 24 // px from the top-left of the desktop area to cell 0,0
 
-export interface WidgetInfo { label: string; group: string; w: number; h: number }
+export interface WidgetInfo { label: string; group: string; w: number; h: number; needs?: Kind }
 /** The kinds, in the order the Add widgets sheet lists them; sizes in cells. */
 export const KINDS: Record<WidgetKind, WidgetInfo> = {
   'clock-digital': { label: 'Big clock', group: 'Clocks', w: 4, h: 2 },
@@ -26,24 +27,27 @@ export const KINDS: Record<WidgetKind, WidgetInfo> = {
   'clock-gear': { label: 'Gear clock', group: 'Clocks', w: 3, h: 3 },
   'clock-lcd': { label: 'LCD clock', group: 'Clocks', w: 4, h: 2 },
   weather: { label: 'Weather', group: 'Weather', w: 4, h: 2 },
-  mail: { label: 'Mail', group: 'Mail', w: 4, h: 3 },
-  'mail-stack': { label: 'Latest mail, one at a time', group: 'Mail', w: 4, h: 2 },
-  'mail-light': { label: 'Mail, light', group: 'Mail', w: 4, h: 3 },
-  'mail-stack-light': { label: 'Latest mail, light', group: 'Mail', w: 4, h: 2 },
-  agenda: { label: 'Agenda', group: 'Calendar', w: 4, h: 3 },
-  month: { label: 'Month', group: 'Calendar', w: 3, h: 3 },
-  today: { label: 'Today', group: 'Calendar', w: 4, h: 1 },
-  chats: { label: 'Latest chats', group: 'Chats', w: 4, h: 2 },
-  contacts: { label: 'Contacts', group: 'Contacts', w: 4, h: 1 },
-  contact: { label: 'One contact', group: 'Contacts', w: 2, h: 2 },
+  mail: { label: 'Mail', group: 'Mail', w: 4, h: 3, needs: 'mail' },
+  'mail-stack': { label: 'Latest mail, one at a time', group: 'Mail', w: 4, h: 2, needs: 'mail' },
+  'mail-light': { label: 'Mail, light', group: 'Mail', w: 4, h: 3, needs: 'mail' },
+  'mail-stack-light': { label: 'Latest mail, light', group: 'Mail', w: 4, h: 2, needs: 'mail' },
+  agenda: { label: 'Agenda', group: 'Calendar', w: 4, h: 3, needs: 'calendar' },
+  month: { label: 'Month', group: 'Calendar', w: 3, h: 3, needs: 'calendar' },
+  today: { label: 'Today', group: 'Calendar', w: 4, h: 1, needs: 'calendar' },
+  chats: { label: 'Latest chats', group: 'Chats', w: 4, h: 2, needs: 'sms' },
+  contacts: { label: 'Contacts', group: 'Contacts', w: 4, h: 1, needs: 'contacts' },
+  contact: { label: 'One contact', group: 'Contacts', w: 2, h: 2, needs: 'contacts' },
   notes: { label: 'Notes', group: 'Notes', w: 4, h: 3 },
   shortcuts: { label: 'Shortcuts', group: 'Shortcuts', w: 4, h: 1 },
   web: { label: 'Web page', group: 'Shortcuts', w: 2, h: 2 },
-  feeds: { label: 'Feeds', group: 'Feeds', w: 4, h: 3 },
+  feeds: { label: 'Feeds', group: 'Feeds', w: 4, h: 3, needs: 'feeds' },
   devices: { label: 'Devices', group: 'Devices', w: 4, h: 2 },
-  music: { label: 'Music', group: 'Music', w: 4, h: 2 },
-  'music-large': { label: 'Music, large', group: 'Music', w: 4, h: 3 },
+  music: { label: 'Music', group: 'Music', w: 4, h: 2, needs: 'music' },
+  'music-large': { label: 'Music, large', group: 'Music', w: 4, h: 3, needs: 'music' },
 }
+
+/** Whether this device's list has what a widget shows. */
+export const allowed = (k: WidgetKind) => { const n = KINDS[k].needs; return k === 'devices' ? manages.value : !n || may(n) }
 
 const KEY = 'desktop.widgets'
 /** Shown until the user changes anything: the time, unread mail and the day's calendar. */

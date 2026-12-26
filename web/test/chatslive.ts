@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // Looks at the Chats page of a server that a REAL (emulated) phone syncs with, and optionally sends a message through that phone.
-//   BASE=http://localhost:8085 CODE=<admin code> OUT=/out SEND="reply text" node --experimental-strip-types chatslive.ts
+//   BASE=http://localhost:8085 CODE=<managing code> OUT=/out SEND="reply text" node --experimental-strip-types chatslive.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 
 const BASE = process.env.BASE, CODE = process.env.CODE
-assert(BASE && CODE, 'BASE and CODE (an admin pairing code) are required')
+assert(BASE && CODE, 'BASE and CODE (a pairing code from `phecloud paircode --manage`) are required')
 const OUT = process.env.OUT || '.'
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1000, height: 900 } })

@@ -3,14 +3,14 @@
 //
 // Duplicate review in the browser against a REAL hub: two pairs of duplicate contacts are made, the review proposes them, "Keep" merges
 // one pair (the other contact disappears from the hub, the kept one has both phone numbers), "Not the same" hides the other pair.
-//   BASE=http://localhost:8080 CODE=<admin code> OUT=/out node --experimental-strip-types dups.ts
+//   BASE=http://localhost:8080 CODE=<managing code> OUT=/out node --experimental-strip-types dups.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
 const CODE = process.env.CODE
-assert(CODE, 'CODE (an admin pairing code) is required')
+assert(CODE, 'CODE (a pairing code from `phecloud paircode --manage`) is required')
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 900, height: 1000 } })
 const page = await ctx.newPage()

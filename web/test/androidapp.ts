@@ -1,6 +1,6 @@
 // Copyright The Phorepoc Authors
 // SPDX-License-Identifier: AGPL-3.0-only
-// The web app's own Android page (#/android): a native component, not an iframe. Pairs as admin, streams (VP8 in this headless Chromium), checks layout at phone and
+// The web app's own Android page (#/android): a native component, not an iframe. Pairs as a device that can manage, streams (VP8 in this headless Chromium), checks layout at phone and
 // desktop widths in light and dark, input through the page, rotation (the frame follows), the app's own controls, reconnect. Screenshots: OUT/androidapp-*.png
 import { chromium } from 'playwright'
 import { tool, view, shownTitle } from './chrome.ts'
@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'fs'
 
 const BASE = process.env.BASE, CODE = process.env.CODE, OUT = process.env.OUT || '/out'
-assert(BASE && CODE, 'BASE and CODE (an admin pairing code) are required')
+assert(BASE && CODE, 'BASE and CODE (a pairing code from `phecloud paircode --manage`) are required')
 async function hook(name: string) {
   for (const x of ['.done', '.out']) try { fs.unlinkSync(`${OUT}/hook-${name}${x}`) } catch (e) {}
   fs.writeFileSync(`${OUT}/hook-${name}.req`, '')

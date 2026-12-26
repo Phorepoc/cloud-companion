@@ -20,7 +20,7 @@
     <HdStatusState v-if="loading && !tracks.length" state="loading" title="Loading your music" text="This takes a moment." />
     <HdStatusState v-else-if="!loading && !tracks.length && !error" icon="music" title="No music yet" data-test="music-empty"
                 text="Upload songs in Files. A folder per artist with a folder per album inside works best; a cover.jpg in an album's folder becomes its art.">
-      <q-btn outline color="primary" label="Open Files" to="/files" />
+      <q-btn v-if="may('files')" outline color="primary" label="Open Files" to="/files" />
     </HdStatusState>
 
     <!-- one album or one artist -->
@@ -110,7 +110,8 @@ import { computed, defineComponent, h, onMounted, ref, watch } from 'vue'
 import { HdStatusState } from '@etesian-design/vue'
 import { useChrome } from '@etesian-design/shell'
 import AlbumCover from '../components/AlbumCover.vue'
-import { api, connect, creds, state } from '../cloud'
+import { may } from '../access'
+import { api, connect, state } from '../cloud'
 import { loadTracks, type Track } from '../files'
 import { current, mmss, next, play, playOn, player, prev, seek, toggle } from '../music'
 import { toast } from '../toast'
@@ -147,8 +148,8 @@ const artists = computed(() => {
   }
   return [...m.values()].map((a) => ({ name: a.name, albums: a.albums.size, songs: a.songs })).sort((a, b) => a.name.localeCompare(b.name))
 })
-const targets = computed(() => (state.deviceList || []).filter((d) => !d.revoked && d.id !== creds.value?.dev)
-  .map((d) => ({ ...d, online: !!d.seen && Date.now() / 1000 - d.seen < 120 })))
+const targets = computed(() => (may('devices') ? state.nodes : []).filter((d) => !d.self)
+  .map((d) => ({ id: d.dev, name: d.name, online: d.online || (!!d.seen && Date.now() / 1000 - d.seen < 120) })))
 
 async function castTo(d: { id: string; name: string }) {
   try { await playOn(d.id); toast('Playing on ' + d.name) } catch (e) { player.error = (e as Error).message }
@@ -174,8 +175,8 @@ const SongList = defineComponent({
 })
 
 onMounted(() => { load(); connect().catch(() => { /* the status in the top bar shows it */ }) })
-// the devices for "Play on" (owner only), asked again whenever the connection comes back
-watch(() => state.status === 'online' && state.admin, (on) => { if (on) api.devices() }, { immediate: true })
+// the devices for "Play on" (with access to them), asked again whenever the connection comes back
+watch(() => state.status === 'online' && may('devices'), (on) => { if (on) api.nodes() }, { immediate: true })
 </script>
 
 <style scoped>

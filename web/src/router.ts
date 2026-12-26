@@ -1,15 +1,20 @@
 // Copyright The Phorepoc Authors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { mine } from './access'
 import { creds } from './cloud'
+import { open, sections, visibleSections } from './nav'
 import { getLayout, desktopFits } from './desktop/layout'
 
 const section = (id: string) => ({ path: '/' + id, component: () => import('./pages/SectionPage.vue'), meta: { id } })
 
+/** The first section this device sees; the browser until the server has said what that is. */
+const first = () => (mine.known ? visibleSections()[0].path : '/browse')
+
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', redirect: () => (getLayout() === 'desktop' && desktopFits() ? '/desktop' : '/browse') },
+    { path: '/', redirect: () => (getLayout() === 'desktop' && desktopFits() ? '/desktop' : first()) },
     // the desktop view: App.vue draws it instead of the page layout, so the route itself renders nothing
     { path: '/desktop', component: { render: () => null }, meta: { desktop: true } },
     { path: '/pair', component: () => import('./pages/PairPage.vue') },
@@ -33,8 +38,10 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   if (!creds.value && to.path !== '/pair') return '/pair'
-  if (creds.value && to.path === '/pair') return '/browse'
-  if (to.meta.desktop && !desktopFits()) return '/browse'
+  if (creds.value && to.path === '/pair') return first()
+  if (to.meta.desktop && !desktopFits()) return first()
+  const s = sections.find((x) => x.path === to.path)
+  if (mine.known && s && !open(s)) return first()
 })
 
 export default router

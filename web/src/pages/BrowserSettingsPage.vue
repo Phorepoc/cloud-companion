@@ -5,7 +5,7 @@
 <template>
   <q-page class="ph-page ph-bset" data-test="browser-settings">
     <h1>Browser</h1>
-    <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can see this page" text="Open this page on an admin device." />
+    <HdStatusState v-if="!mine.manage" icon="lock" title="This device can't manage Cloud Companion" :text="HOW" />
     <HdStatusState v-else-if="info === null" state="loading" title="Connecting to the server" text="One moment…" />
     <HdStatusState v-else-if="!info.configured" state="empty" title="The browser is not set up" text="Turn on Browser in Settings, Features (or start Cloud Companion with docker-compose.browser.yml)." />
     <template v-else>
@@ -28,7 +28,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { HdButton, HdListItem, HdStatusState, HdSwitch, HdTextField } from '@etesian-design/vue'
-import { state, apiCall } from '../cloud'
+import { HOW, mine } from '../access'
+import { apiCall } from '../cloud'
 import { toast } from '../toast'
 
 interface Mem { memoryMB: number; auto: number; budget: number; override: number; open: number; loaded: number }

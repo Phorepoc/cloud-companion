@@ -5,7 +5,7 @@
 //   BASE=http://phecloud:8080 CODE=ABCD-EFGH OUT=/out node --experimental-strip-types smoke.ts
 // Environment: QUICK=1 stops after the Browser page (used for the TLS proxy check); IGNORE_TLS=1 accepts a self-signed proxy cert.
 //
-// Pairs, opens the Browser page (no engine for now: it says so), the devices page (admin), settings, and a reload that
+// Pairs, opens the Browser page (no engine for now: it says so), the devices page (managing), settings, and a reload that
 // re-authenticates from the stored key.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
@@ -16,7 +16,7 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8080'
 const CODE = process.env.CODE
 const OUT = process.env.OUT || '.'
 const QUICK = process.env.QUICK === '1'
-assert(CODE, 'CODE (a pairing code, preferably from `phecloud paircode --admin`) is required')
+assert(CODE, 'CODE (a pairing code, preferably from `phecloud paircode --manage`) is required')
 
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 360, height: 760 }, ignoreHTTPSErrors: process.env.IGNORE_TLS === '1' })
@@ -91,10 +91,10 @@ try {
   step('Browser page: the UI is there and says what it needs')
   if (QUICK) { console.log('SMOKE PASS'); await browser.close(); process.exit(0) }
 
-  // 8. devices page (the first/--admin device)
+  // 8. devices page (a device that can manage)
   await openApp(page, 'Settings'); await page.click('.x-sset__side .hd-list-item:has-text("Devices")')
-  await page.waitForSelector('[data-test=device-list] .q-item')
-  const n = await page.locator('[data-test=device-list] .q-item').count()
+  await page.waitForSelector('[data-test^=device-open-]')
+  const n = await page.locator('[data-test^=device-open-]').count()
   assert(n >= 1, 'the device list must show this browser')
   step('devices page lists ' + n + ' device(s)')
   await page.screenshot({ path: OUT + '/web-devices.png' })

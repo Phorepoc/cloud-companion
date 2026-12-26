@@ -1,20 +1,13 @@
 <!-- Copyright The Phorepoc Authors
      SPDX-License-Identifier: AGPL-3.0-only -->
-<!-- Settings, "Pair a new device": makes a single-use pairing code on the server (POST /phe/pair/code, admin devices only) and shows it large, with a live countdown to its expiry and the
-     server certificate fingerprint the new device can check. The same codes `phecloud paircode` prints. -->
+<!-- Settings, "Pair a new device": makes a single-use pairing code on the server (POST /phe/pair/code) and shows it large, with a live countdown to its expiry and the
+     server certificate fingerprint the new device can check. The code carries what the new device may do, chosen here first. The same codes `phecloud paircode` prints. -->
 <template>
   <section class="ph-card ph-pair" aria-labelledby="set-pair" data-test="pair-device">
     <h2 id="set-pair" class="ph-set-title">Pair a new device</h2>
-    <p v-if="!state.admin" class="ph-muted" data-test="pair-denied">
-      <q-icon name="sym_o_lock" size="20px" aria-hidden="true" /> Only admin devices can pair new devices. Use an admin device, or run <span class="ph-mono">phecloud paircode</span> on the server.
-    </p>
-    <template v-else>
+    <template v-if="mine.manage">
       <p class="ph-muted">Generate a code and enter it on the new device's pairing screen. Each code works once and expires after 10 minutes.</p>
-      <q-btn-toggle v-model="kind" no-caps unelevated spread toggle-color="primary" toggle-text-color="on-accent" color="surface-2" text-color="ph" aria-label="What kind of device"
-                    :options="[{ label: 'Normal device', value: 'normal', icon: 'sym_o_smartphone' }, { label: 'Admin device', value: 'admin', icon: 'sym_o_admin_panel_settings' }]" data-test="pair-kind" />
-      <p v-if="kind === 'admin'" class="ph-note" role="note" data-test="pair-admin-note">
-        <q-icon name="sym_o_info" size="20px" aria-hidden="true" /> Admin devices can also pair and sign out other devices and change settings. Only choose this for devices you own.
-      </p>
+      <AccessList :access="access" :manage="manage" :disabled="busy" label="What the new device may do" data-test="pair-access" @change="(a) => { access = a; info = null }" @manage="(on) => { manage = on; info = null }" />
       <div v-if="!info" class="ph-actions">
         <q-btn unelevated color="primary" icon="sym_o_add_link" label="Generate a pairing code" :loading="busy" data-test="pair-generate" @click="generate" />
       </div>
@@ -27,7 +20,7 @@
         <p class="ph-small" :class="expired ? 'ph-error' : 'ph-muted'" role="timer" data-test="pair-countdown">
           <q-icon :name="expired ? 'sym_o_timer_off' : 'sym_o_timer'" size="20px" aria-hidden="true" />
           <template v-if="expired">This code has expired. Generate a new one.</template>
-          <template v-else>Expires in <strong>{{ clock }}</strong> · {{ info.admin ? 'admin device' : 'normal device' }} · works once</template>
+          <template v-else>Expires in <strong>{{ clock }}</strong> · works once</template>
         </p>
         <div v-if="info.fingerprint" class="ph-fp">
           <div class="ph-small ph-muted" id="pair-fp-label">Server certificate fingerprint (SHA-256). Use it on the new device to confirm it's connecting to this server.</div>
@@ -48,10 +41,14 @@
 
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount } from 'vue'
-import { state, pairCodeNew } from '../cloud'
+import { pairCodeNew } from '../cloud'
+import { mine, ordinary, type Access } from '../access'
+import AccessList from './AccessList.vue'
 import type { PairCodeInfo } from '../proto'
 
-const kind = ref<'normal' | 'admin'>('normal')
+// what the new device may do; changing it after a code was made asks for a new code
+const manage = ref(false)
+const access = ref<Access>(ordinary())
 const info = ref<PairCodeInfo | null>(null)
 const busy = ref(false)
 const error = ref('')
@@ -71,7 +68,7 @@ async function generate() {
   error.value = ''
   copied.value = ''
   try {
-    info.value = await pairCodeNew(kind.value === 'admin')
+    info.value = await pairCodeNew(manage.value, access.value)
     now.value = Date.now()
     window.clearInterval(timer)
     timer = window.setInterval(() => { now.value = Date.now(); if (left.value <= 0) window.clearInterval(timer) }, 1000)
@@ -98,14 +95,13 @@ onBeforeUnmount(() => { window.clearInterval(timer); window.clearTimeout(copiedT
 </script>
 
 <style scoped>
-.ph-pair { margin-top: var(--ph-s4); display: flex; flex-direction: column; gap: var(--ph-s3); }
+.ph-pair { margin-top: var(--ph-s4); display: flex; flex-direction: column; gap: var(--ph-s3); container-type: inline-size; }
 .ph-pair p { margin: 0; }
 .ph-result { display: flex; flex-direction: column; gap: var(--ph-s3); }
 .ph-codeline { display: flex; align-items: center; gap: var(--ph-s2); }
 .ph-bigcode { font-family: var(--ph-font-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 2rem; font-weight: 600; letter-spacing: 0.08em; padding: var(--ph-s2) var(--ph-s3); border-radius: var(--ph-r-control); background: var(--ph-surface-2, var(--ph-bg)); user-select: all; }
 .ph-bigcode.is-expired { opacity: 0.45; text-decoration: line-through; }
 .ph-mono { font-family: var(--ph-font-mono); font-size: var(--ph-text-small); overflow-wrap: anywhere; user-select: all; }
-.ph-note { display: flex; gap: var(--ph-s2); align-items: flex-start; padding: var(--ph-s3); border-radius: var(--hd-radius-card); background: var(--ph-surface-2, var(--ph-bg)); }
 .ph-error { display: flex; gap: var(--ph-s2); align-items: flex-start; color: var(--ph-negative); }
 .ph-ok { display: inline-flex; align-items: center; gap: var(--ph-s1); color: var(--ph-positive); }
 .ph-actions { display: flex; align-items: center; gap: var(--ph-s4); }

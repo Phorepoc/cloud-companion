@@ -41,7 +41,8 @@ import { XClassic } from '@etesian-design/shell'
 import '@etesian-design/vue/style.css'
 import '@etesian-design/shell/style.css'
 import { state, creds } from './cloud'
-import { sections } from './nav'
+import { mine } from './access'
+import { sections, visibleSections } from './nav'
 import { brand } from './brand'
 import BrandLogo from './components/BrandLogo.vue'
 import { pageMode } from './theme'
@@ -56,7 +57,7 @@ import { loadTracks } from './files'
 const $q = useQuasar()
 const route = useRoute()
 const router = useRouter()
-const visible = computed(() => sections.filter((s) => !s.admin || state.admin))
+const visible = computed(visibleSections)
 // the apps menu: the sections, and on a screen big enough the desktop (the sections as windows)
 const apps = computed(() => [
   ...visible.value.map((s) => ({ id: s.id, title: s.label, icon: s.glyph, color: s.color })),
@@ -79,6 +80,10 @@ function openApp(id: string) {
   const s = sections.find((x) => x.id === id)
   if (s) router.push(s.path)
 }
+
+// a section that was turned off for this device closes: the first one it has opens instead
+watch(() => mine.known && !route.meta.desktop && sections.some((s) => (route.path === s.path || route.path.startsWith(s.path + '/')) && !visible.value.includes(s)),
+  (gone) => { if (gone) router.replace(visible.value[0].path) })
 
 // music sent from another device ("Play on") starts here
 watch(() => !!creds.value, (on) => { if (on) listenForRemote(loadTracks) }, { immediate: true })

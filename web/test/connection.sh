@@ -11,7 +11,7 @@ sh web/test/pull.sh $DC
 $DC up -d ${PHE_UP:---build} phecloud > "$OUT/connection-up.log" 2>&1 || { tail -20 "$OUT/connection-up.log"; exit 1; }
 trap '$DC down -v >/dev/null 2>&1' EXIT
 sleep 4
-A=$(docker exec phe-cloud-pk phecloud paircode --admin 2>/dev/null)
+A=$(docker exec phe-cloud-pk phecloud paircode --manage 2>/dev/null)
 NET=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' phe-cloud-pk)
 # on the stack's network, not in the server's own: the test reaches the server through a relay of its own on localhost (a
 # secure address, so the service worker is there), which it takes away and puts back as a server that stops and starts

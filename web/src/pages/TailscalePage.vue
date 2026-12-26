@@ -7,7 +7,7 @@
 <template>
   <q-page class="ph-page ph-ts" data-test="tailscale" :data-state="ts?.state" :data-https="ts?.https">
     <h1>Tailscale</h1>
-    <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can set up Tailscale" text="Open this page on an admin device." />
+    <HdStatusState v-if="!mine.manage" icon="lock" title="This device can't manage Cloud Companion" :text="HOW" />
     <HdStatusState v-else-if="available === null || (available && !ts)" state="loading" title="Connecting to the server" text="One moment…" />
     <p v-else-if="!available && unreachable" class="ph-muted" data-test="ts-unreachable">This server's system manager isn't answering
       yet. It can take a few minutes after the server starts; this page keeps trying.</p>
@@ -189,7 +189,8 @@
 <script setup lang="ts">
 import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
 import { HdButton, HdListItem, HdProgressBar, HdStatusState, HdTextField } from '@etesian-design/vue'
-import { state, apiCall } from '../cloud'
+import { HOW, mine } from '../access'
+import { apiCall } from '../cloud'
 import { toast } from '../toast'
 
 interface Tailscale {
@@ -260,7 +261,7 @@ async function loadFit() {
 let timer = 0
 let gone = false
 async function tick() {
-  if (state.admin && !document.hidden) await load()
+  if (mine.manage && !document.hidden) await load()
   if (gone) return
   const t = ts.value
   const soon = !t || installing.value || t.https === 'getting' || t.https === 'magicdns-off' || t.https === 'https-off' || ['waiting', 'approval', 'starting', 'busy'].includes(t.state)
@@ -269,7 +270,7 @@ async function tick() {
 // at once: the page can open before the connection says this device is the owner, and people come back to it from Tailscale's page
 function now() { clearTimeout(timer); void tick() }
 const back = () => { if (!document.hidden) now() }
-watch(() => state.admin, now, { immediate: true })
+watch(() => mine.manage, now, { immediate: true })
 document.addEventListener('visibilitychange', back)
 onBeforeUnmount(() => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', back) })
 

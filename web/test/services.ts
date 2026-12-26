@@ -7,7 +7,7 @@
 // one connects; the containers are listed under Cloud Companion and Other services; whoami's log shows; stopping asks first, and
 // the state follows; Start brings it back; Open Portainer links to Portainer; Disconnect forgets it. Settings, AI: the board's Ollama, a
 // service connected (a wrong key refused), an API key that lists both services' models and streams a chat through the gateway.
-//   BASE=http://localhost:8080 CODE=<admin code> SERVER=http://portainer:9000 TOKEN=<access token> OUT=/out node --experimental-strip-types services.ts
+//   BASE=http://localhost:8080 CODE=<managing code> SERVER=http://portainer:9000 TOKEN=<access token> OUT=/out node --experimental-strip-types services.ts
 import { chromium, type Page } from 'playwright'
 import assert from 'node:assert/strict'
 
@@ -25,7 +25,7 @@ for (let i = 0, last = ''; ; i++) {
 }
 
 const browser = await chromium.launch()
-const ctx = await browser.newContext({ viewport: { width: 900, height: 1100 }, serviceWorkers: 'block' })
+const ctx = await browser.newContext({ viewport: { width: 900, height: 1100 }, serviceWorkers: 'block', bypassCSP: true })
 const page = await ctx.newPage()
 const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))

@@ -59,7 +59,7 @@ if (PHASE === 'before') {
   const BASE = 'https://renew'
   const CODE = process.env.CODE
   const which = process.env.BROWSER || 'firefox'
-  assert(CODE, 'CODE (a pairing code from `phecloud paircode --admin`) is required')
+  assert(CODE, 'CODE (a pairing code from `phecloud paircode --manage`) is required')
   const now = async () => (await leaf('renew', 'renew')).fingerprint256
   const first = await leaf('renew', 'renew')
   // Chromium: only the certificate there is now counts, by its key (a renewed one has a new key)

@@ -6,7 +6,7 @@
 // keyboard / clipboard events on the canvas going back, plain fetch for app installs.
 //
 //   const s = new AndroidStream(canvas, { base: '/android/', onState, onStats, onNote, onSize })
-//   s.connect(ticket, { codec, size, fps, kbps, audio })   s.close()   s.key(code)   s.setSound(true)   s.copyFromPhone()   s.pasteToPhone()   s.installApk(file)   s.installFdroid(id)
+//   s.connect(ticket, { codec, size, fps, kbps, audio })   s.renew(ticket)   s.close()   s.key(code)   s.setSound(true)   s.copyFromPhone()   s.pasteToPhone()   s.installApk(file)   s.installFdroid(id)
 const KEYS = { Escape: 4, Enter: 66, Backspace: 67, Delete: 112, Tab: 61, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Home: 3, ' ': 62 };
 export class AndroidStream {
     cv;
@@ -102,6 +102,8 @@ export class AndroidStream {
         clearInterval(this.pingTimer);
         this.pingTimer = setInterval(() => this.ping(), 2000);
     }
+    /** A new ticket for the stream that is open: it ends with the ticket it has. */
+    renew(ticket) { this.send({ t: 'ticket', s: ticket }); }
     close(quiet) {
         clearInterval(this.pingTimer);
         const ws = this.ws;

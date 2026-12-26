@@ -3,14 +3,14 @@
 //
 // Chats page with a FAKE PHONE: a second paired browser context plays the phone's SMS service (it signs /sms/sync calls with its device
 // key). The owner's browser lists the conversation, sends a message through that phone, and watches the status follow the phone's acks.
-//   BASE=http://localhost:8080 CODES=<admin>,<plain> OUT=/out node --experimental-strip-types chats.ts
+//   BASE=http://localhost:8080 CODES=<managing>,<plain> OUT=/out node --experimental-strip-types chats.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const OUT = process.env.OUT || '.'
-const [ADMIN, PLAIN] = (process.env.CODES || '').split(',')
-assert(ADMIN && PLAIN, 'CODES=<admin>,<plain> is required')
+const [MANAGE, PLAIN] = (process.env.CODES || '').split(',')
+assert(MANAGE && PLAIN, 'CODES=<managing>,<plain> is required')
 const browser = await chromium.launch()
 const log: string[] = []
 const t0 = Date.now()
@@ -27,7 +27,7 @@ async function pairIn(code: string, name: string, viewport: { width: number; hei
   await page.waitForFunction(() => window.__phe && window.__phe.state.status === 'online')
   return page
 }
-const owner = await pairIn(ADMIN, 'Owner browser', { width: 1000, height: 900 })
+const owner = await pairIn(MANAGE, 'Owner browser', { width: 1000, height: 900 })
 const phone = await pairIn(PLAIN, 'Test phone', { width: 400, height: 700 })
 const sync = (body: Record<string, unknown>) => phone.evaluate((b) => window.__phe.apiCall('POST', '/sms/sync', b), body)
 async function shots(name: string) {
@@ -90,8 +90,15 @@ await owner.waitForFunction(() => /not sent \(no signal\)/.test(document.body.te
 await shots('3-failed')
 step('a failed send is shown with the reason')
 
-// a phone cannot read the owner's conversations, and a new message to a new number works
-assert.rejects(phone.evaluate(() => window.__phe.apiCall('GET', '/sms/conversations')), /sign in as the owner/)
+// the phone may read the messages and nothing more: it shows them without a field, and the server refuses a send
+await phone.goto(BASE + '/#/chats')
+await phone.locator('[data-test=conv]', { hasText: /5550100/ }).click()
+await phone.waitForSelector('[data-test=sms-read-only]')
+assert.equal(await phone.locator('[data-test=sms-text]').count(), 0, 'no field to write in')
+assert.equal(await phone.locator('[data-test=new-chat]').count(), 0, 'and no new message')
+await assert.rejects(phone.evaluate(() => window.__phe.apiCall('POST', '/sms/send', { number: '0171 5550100', body: 'no' })), /can only read text messages/)
+step('a device that may only read: the messages, no field, and a send is refused')
+// a new message to a new number works
 await owner.click('[data-test=new-chat]')
 await owner.fill('[data-test=new-number]', '0176 5550199')
 await owner.fill('[data-test=sms-text]', 'Hello, new number')

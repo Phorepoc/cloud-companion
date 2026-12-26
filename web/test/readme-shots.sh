@@ -16,7 +16,7 @@ trap '$DC down -v >/dev/null 2>&1' EXIT
 export PHE_BROWSER_IP=$(docker inspect phe-browser --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
 $DC up -d --force-recreate browser >/dev/null 2>&1
 sleep 20
-A=$(docker exec phe-cloud-pk phecloud paircode --admin 2>/dev/null | head -1); P=$(docker exec phe-cloud-pk phecloud paircode 2>/dev/null | head -1)
+A=$(docker exec phe-cloud-pk phecloud paircode --manage 2>/dev/null | head -1); P=$(docker exec phe-cloud-pk phecloud paircode 2>/dev/null | head -1)
 docker run --rm --name phe-playwright --cpus 2 --memory 2g --network container:phe-cloud-pk --ipc=host \
   -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODES="$A,$P" \
   -e SITE_URL="${PHE_SITE_URL:-https://en.wikipedia.org/wiki/Symbian}" -e OUT=/out \

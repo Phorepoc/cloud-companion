@@ -6,7 +6,7 @@
 // Photos: Immich, Test, Add; Files → a new folder "Camera" with a photo uploaded, and "Show in Photos" from its menu. Photos shows
 // all three newest first under their months; a photo opens in the viewer, and the arrows go to the older one; Albums has "Summer"
 // and "Camera"; an album shows its photo; removing the photo folder takes its photo off the timeline.
-//   BASE=http://localhost:8080 CODE=<admin code> SERVER=http://immich:2283 KEY=<API key> OUT=/out node --experimental-strip-types photos.ts
+//   BASE=http://localhost:8080 CODE=<managing code> SERVER=http://immich:2283 KEY=<API key> OUT=/out node --experimental-strip-types photos.ts
 import { chromium, type Page } from 'playwright'
 import { addAccount, shownTitle, tool, view } from './chrome.ts'
 import assert from 'node:assert/strict'

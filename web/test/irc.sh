@@ -11,7 +11,7 @@ sh web/test/pull.sh $DC
 FAKES=irc $DC up -d ${PHE_UP:---build} phecloud fakes > "$OUT/irc-up.log" 2>&1 || { tail -20 "$OUT/irc-up.log"; exit 1; }
 trap '$DC down -v >/dev/null 2>&1' EXIT
 sleep 2
-A=$(docker exec phe-cloud-pk phecloud paircode --admin 2>/dev/null)
+A=$(docker exec phe-cloud-pk phecloud paircode --manage 2>/dev/null)
 docker run --rm --name phe-playwright-irc --cpus 2 --memory 2g --network container:phe-cloud-pk --ipc=host \
     -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODE="$A" -e OUT=/out -e SERVER=irc \
     mcr.microsoft.com/playwright:v1.49.1-noble sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning irc.ts' \

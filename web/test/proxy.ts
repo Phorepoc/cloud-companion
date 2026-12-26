@@ -3,7 +3,7 @@
 //
 // phecloud behind Traefik: passkeys must get the PUBLIC host as relying party id and origin (https://phecloud.test), and a client that
 // reaches phecloud directly must not be able to choose them with forwarded headers.
-//   VIA=https://phecloud.test DIRECT=http://phe-cloud-px:8080 TRAEFIK=phe-traefik-px CODE=<admin code> OUT=/out node --experimental-strip-types proxy.ts
+//   VIA=https://phecloud.test DIRECT=http://phe-cloud-px:8080 TRAEFIK=phe-traefik-px CODE=<managing code> OUT=/out node --experimental-strip-types proxy.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import http from 'node:http'

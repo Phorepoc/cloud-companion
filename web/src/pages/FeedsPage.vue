@@ -2,15 +2,15 @@
      SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Feeds, after the Etesian phone's Feeds app: the feeds (All posts first), then the posts of all of them or of one, then one
      post in the reader. A post opens here, never straight to its web page: Open in browser (or a link in the post) does that.
-     Read and unread follow the person between browsers (desktop/feeds.ts). Only the owner adds and removes feeds, and shares them
-     with feed readers (Share: off, public or private with a token, as catalogues are; internal/webui/feedshare.go). -->
+     Read and unread follow the person between browsers (desktop/feeds.ts). A device that can change feeds adds and removes them; one that can
+     manage Cloud Companion shares them with feed readers (Share: off, public or private with a token, as catalogues are; internal/webui/feedshare.go). -->
 <template>
   <q-page class="ph-feeds" data-test="feeds">
     <p v-if="feedsError" class="ph-feeds__note" role="alert">Could not load: {{ feedsError }}</p>
     <p v-if="removeFail" class="ph-feeds__note" role="alert" data-test="feeds-remove-error">{{ removeFail }}</p>
     <template v-if="feedsAt.view === 'feeds'">
       <XFeedList :feeds="sources" @open="openFeed" />
-      <p v-if="!feedList.length" class="ph-feeds__note">{{ state.admin ? 'No feeds yet. Add one with +.' : 'No feeds yet. The owner adds them.' }}</p>
+      <p v-if="!feedList.length" class="ph-feeds__note">{{ may('feeds', 'change') ? 'No feeds yet. Add one with +.' : 'No feeds yet.' }}</p>
     </template>
     <XFeedPosts v-else-if="feedsAt.view === 'posts'" :title="feedTitle" :show-feed="feedsAt.feed === 'all'" :posts="shown" @open="openPost" />
     <XFeedReader v-else-if="post" :post="asPost(post)" @link="openLink" />
@@ -59,6 +59,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useChrome, XFeedList, XFeedPosts, XFeedReader, type FeedPost, type FeedSource } from '@etesian-design/shell'
 import { apiCall, state } from '../cloud'
+import { may, mine } from '../access'
 import { onResume, toast } from '../toast'
 import { feedList, posts, feedErrors, feedsError, loadFeeds, addFeed, removeFeed, openLink, isUnread, markRead, unreadOf, feedsAt, showPost, type Post } from '../desktop/feeds'
 
@@ -84,6 +85,7 @@ function openFeed(id: string) { Object.assign(feedsAt, { view: 'posts', feed: id
 function openPost(id: string) { const p = posts.value.find((x) => x.id === id); if (p) showPost(p) }
 function back() { feedsAt.view = feedsAt.view === 'post' ? 'posts' : 'feeds' }
 
+const change = computed(() => may('feeds', 'change'))
 const adding = ref(false), address = ref(''), busy = ref(false), addFail = ref('')
 async function add() {
   if (!address.value.trim()) return
@@ -91,7 +93,7 @@ async function add() {
   try { await addFeed(address.value); adding.value = false; address.value = '' } catch (e) { addFail.value = (e as Error).message } finally { busy.value = false }
 }
 
-// sharing with feed readers (owner only): off, public, or private with a token in the address
+// sharing with feed readers (a device that can manage Cloud Companion): off, public, or private with a token in the address
 type Share = { mode: 'off' | 'public' | 'private'; addresses?: { index: string; opml: string; atom: string } }
 const sharing = ref(false), share = ref<Share>({ mode: 'off' }), shareFail = ref('')
 const shareAddresses = computed(() => {
@@ -108,14 +110,14 @@ async function setShare(body: Record<string, unknown>) {
 }
 function copy(t: string) { navigator.clipboard?.writeText(t).then(() => toast('Address copied'), () => {}) }
 
-// the header, as on the phone: + and Refresh on the feeds; Refresh, Mark all as read (and the owner's Remove feed) on the posts;
+// the header, as on the phone: + and Refresh on the feeds; Refresh, Mark all as read (and Remove feed) on the posts;
 // Open in browser and Mark as unread on a post
 const chrome = useChrome(() => ({
   title: feedsAt.view === 'feeds' ? 'Feeds' : feedsAt.view === 'posts' ? feedTitle.value : post.value?.feed || 'Feeds',
   back: feedsAt.view !== 'feeds',
-  tools: feedsAt.view === 'feeds' ? [...(state.admin ? [{ icon: 'add', label: 'Add feed' }, { icon: 'share', label: 'Share' }] : []), { icon: 'refresh', label: 'Refresh' }]
-    : feedsAt.view === 'posts' ? [{ icon: 'refresh', label: 'Refresh' }, { icon: 'check', label: 'Mark all as read' }, ...(state.admin && feedsAt.feed !== 'all' ? [{ icon: 'delete', label: 'Remove feed' }] : [])]
-      : [{ icon: 'globe', label: 'Open in browser' }, { icon: 'undo', label: 'Mark as unread' }],
+  tools: feedsAt.view === 'feeds' ? [...(change.value ? [{ icon: 'add', label: 'Add feed' }] : []), ...(mine.manage ? [{ icon: 'share', label: 'Share' }] : []), { icon: 'refresh', label: 'Refresh' }]
+    : feedsAt.view === 'posts' ? [{ icon: 'refresh', label: 'Refresh' }, ...(change.value ? [{ icon: 'check', label: 'Mark all as read' }] : []), ...(change.value && feedsAt.feed !== 'all' ? [{ icon: 'delete', label: 'Remove feed' }] : [])]
+      : [{ icon: 'globe', label: 'Open in browser' }, ...(change.value ? [{ icon: 'undo', label: 'Mark as unread' }] : [])],
 }))
 chrome.on('back', back)
 chrome.on('tool', async (l) => {

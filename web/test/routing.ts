@@ -3,7 +3,7 @@
 //
 // Connections → Messaging through the real UI: make a phone login (its password shown once), add rules, reorder and save them, choose
 // who gets SMS, and find all of it again after a reload; a rule without a prefix is refused.
-//   BASE=http://localhost:8080 CODE=<admin code> OUT=/out node --experimental-strip-types routing.ts
+//   BASE=http://localhost:8080 CODE=<managing code> OUT=/out node --experimental-strip-types routing.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 

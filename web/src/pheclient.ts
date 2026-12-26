@@ -35,7 +35,7 @@ export class PheClient {
     this.view = 1 // the view (tab) later requests are about
   }
 
-  // Resolves with the welcome frame ({dev, key (pairing only), admin}); rejects with the server's error text.
+  // Resolves with the welcome frame ({dev, key (pairing only), manage, access}); rejects with the server's error text.
   // creds = {dev, key} to authenticate, or pass code (+ name) to pair.
   connect(url: string, { creds, code, name }: { creds?: Creds; code?: string; name?: string } = {}) {
     return new Promise<WelcomeFrame>((resolve, reject) => {

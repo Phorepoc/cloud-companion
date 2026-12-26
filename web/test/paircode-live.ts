@@ -1,9 +1,9 @@
 // Copyright The Phorepoc Authors
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// A look at a RUNNING server's Settings, "Pair a new device": pairs a throwaway admin browser with an admin code, makes a code in the page, checks it against the server's own
+// A look at a RUNNING server's Settings, "Pair a new device": pairs a throwaway managing browser with a managing code, makes a code in the page, checks it against the server's own
 // fingerprint, pairs a second throwaway device with it, and saves screenshots. The devices it makes are named "paircode-live-*": revoke them afterwards (`phecloud devices`, `phecloud revoke <id>`).
-//   BASE=https://host:9443 CODE=<admin code> FP=<server fingerprint> OUT=/out node --experimental-strip-types paircode-live.ts
+//   BASE=https://host:9443 CODE=<managing code> FP=<server fingerprint> OUT=/out node --experimental-strip-types paircode-live.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 
@@ -14,7 +14,7 @@ await ctx.grantPermissions(['clipboard-read', 'clipboard-write'])
 const page = await ctx.newPage()
 await page.goto(BASE)
 await page.fill('[data-test=code]', CODE)
-await page.fill('[data-test=name]', 'paircode-live-admin')
+await page.fill('[data-test=name]', 'paircode-live')
 await page.click('[data-test=pair]')
 await page.waitForFunction(() => window.__phe && window.__phe.state.status === 'online', null, { timeout: 30000 })
 await page.goto(BASE + '/#/settings/pair')
@@ -41,13 +41,13 @@ const ctx2 = await browser.newContext({ bypassCSP: true, ignoreHTTPSErrors: true
 const p2 = await ctx2.newPage()
 await p2.goto(BASE)
 await p2.fill('[data-test=code]', code)
-await p2.fill('[data-test=name]', 'paircode-live-normal')
+await p2.fill('[data-test=name]', 'paircode-live-other')
 await p2.click('[data-test=pair]')
 await p2.waitForFunction(() => window.__phe && window.__phe.state.status === 'online', null, { timeout: 30000 })
-assert.equal(await p2.evaluate(() => window.__phe.state.admin), false)
+assert.equal(await p2.evaluate(() => window.__phe.mine.manage), false)
 await p2.goto(BASE + '/#/settings/pair')
-await p2.waitForSelector('[data-test=pair-denied]')
+await p2.waitForSelector('#set-appearance')
 await p2.screenshot({ path: OUT + '/pair-live-denied.png' })
-console.log('the code paired a normal device; its Settings shows the reason instead of the action')
+console.log('the code paired a device that cannot manage; it has no page to make a code')
 await browser.close()
 console.log('OK')

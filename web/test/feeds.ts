@@ -16,7 +16,7 @@ import { openApp } from './chrome.ts'
 const BASE = process.env.BASE || 'http://127.0.0.1:8080'
 const CODE = process.env.CODE
 const OUT = process.env.OUT || '.'
-assert(CODE, 'CODE (a pairing code from `phecloud paircode --admin`) is required')
+assert(CODE, 'CODE (a pairing code from `phecloud paircode --manage`) is required')
 
 const rss = (title: string, items: string) => `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>${title}</title>${items}</channel></rss>`
 const FEEDS: Record<string, string> = {

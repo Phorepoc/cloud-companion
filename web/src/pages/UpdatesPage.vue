@@ -6,7 +6,7 @@
 <template>
   <q-page class="ph-page ph-up" data-test="updates">
     <h1>Updates</h1>
-    <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can install updates" text="Open this page on an admin device." />
+    <HdStatusState v-if="!mine.manage" icon="lock" title="This device can't manage Cloud Companion" :text="HOW" />
     <HdStatusState v-else-if="available === null" state="loading" title="Connecting to the server" text="One moment…" />
     <p v-else-if="!available && unreachable" class="ph-muted" data-test="updates-unreachable">This server's system manager
       isn't answering yet. It can take a few minutes after the server starts; this page keeps trying.</p>
@@ -47,7 +47,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
 import { HdButton, HdListItem, HdStatusState, HdSwitch } from '@etesian-design/vue'
-import { state, apiCall } from '../cloud'
+import { HOW, mine } from '../access'
+import { apiCall } from '../cloud'
 
 interface Release { version: string; notes?: string }
 interface Run { at: string; from: string; to: string; ok: boolean; error?: string }
@@ -152,9 +153,9 @@ async function follow(j: Job) {
 }
 
 // the page can open before the connection says this device is the owner (a reload, a link): load once it does
-watch(() => state.admin, (a) => { if (a && available.value === null) load() }, { immediate: true })
+watch(() => mine.manage, (a) => { if (a && available.value === null) load() }, { immediate: true })
 // a board whose manager isn't up yet (first boot waits for the network): try again until it answers
-const retry = setInterval(() => { if (unreachable.value && state.admin) load() }, 5000)
+const retry = setInterval(() => { if (unreachable.value && mine.manage) load() }, 5000)
 onBeforeUnmount(() => clearInterval(retry))
 </script>
 

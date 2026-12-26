@@ -73,7 +73,7 @@ async function shot(name: string) {
 
 await page.goto(`${BASE}/#/pair?code=${CODE}`)
 await page.click('[data-test=pair]')
-await until('signed in', () => !!window.__phe?.state.admin)
+await until('signed in', () => !!window.__phe?.mine.manage)
 await page.click('[data-test=account-skip]')
 await until('past the account', () => !document.querySelector('[data-test=account-skip]'))
 

@@ -33,9 +33,9 @@
 
     <PairNewDevice v-if="part === 'pair'" />
 
-    <WeatherSettings v-if="part === 'weather' && state.admin" />
+    <WeatherSettings v-if="part === 'weather' && mine.manage" />
 
-    <section v-if="part === 'security' && state.admin" class="ph-card ph-section" aria-labelledby="set-security" data-test="security">
+    <section v-if="part === 'security' && mine.manage" class="ph-card ph-section" aria-labelledby="set-security" data-test="security">
       <h2 id="set-security" class="ph-set-title">Security</h2>
       <p v-if="blocker" class="ph-note" role="note" data-test="passkey-blocker"><q-icon name="sym_o_info" size="20px" aria-hidden="true" /> {{ blocker }}</p>
       <template v-if="signIn">
@@ -96,6 +96,14 @@
     <section v-if="part === 'browser'" class="ph-card ph-section" aria-labelledby="set-device">
       <h2 id="set-device" class="ph-set-title">This browser</h2>
       <p class="ph-muted">Device ID: <span class="ph-mono">{{ state.dev || 'not connected' }}</span></p>
+      <div>
+        <h3 id="set-access" class="ph-h3">What this browser may do</h3>
+        <dl class="ph-mine" aria-labelledby="set-access" data-test="my-access">
+          <template v-for="k in KINDS" :key="k.id"><dt>{{ k.label }}</dt><dd :data-test="'my-' + k.id">{{ LEVEL_NAMES[mine.access[k.id] ?? 'off'] }}</dd></template>
+          <dt>{{ MANAGE.label }}</dt><dd data-test="my-manage">{{ mine.manage ? 'On' : 'Off' }}</dd>
+        </dl>
+        <p class="ph-small ph-muted">{{ mine.manage ? 'You can change that in Settings, Devices.' : HOW }}</p>
+      </div>
       <q-btn outline color="negative" label="Disconnect this browser" @click="forgetIt" />
     </section>
   </div>
@@ -108,6 +116,7 @@ import { ref, onMounted } from 'vue'
 defineProps<{ part: string }>()
 import { useRouter } from 'vue-router'
 import { state, api, forget, connect, passkeyList, passkeyRemove, passkeyAdd, recoveryRegenerate, passkeyBlocker, signInSettings, type SignInSettings } from '../../cloud'
+import { KINDS, LEVEL_NAMES, MANAGE, HOW, mine } from '../../access'
 import { theme, applyTheme } from '../../theme'
 import { getLayout, setLayout, DESKTOP_MIN_WIDTH, type Layout } from '../../desktop/layout'
 import type { PasskeyInfo } from '../../proto'
@@ -132,7 +141,7 @@ async function apply() {
   api.settings(q.value, gray.value)
   saved.value = true
 }
-// ---- Security (admin devices) ----
+// ---- Security ----
 const keys = ref<PasskeyInfo[]>([])
 const signIn = ref<SignInSettings | null>(null)
 const owner = ref(false)
@@ -145,7 +154,7 @@ const recDialog = ref(false)
 const shownCode = ref('')
 const when = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 async function loadKeys() {
-  if (!state.admin) return
+  if (!mine.manage) return
   try { const j = await passkeyList(); keys.value = j.passkeys; owner.value = j.owner } catch (e) { error.value = (e as Error).message }
   try { signIn.value = await signInSettings() } catch (e) { error.value = (e as Error).message }
 }
@@ -179,6 +188,8 @@ async function forgetIt() {
 .ph-section p { margin: 0; }
 .ph-section h3 { margin-top: var(--ph-s3); }
 .ph-h3 { font-size: var(--ph-text-h3, 1.1rem); margin: var(--ph-s2) 0 0; }
+.ph-mine { display: grid; grid-template-columns: 1fr auto; gap: var(--ph-s2) var(--ph-s4); margin: var(--ph-s2) 0; }
+.ph-mine dd { margin: 0; color: var(--ph-text-muted); }
 .ph-keys { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ph-s2); }
 .ph-keys li { display: flex; align-items: center; justify-content: space-between; gap: var(--ph-s3); padding: var(--ph-s3) 0; border-bottom: 1px solid var(--hd-c-divider); }
 .ph-note { display: flex; gap: var(--ph-s2); align-items: flex-start; padding: var(--ph-s3); border-radius: var(--hd-radius-card); background: var(--ph-surface-2, var(--ph-bg)); }

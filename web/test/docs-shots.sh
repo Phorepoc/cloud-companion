@@ -13,7 +13,7 @@ trap '$DC down -v >/dev/null 2>&1' EXIT
 sleep 8
 # demo files for the Files page
 docker run --rm --volumes-from phe-cloud-pk alpine:3.20 sh -c 'd=/data/files; mkdir -p "$d/Documents" "$d/Music" "$d/Pictures/Holiday"; for f in Documents/Budget.ods Documents/Recipes.pdf Documents/Notes.txt Music/Playlist.m3u; do echo demo > "$d/$f"; done; chown -R $(stat -c %u:%g /data) "$d"'
-A=$(docker exec phe-cloud-pk phecloud paircode --admin 2>/dev/null | head -1); P=$(docker exec phe-cloud-pk phecloud paircode 2>/dev/null | head -1)
+A=$(docker exec phe-cloud-pk phecloud paircode --manage 2>/dev/null | head -1); P=$(docker exec phe-cloud-pk phecloud paircode 2>/dev/null | head -1)
 docker run --rm --name phe-playwright-docs --user "$(id -u):$(id -g)" --cpus 2 --memory 2g --network container:phe-cloud-pk --ipc=host \
   -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODES="$A,$P" -e OUT=/out -e DOCS_TS="${DOCS_TS:-docs-shots.ts}" \
   mcr.microsoft.com/playwright:v1.49.1-noble sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning ${DOCS_TS:-docs-shots.ts}'

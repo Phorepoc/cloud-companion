@@ -4,7 +4,7 @@
 // Connections → Add an account → Nextcloud Talk against a throwaway Nextcloud (user cc, made by setup.sh): a wrong password fails
 // the test, the right one passes, the account connects (Connected) and shows up as a connection the Messaging rules can send to;
 // removed, it is gone.
-//   BASE=http://localhost:8080 CODE=<admin code> SERVER=<Nextcloud URL> OUT=/out node --experimental-strip-types nctalk.ts
+//   BASE=http://localhost:8080 CODE=<managing code> SERVER=<Nextcloud URL> OUT=/out node --experimental-strip-types nctalk.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { addAccount } from './chrome.ts'

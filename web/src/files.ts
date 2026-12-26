@@ -1,7 +1,9 @@
 // Copyright The Phorepoc Authors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Files and Music on the server (internal/webui/files.go): the owner's own storage, shared by every paired device.
+// Files and Music on the server (internal/webui/files.go): the owner's own storage, for every device that may see it.
+import { watch } from 'vue'
+import { mine } from './access'
 import { apiCall, apiUpload } from './cloud'
 
 /** source: on the top folder of another service's account (Nextcloud, WebDAV, Seafile); readonly: cannot be changed from here. */
@@ -22,6 +24,8 @@ export async function uploadFiles(dir: string, list: FileList | File[]) {
 
 // the browser's own players and links cannot sign requests: a ticket opens one file for 12 hours (kept here, per path)
 const tickets = new Map<string, { url: string; at: number }>()
+// what this device may do changed: the server ended the tickets it had
+watch(() => JSON.stringify(mine.access), () => tickets.clear())
 // a renamed or deleted file (or folder) is no longer at its tickets' paths
 function forgetTickets(path: string) {
   for (const k of tickets.keys()) if (k === path || k.startsWith(path + '/')) tickets.delete(k)

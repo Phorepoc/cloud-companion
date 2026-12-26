@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // Owner sign-in by user name and password, with an authenticator app as the second step (web/test/signin.sh):
-//   BASE=http://localhost:8080 CODE=<first-owner code> ADMIN=<admin pairing code> OUT=/out node --experimental-strip-types signin.ts
+//   BASE=http://localhost:8080 CODE=<first-owner code> MANAGE=<managing code> OUT=/out node --experimental-strip-types signin.ts
 // 1. the first owner pairs with the first-owner code (the board's setup page hands over /#/pair?code=...) and is offered a user
 //    name and password; "Not now" leaves Settings, Security asking to set one
-// 2. another hand-over (an admin code in the address): the offer again; the password is set, then an authenticator app (QR code from the server)
+// 2. another hand-over (a managing code in the address): the offer again; the password is set, then an authenticator app (QR code from the server)
 // 3. a browser that is not paired: the sign-in view; a wrong password is refused; the right one asks for the app's code
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
@@ -13,9 +13,9 @@ import { createHmac } from 'node:crypto'
 
 const BASE = process.env.BASE || 'http://localhost:8080'
 const CODE = process.env.CODE || ''
-const ADMIN = process.env.ADMIN || ''
+const MANAGE = process.env.MANAGE || ''
 const OUT = process.env.OUT || '.'
-assert(CODE && ADMIN, 'CODE and ADMIN are required')
+assert(CODE && MANAGE, 'CODE and MANAGE are required')
 
 // an authenticator app: RFC 6238 (SHA-1, 30 s, 6 digits), d steps from now
 function totp(secret: string, d = 0) {
@@ -38,7 +38,7 @@ page.on('pageerror', (e) => errors.push(e.message))
 const t0 = Date.now()
 const step = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${s}`)
 const shot = (name: string) => page.screenshot({ path: `${OUT}/signin-${name}.png` })
-const online = () => page.waitForFunction(() => window.__phe && window.__phe.state.status === 'online' && window.__phe.state.admin, null, { timeout: 20000 })
+const online = () => page.waitForFunction(() => window.__phe && window.__phe.state.status === 'online' && window.__phe.mine.manage, null, { timeout: 20000 })
 async function forget() {
   await page.evaluate(() => window.__phe.forget())
   await page.goto(BASE + '/#/pair')
@@ -62,9 +62,10 @@ assert.match(await page.textContent('[data-test=twostep-settings]') ?? '', /Set 
 await shot('2-settings-no-password')
 step('"Not now": Settings, Security asks to set a password')
 
-// 2. another admin browser: the offer again, and this time the password and the app
+// 2. another browser that can manage: the offer again, and this time the password and the app
 await page.evaluate(() => window.__phe.forget())
-await page.goto(`${BASE}/#/pair?code=${ADMIN}`)
+await page.waitForURL(/#\/pair$/) // the app goes there by itself: before the address below, not after it
+await page.goto(`${BASE}/#/pair?code=${MANAGE}`)
 await page.reload() // a hand-over opens the page afresh (the pairing page was already showing after the sign-out)
 await page.waitForSelector('[data-test=code]')
 await page.fill('[data-test=name]', 'Laptop')
@@ -119,7 +120,7 @@ await page.fill('[data-test=otp]', totp(secret, 1)) // the confirmation used thi
 await page.click('[data-test=otp-go]')
 await page.waitForURL(/#\/browse/)
 await online()
-step('signed in with the password and the app\'s code, as an admin')
+step('signed in with the password and the app\'s code, as a device that can manage')
 
 assert.deepEqual(errors, [], 'no page errors')
 await browser.close()

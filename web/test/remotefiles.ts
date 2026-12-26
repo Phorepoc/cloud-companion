@@ -5,7 +5,7 @@
 // holding sea.png): Connections → Add → Files: Nextcloud → Sign in with Nextcloud opens Nextcloud, where ann logs in and grants
 // access, as a person would; the dialog then has her app password, Test passes, Add. In Files her Nextcloud is a top folder,
 // read-only (no upload or new folder, a note saying where the files are); the photo opens from it.
-//   BASE=http://localhost:8080 CODE=<admin code> SERVER=http://nextcloud OUT=/out node --experimental-strip-types remotefiles.ts
+//   BASE=http://localhost:8080 CODE=<managing code> SERVER=http://nextcloud OUT=/out node --experimental-strip-types remotefiles.ts
 import { chromium, type Page } from 'playwright'
 import assert from 'node:assert/strict'
 import { addAccount } from './chrome.ts'

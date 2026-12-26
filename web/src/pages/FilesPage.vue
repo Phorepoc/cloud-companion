@@ -9,10 +9,10 @@
     <input ref="picker" type="file" multiple hidden data-test="files-input" @change="onPick">
     <div v-if="!chrome.hosted" class="ph-head">
       <h1>Files</h1>
-      <span v-if="!readOnly" class="ph-head__acts">
+      <span v-if="!mount" class="ph-head__acts">
         <q-btn v-if="!path" flat no-caps icon="sym_o_lan" label="Use from other apps" data-test="files-dav" @click="davOpen = true" />
-        <q-btn flat no-caps icon="sym_o_create_new_folder" label="New folder" data-test="files-mkdir" @click="askFolder" />
-        <q-btn unelevated no-caps color="primary" icon="sym_o_upload" label="Upload" :loading="uploading" data-test="files-upload" @click="picker?.click()" />
+        <q-btn v-if="!readOnly" flat no-caps icon="sym_o_create_new_folder" label="New folder" data-test="files-mkdir" @click="askFolder" />
+        <q-btn v-if="!readOnly" unelevated no-caps color="primary" icon="sym_o_upload" label="Upload" :loading="uploading" data-test="files-upload" @click="picker?.click()" />
       </span>
     </div>
     <!-- the app's coloured header (as the N9 Files): the folder, and the way back up as links -->
@@ -27,7 +27,7 @@
       </nav>
     </header>
 
-    <p v-if="readOnly" class="ph-note q-mb-md" data-test="files-readonly"><q-icon name="sym_o_cloud" size="20px" aria-hidden="true" /> These files are in {{ mountName(path.split('/')[0]) }}. You can open and download them here; change them in that service.</p>
+    <p v-if="mount" class="ph-note q-mb-md" data-test="files-readonly"><q-icon name="sym_o_cloud" size="20px" aria-hidden="true" /> These files are in {{ mountName(path.split('/')[0]) }}. You can open and download them here; change them in that service.</p>
     <q-banner v-if="error" inline-actions class="ph-note is-error q-mb-md" rounded role="alert">
       <template #avatar><q-icon name="sym_o_error" aria-hidden="true" /></template>
       {{ error }}
@@ -46,15 +46,15 @@
             <span class="ph-small ph-muted"><template v-if="e.source">{{ e.source }}</template><template v-else>{{ e.dir ? 'Folder' : size(e.size) }} · {{ when(e.mod) }}</template><template v-if="sharedPaths.has(e.path)"> · Shared</template></span>
           </span>
         </button>
-        <q-btn v-if="!(e.dir && e.readonly) || state.admin" flat round dense icon="sym_o_more_vert" :aria-label="'More for ' + e.name" :data-test="'file-more-' + e.name">
+        <q-btn v-if="!e.dir || (change && !e.readonly) || mine.manage" flat round dense icon="sym_o_more_vert" :aria-label="'More for ' + e.name" :data-test="'file-more-' + e.name">
           <q-menu auto-close>
             <q-list dense style="min-width: 180px">
               <q-item v-if="!e.dir" clickable @click="download(e)"><q-item-section avatar><q-icon name="sym_o_download" /></q-item-section><q-item-section>Download</q-item-section></q-item>
-              <q-item v-if="!e.dir && !e.readonly" clickable :data-test="'file-share-' + e.name" @click="askShare(e)"><q-item-section avatar><q-icon name="sym_o_share" /></q-item-section><q-item-section>Share a link</q-item-section></q-item>
-              <q-item v-if="e.dir && state.admin" clickable :data-test="'file-photos-' + e.name" @click="togglePhotos(e)"><q-item-section avatar><q-icon name="sym_o_photo_library" /></q-item-section>
+              <q-item v-if="!e.dir && !e.readonly && change" clickable :data-test="'file-share-' + e.name" @click="askShare(e)"><q-item-section avatar><q-icon name="sym_o_share" /></q-item-section><q-item-section>Share a link</q-item-section></q-item>
+              <q-item v-if="e.dir && mine.manage" clickable :data-test="'file-photos-' + e.name" @click="togglePhotos(e)"><q-item-section avatar><q-icon name="sym_o_photo_library" /></q-item-section>
                 <q-item-section>{{ photoDirs.includes(e.path) ? 'Stop showing in Photos' : 'Show in Photos' }}</q-item-section></q-item>
-              <q-item v-if="!e.readonly" clickable :data-test="'file-rename-' + e.name" @click="askRename(e)"><q-item-section avatar><q-icon name="sym_o_edit" /></q-item-section><q-item-section>Rename</q-item-section></q-item>
-              <q-item v-if="!e.readonly" clickable class="text-negative" :data-test="'file-delete-' + e.name" @click="remove(e)"><q-item-section avatar><q-icon name="sym_o_delete" /></q-item-section><q-item-section>Delete</q-item-section></q-item>
+              <q-item v-if="!e.readonly && change" clickable :data-test="'file-rename-' + e.name" @click="askRename(e)"><q-item-section avatar><q-icon name="sym_o_edit" /></q-item-section><q-item-section>Rename</q-item-section></q-item>
+              <q-item v-if="!e.readonly && change" clickable class="text-negative" :data-test="'file-delete-' + e.name" @click="remove(e)"><q-item-section avatar><q-icon name="sym_o_delete" /></q-item-section><q-item-section>Delete</q-item-section></q-item>
             </q-list>
           </q-menu>
         </q-btn>
@@ -71,7 +71,7 @@
               <span class="ph-small ph-muted">{{ s.expires ? 'Until ' + new Date(s.expires).toLocaleDateString() : 'No end date' }}</span></span>
           </span>
           <q-btn flat dense no-caps label="Copy link" @click="copy(shareLink(s))" />
-          <q-btn flat dense no-caps color="negative" label="Stop sharing" :data-test="'unshare-' + s.path" @click="stopSharing(s)" />
+          <q-btn v-if="change" flat dense no-caps color="negative" label="Stop sharing" :data-test="'unshare-' + s.path" @click="stopSharing(s)" />
         </li>
       </ul>
     </template>
@@ -122,7 +122,7 @@ import { onResume, toast } from '../toast'
 import { latest } from '../latest'
 import { deleteFile, fileURL, iconOf, listFiles, listShares, loadTracks, makeFolder, moveFile, shareFile, shareLink, size, unshare, uploadFiles, type FileEntry, type Share } from '../files'
 import { play } from '../music'
-import { state } from '../cloud'
+import { may, mine } from '../access'
 import { photoFolders, setPhotoFolders } from '../photos'
 
 // a link can open a folder (the Browser's "Show in Files": /files?dir=Downloads)
@@ -137,7 +137,10 @@ const crumbs = computed(() => { const out: { name: string; path: string }[] = []
 // another service's folders (paths "~<account>/..."): read-only here for now
 const davOpen = ref(false)
 const davURL = location.origin + '/dav/'
-const readOnly = computed(() => path.value.startsWith('~'))
+const mount = computed(() => path.value.startsWith('~'))
+// nothing can be changed here: another service's folder, or this device may only read files
+const readOnly = computed(() => mount.value || !change.value)
+const change = computed(() => may('files', 'change'))
 const mounts = ref<Record<string, string>>({}) // "~<account>" -> its name, from the top listing
 const mountName = (top: string) => (top.startsWith('~') ? mounts.value[top] || 'another service' : top)
 const sharedPaths = computed(() => new Set(shares.value.map((s) => s.path)))
@@ -155,7 +158,7 @@ async function togglePhotos(e: FileEntry) {
 
 const folderLoad = latest()
 async function load() {
-  if (state.admin) photoFolders().then((l) => { photoDirs.value = l }).catch(() => {})
+  if (mine.manage) photoFolders().then((l) => { photoDirs.value = l }).catch(() => {})
   const t = folderLoad.take()
   loading.value = true
   error.value = ''
@@ -183,7 +186,7 @@ function onDrop(ev: DragEvent) { dropping.value = false; if (!readOnly.value && 
 async function openEntry(e: FileEntry) {
   if (e.dir) return go(e.path)
   error.value = ''
-  if (e.type?.startsWith('audio/') && !e.readonly) {
+  if (e.type?.startsWith('audio/') && !e.readonly && may('music')) {
     // play the song with the rest of its folder after it
     try {
       const all = await loadTracks()
@@ -214,8 +217,8 @@ function askFolder() { Object.assign(naming, { open: true, name: '', from: '', e
 // a read-only folder (another server's) offers nothing to change
 const chrome = useChrome(() => ({
   title: 'Files',
-  tools: readOnly.value ? [] : [
-    { icon: 'save', label: 'Upload' }, { icon: 'folder', label: 'New folder' },
+  tools: [
+    ...(readOnly.value ? [] : [{ icon: 'save', label: 'Upload' }, { icon: 'folder', label: 'New folder' }]),
     ...(path.value ? [] : [{ icon: 'globe', label: 'Use from other apps' }]),
   ],
 }))

@@ -21,7 +21,7 @@ $DC up -d phecloud >/dev/null 2>&1
 sleep 8
 docker logs phe-cloud-pk 2>&1 | tail -3 | cut -c1-200
 run() { docker run --rm --name phe-playwright --cpus 2 --memory 2g --network container:phe-cloud-pk --ipc=host -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://localhost:8080 -e CODES="$1" -e OUT=/out mcr.microsoft.com/playwright:v1.49.1-noble sh -c "npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning $2"; }
-A=$(docker exec phe-cloud-pk phecloud paircode --admin); P=$(docker exec phe-cloud-pk phecloud paircode)
+A=$(docker exec phe-cloud-pk phecloud paircode --manage); P=$(docker exec phe-cloud-pk phecloud paircode)
 echo "== chats.ts on $KIND"; run "$A,$P" chats.ts
-A=$(docker exec phe-cloud-pk phecloud paircode --admin); P1=$(docker exec phe-cloud-pk phecloud paircode); P2=$(docker exec phe-cloud-pk phecloud paircode)
+A=$(docker exec phe-cloud-pk phecloud paircode --manage); P1=$(docker exec phe-cloud-pk phecloud paircode); P2=$(docker exec phe-cloud-pk phecloud paircode)
 echo "== passkey.ts on $KIND"; run "$A,$P1,$P2" passkey.ts

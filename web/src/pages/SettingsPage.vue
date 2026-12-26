@@ -7,7 +7,7 @@
 <template>
   <q-page class="ph-settings" :style-fn="fillPage">
     <div class="ph-settings__box">
-      <XSettingsSplit :groups="groups" :owner="state.admin" :page="page" :narrow-page="!!route.params.page" @update:page="pick">
+      <XSettingsSplit :groups="groups" :owner="true" :page="page" :narrow-page="!!route.params.page" @update:page="pick">
         <template #page="{ page: id }">
           <ConnectionsPage v-if="id === 'connections'" />
           <DevicesPage v-else-if="id === 'devices'" />
@@ -32,7 +32,7 @@
 import { computed, defineAsyncComponent, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { XSettingsSplit, useChrome } from '@etesian-design/shell'
-import { state } from '../cloud'
+import { mine } from '../access'
 import { SETTINGS_GROUPS, settingsPage, settingsPageIds } from '../settingsNav'
 import DeviceSettings from '../components/settings/DeviceSettings.vue'
 import { fillPage } from '../fillPage'
@@ -52,10 +52,11 @@ const AIPage = defineAsyncComponent(() => import('./AIPage.vue'))
 
 const route = useRoute()
 const router = useRouter()
-const groups = SETTINGS_GROUPS
+const groups = computed(() => SETTINGS_GROUPS.filter((g) => !g.manage || mine.manage))
 // the classic layout follows the address; in a desktop window the route is /desktop and the page comes from settingsPage alone
 watch(() => route.params.page, (p) => { if (typeof p === 'string' && settingsPageIds.includes(p)) settingsPage.value = p }, { immediate: true })
-const page = computed(() => settingsPage.value)
+// a page this device may not open (any more) falls back to the first
+const page = computed(() => (groups.value.some((g) => g.pages.some((p) => p.id === settingsPage.value)) ? settingsPage.value : 'appearance'))
 function pick(id: string) {
   settingsPage.value = id
   if (route.path.startsWith('/settings')) router.replace('/settings/' + id)

@@ -23,7 +23,7 @@ const consoleLog: string[] = []
 page.on('console', (m) => { if (m.type() === 'error') consoleLog.push(m.text().slice(0, 300)) })
 process.on('uncaughtException', async (e) => {
   await page.screenshot({ path: `${OUT}/backups-failed.png` }).catch(() => {})
-  console.error('app state:', await page.evaluate(() => JSON.stringify({ status: window.__phe?.state.status, admin: window.__phe?.state.admin, url: location.href })).catch((x) => String(x)))
+  console.error('app state:', await page.evaluate(() => JSON.stringify({ status: window.__phe?.state.status, manage: window.__phe?.mine.manage, url: location.href })).catch((x) => String(x)))
   console.error('console:', consoleLog.slice(-6).join('\n'), 'page errors:', errors.slice(-3))
   console.error(e); process.exit(1)
 })
@@ -41,7 +41,7 @@ const settle = () => page.waitForTimeout(400)
 
 await page.goto(`${BASE}/#/pair?code=${CODE}`)
 await page.click('[data-test=pair]')
-for (let i = 0; i < 60 && !(await page.evaluate(() => window.__phe?.state.admin)); i++) await page.waitForTimeout(500)
+for (let i = 0; i < 60 && !(await page.evaluate(() => window.__phe?.mine.manage)); i++) await page.waitForTimeout(500)
 
 // off: three questions, plain words
 await page.goto(`${BASE}/#/settings/backups`)

@@ -4,7 +4,7 @@
 // Connections → Add an account → Signal against the fake signal-cli-rest-api (internal/fakes/signal) with nothing linked, as a fresh real one is: that is
 // all a test can do without a phone: "Link this device" shows the QR code from the API, Test says the number is not linked yet, and Add
 // refuses it. Linking itself is checked by hand (docs/messaging.md).
-//   BASE=http://localhost:8080 CODE=<admin code> SERVER=<signal-cli-rest-api URL> OUT=/out node --experimental-strip-types signal.ts
+//   BASE=http://localhost:8080 CODE=<managing code> SERVER=<signal-cli-rest-api URL> OUT=/out node --experimental-strip-types signal.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { addAccount } from './chrome.ts'

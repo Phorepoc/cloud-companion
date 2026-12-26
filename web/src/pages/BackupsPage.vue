@@ -7,7 +7,7 @@
 <template>
   <q-page class="ph-page ph-bk" data-test="backups">
     <h1>Backups</h1>
-    <HdStatusState v-if="!state.admin" icon="lock" title="Only admin devices can change backups" text="Open this page on an admin device." />
+    <HdStatusState v-if="!mine.manage" icon="lock" title="This device can't manage Cloud Companion" :text="HOW" />
     <HdStatusState v-else-if="available === null" state="loading" title="Connecting to the server" text="One moment…" />
     <p v-else-if="!available && unreachable" class="ph-muted" data-test="backups-unreachable">This server's system manager
       isn't answering yet. It can take a few minutes after the server starts; this page keeps trying.</p>
@@ -124,7 +124,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
 import { HdButton, HdListItem, HdRadioButton, HdStatusState, HdTextField } from '@etesian-design/vue'
-import { state, apiCall } from '../cloud'
+import { HOW, mine } from '../access'
+import { apiCall } from '../cloud'
 
 interface Dest { kind: string; uuid?: string; path?: string; url?: string; keyId?: string }
 interface Run { at: string; ok: boolean; error?: string; snapshot?: string; warning?: string }
@@ -328,9 +329,9 @@ async function rejoin() {
     if (run && !job.value) await follow(run)
   } catch { /* nothing running, or an older manager: the page works as before */ }
 }
-watch(() => state.admin, async (a) => { if (a && available.value === null) { await load(); if (available.value) rejoin() } }, { immediate: true })
+watch(() => mine.manage, async (a) => { if (a && available.value === null) { await load(); if (available.value) rejoin() } }, { immediate: true })
 // a board whose manager isn't up yet (first boot waits for the network): try again until it answers
-const retry = setInterval(() => { if (unreachable.value && state.admin) load() }, 5000)
+const retry = setInterval(() => { if (unreachable.value && mine.manage) load() }, 5000)
 onBeforeUnmount(() => clearInterval(retry))
 </script>
 

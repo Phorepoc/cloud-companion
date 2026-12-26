@@ -14,7 +14,7 @@
           <q-select v-model="folder" :options="folderOptions" emit-value map-options outlined dense label="Folder" class="col" data-test="mail-folder"
                     @update:model-value="loadList(true)" />
           <q-btn flat round icon="sym_o_refresh" aria-label="Refresh" data-test="mail-refresh" @click="refresh" />
-          <q-btn unelevated color="primary" icon="sym_o_edit" label="Write" data-test="mail-compose" @click="openCompose()" />
+          <q-btn v-if="change" unelevated color="primary" icon="sym_o_edit" label="Write" data-test="mail-compose" @click="openCompose()" />
         </div>
         <div class="ph-scroll ph-mail__list">
           <q-banner v-if="error" inline-actions class="ph-note is-error ph-mail__note" role="alert">
@@ -75,7 +75,7 @@
                 <q-btn flat dense no-caps color="primary" label="Save" :loading="saving === f.id" :aria-label="'Save ' + f.name" :data-test="'mail-file-save-' + f.name" @click="saveFile(f)" />
               </li>
             </ul>
-            <div class="ph-mail__actions">
+            <div v-if="change" class="ph-mail__actions">
               <q-btn unelevated no-caps color="primary" icon="sym_o_reply" label="Reply" data-test="mail-reply" @click="reply" />
               <q-btn outline no-caps icon="sym_o_forward" label="Forward" data-test="mail-forward" @click="forward" />
               <q-btn outline no-caps :icon="current && current.unread ? 'sym_o_drafts' : 'sym_o_mark_email_unread'" :label="current && current.unread ? 'Mark as read' : 'Mark as unread'" data-test="mail-toggle-read" @click="toggleRead" />
@@ -120,7 +120,7 @@
           </q-card-section>
           <q-card-actions align="right">
             <q-btn flat label="Cancel" :disable="sending" data-test="mail-cancel" @click="composeOpen = false" />
-            <q-btn unelevated color="primary" icon="sym_o_send" label="Send" type="submit" :loading="sending" data-test="mail-send" />
+            <q-btn unelevated color="primary" icon="sym_o_send" label="Send" type="submit" :loading="sending" :disable="!change" data-test="mail-send" />
           </q-card-actions>
         </form>
       </q-card>
@@ -130,6 +130,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { may } from '../access'
 import { hubCall, apiBlob, apiUpload, NO_HUB } from '../cloud'
 import type { HubRequest } from '../proto'
 import type { MailAccount, MailBody, MailFile, MailFolder, MailItem } from '../proto'
@@ -199,11 +200,12 @@ const folderSub = computed(() => {
   if (!f) return error.value ? 'Not available' : 'Loading'
   return f.unread ? `${f.unread} unread · ${total.value} messages` : `${total.value} message${total.value === 1 ? '' : 's'}`
 })
+const change = computed(() => may('mail', 'change'))
 const chrome = useChrome(() => ({
   title: 'Mail',
   views: folderOptions.value.length ? folderOptions.value.map((f) => f.label) : undefined,
   view: folder.value ? folderName(folder.value) : undefined,
-  tools: [{ icon: 'edit', label: 'Write' }, { icon: 'refresh', label: 'Refresh' }],
+  tools: [...(change.value ? [{ icon: 'edit', label: 'Write' }] : []), { icon: 'refresh', label: 'Refresh' }],
 }))
 chrome.on('tool', (l) => { if (l === 'Write') openCompose(); else if (l === 'Refresh') refresh() })
 chrome.on('view', (v) => { const f = folderOptions.value.find((o) => o.label === v); if (f && f.value !== folder.value) { folder.value = f.value; loadList(true) } })

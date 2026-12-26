@@ -13,7 +13,7 @@
       <q-card-actions align="right">
         <q-btn flat label="Not now" data-test="sent-dismiss" @click="done" />
         <q-btn flat label="This device's browser" type="a" :href="page.url" target="_blank" rel="noopener noreferrer" data-test="sent-native" @click="done" />
-        <q-btn unelevated color="primary" label="Open in Browser" data-test="sent-open" @click="openHere" />
+        <q-btn v-if="may('browser')" unelevated color="primary" label="Open in Browser" data-test="sent-open" @click="openHere" />
       </q-card-actions>
     </q-card>
   </q-dialog>
@@ -22,6 +22,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { may } from '../access'
 import { state } from '../cloud'
 import { openPage } from '../browserEngine'
 

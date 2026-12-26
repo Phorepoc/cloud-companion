@@ -11,7 +11,6 @@ interface PheState {
   status: 'offline' | 'connecting' | 'online'
   error: string
   dev: string
-  admin: boolean
   page: PageInfo
   layers: Layer[]
   regions: Region[]
@@ -20,7 +19,6 @@ interface PheState {
   dialogs: Dialog[]
   downloadNote: string
   deviceList: DeviceInfo[]
-  adminError: string
   tabs: TabInfo[]
   activeView: number
   sessions: SessionInfo[]
@@ -31,6 +29,8 @@ interface PheState {
 
 interface PheHook {
   state: PheState
+  /** what this device may do: `mine` in src/access.ts */
+  mine: { known: boolean; manage: boolean; access: Record<string, string> }
   api: { open(url: string): void; viewport(w: number, h: number): void }
   forget(): Promise<void>
   // hub and API calls signed with this device's key; the answer is the server's JSON

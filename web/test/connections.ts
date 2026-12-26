@@ -3,7 +3,7 @@
 //
 // Connections page: add / test / sync / remove accounts through the real UI against a CardDAV server (Radicale) and an IMAP server
 // (the go-imap in-memory server), no hub configured here (so the copy itself is covered by the Go tests).
-//   BASE=http://localhost:8080 CODE=<admin code> DAV_URL=http://host:5232/user/collection/ DAV_USER=.. DAV_PASS=.. IMAP_HOST=.. IMAP_PORT=1143 OUT=/out node --experimental-strip-types connections.ts
+//   BASE=http://localhost:8080 CODE=<managing code> DAV_URL=http://host:5232/user/collection/ DAV_USER=.. DAV_PASS=.. IMAP_HOST=.. IMAP_PORT=1143 OUT=/out node --experimental-strip-types connections.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { addAccount } from './chrome.ts'

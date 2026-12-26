@@ -4,7 +4,7 @@
 // Connections → Add an account → Matrix against the fake homeserver (internal/fakes/matrix, seeded with
 // @cc:test.local / pw-cc-123): a wrong password fails the test, the right one passes, the
 // account signs in (Connected) and shows up as a connection the Messaging rules can send to; removed, it is gone from there.
-//   BASE=http://localhost:8080 CODE=<admin code> HS=<homeserver URL> OUT=/out node --experimental-strip-types matrix.ts
+//   BASE=http://localhost:8080 CODE=<managing code> HS=<homeserver URL> OUT=/out node --experimental-strip-types matrix.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { addAccount } from './chrome.ts'

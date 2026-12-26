@@ -32,7 +32,7 @@ const shot = async (name: string) => { await page.waitForTimeout(400); await pag
 
 await page.goto(`${BASE}/#/pair?code=${CODE}`)
 await page.click('[data-test=pair]')
-for (let i = 0; i < 60 && !(await page.evaluate(() => window.__phe?.state.admin)); i++) await page.waitForTimeout(500)
+for (let i = 0; i < 60 && !(await page.evaluate(() => window.__phe?.mine.manage)); i++) await page.waitForTimeout(500)
 await page.goto(`${BASE}/#/settings/system`)
 await page.reload()
 await visible('[data-test=system-ssh]')

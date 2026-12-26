@@ -3,7 +3,7 @@
 //
 // The XMPP front, first half: two phone logins made through the real Messaging section, which shows each one's XMPP address.
 // Their passwords go to OUT/xmppfront-logins.json for the Jabber clients of xmppfront.py.
-//   BASE=http://localhost:8080 CODE=<admin code> OUT=/out node --experimental-strip-types xmppfront.ts
+//   BASE=http://localhost:8080 CODE=<managing code> OUT=/out node --experimental-strip-types xmppfront.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'

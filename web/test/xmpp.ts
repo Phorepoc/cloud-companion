@@ -4,7 +4,7 @@
 // Connections → Add an account → XMPP against the fake XMPP server (user cc@localhost, password pw-cc, internal/fakes/xmpp): a wrong password fails the
 // test, the right one passes, group chats need their service (room@conference.localhost), the account signs in (Connected) and shows up as a connection the Messaging rules can send to;
 // removed, it is gone from there.
-//   BASE=http://localhost:8080 CODE=<admin code> SERVER=<host of the XMPP server> OUT=/out node --experimental-strip-types xmpp.ts
+//   BASE=http://localhost:8080 CODE=<managing code> SERVER=<host of the XMPP server> OUT=/out node --experimental-strip-types xmpp.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { addAccount } from './chrome.ts'

@@ -3,7 +3,7 @@
 //
 // Connections → Add an account → SIP service against a SIP service (the fake Asterisk, internal/fakes/sip): a wrong password fails the test, the right one passes,
 // the account registers (Connected) and shows up as a connection the Messaging rules can send to; removed, it is gone from there.
-//   BASE=http://localhost:8080 CODE=<admin code> SECRET=<asterisk secret> OUT=/out node --experimental-strip-types sipservice.ts
+//   BASE=http://localhost:8080 CODE=<managing code> SECRET=<asterisk secret> OUT=/out node --experimental-strip-types sipservice.ts
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { addAccount } from './chrome.ts'

@@ -32,7 +32,7 @@
     </button>
     <WeatherPlaceDialog v-model="pickingPlace" />
 
-    <section aria-labelledby="ev-cal">
+    <section v-if="may('calendar')" aria-labelledby="ev-cal">
       <h2 id="ev-cal" class="ph-events__h">Calendar</h2>
       <p v-if="cal.error" class="ph-events__none">{{ cal.error }}</p>
       <template v-else>
@@ -48,7 +48,7 @@
       </template>
     </section>
 
-    <section aria-labelledby="ev-mail">
+    <section v-if="may('mail')" aria-labelledby="ev-mail">
       <h2 id="ev-mail" class="ph-events__h">Mail<span v-if="mail.unread" class="ph-events__count" data-test="events-mail-count">{{ mail.unread }} unread</span></h2>
       <p v-if="mail.error" class="ph-events__none">{{ mail.error }}</p>
       <p v-else-if="!mail.items.length" class="ph-events__none">No unread mail.</p>
@@ -59,18 +59,18 @@
       </button>
     </section>
 
-    <section aria-labelledby="ev-feeds">
+    <section v-if="may('feeds')" aria-labelledby="ev-feeds">
       <h2 id="ev-feeds" class="ph-events__h">Feeds
-        <q-btn v-if="state.admin" flat dense no-caps size="sm" color="white" :label="editingFeeds ? 'Done' : 'Edit'" data-test="events-feeds-edit" @click="editingFeeds = !editingFeeds" /></h2>
+        <q-btn v-if="may('feeds', 'change')" flat dense no-caps size="sm" color="white" :label="editingFeeds ? 'Done' : 'Edit'" data-test="events-feeds-edit" @click="editingFeeds = !editingFeeds" /></h2>
       <p v-if="feedsError" class="ph-events__none">Could not load: {{ feedsError }}</p>
-      <p v-else-if="!feedList.length" class="ph-events__none">{{ state.admin ? 'Paste a feed address below to add one.' : 'No feeds yet. The owner adds them here.' }}</p>
+      <p v-else-if="!feedList.length" class="ph-events__none">{{ may('feeds', 'change') ? 'Paste a feed address below to add one.' : 'No feeds yet.' }}</p>
       <button v-for="p in posts.slice(0, 6)" :key="p.link + p.title" type="button" class="ph-events__row" data-test="events-feed" @click="showPost(p); emit('open', 'feeds')">
         <span class="ph-events__rss" aria-hidden="true"><q-icon name="sym_o_rss_feed" size="20px" /></span>
         <span class="ph-events__main"><span class="ph-events__title">{{ p.title || '(no title)' }}</span>
           <span class="ph-events__meta">{{ p.feed }}</span></span>
         <span v-if="postTs(p)" class="ph-events__when">{{ ago(postTs(p)) }}</span>
       </button>
-      <template v-if="state.admin && (editingFeeds || !feedList.length)">
+      <template v-if="may('feeds', 'change') && (editingFeeds || !feedList.length)">
         <div v-for="f in feedList" :key="f.url" class="ph-events__feed">
           <span class="ph-events__main"><span class="ph-events__title">{{ f.title || f.url }}</span>
             <span class="ph-events__meta">{{ feedErrors[f.url] ? 'Not read: ' + feedErrors[f.url] : f.url }}</span></span>
@@ -84,7 +84,7 @@
       </template>
     </section>
 
-    <section aria-labelledby="ev-chats">
+    <section v-if="may('sms')" aria-labelledby="ev-chats">
       <h2 id="ev-chats" class="ph-events__h">Chats</h2>
       <p v-if="chats.error" class="ph-events__none">{{ chats.error }}</p>
       <p v-else-if="!chats.items.length" class="ph-events__none">No messages yet.</p>
@@ -108,7 +108,7 @@ import SectionTile from '../components/SectionTile.vue'
 import WeatherPlaceDialog from './WeatherPlaceDialog.vue'
 import { forecast, noPlace, weatherError, loadWeather, weatherIcon } from './weather'
 import { feedList, posts, feedErrors, feedsError, loadFeeds, addFeed, removeFeed, showPost, postTs } from './feeds'
-import { state } from '../cloud'
+import { may, mine } from '../access'
 
 const props = defineProps({ now: { type: Date, required: true }, /** inside the Overview: fills its column, no shadow */ embedded: { type: Boolean, default: false } })
 const emit = defineEmits(['open', 'close', 'unread'])
@@ -139,16 +139,18 @@ const monthDays = computed(() => {
   })
 })
 async function loadMonth() {
+  if (!may('calendar')) { monthEvents.value = []; return }
   try { monthEvents.value = await loadEvents(gridStart.value, 42) } catch { monthEvents.value = [] }
 }
 function shiftMonth(n: number) { shown.value = new Date(shown.value.getFullYear(), shown.value.getMonth() + n, 1); loadMonth() }
 async function pick(d: Date) {
   picked.value = ymd(d) === ymd(props.now) ? null : d
+  if (!may('calendar')) return
   try { cal.items = await loadEvents(picked.value || props.now); cal.error = '' } catch (e) { cal.error = quiet(e as Error, 'The calendar') }
 }
 watch(monthOpen, (o) => { if (o) loadMonth() })
 
-// feeds: the owner adds and removes them here (Plasma: paste an address to add one)
+// feeds: the person adds and removes them here (Plasma: paste an address to add one)
 const editingFeeds = ref(false), newFeed = ref(''), adding = ref(false), feedFail = ref('')
 const fail = (e: Error) => { feedFail.value = e.message }
 async function add() {
@@ -165,16 +167,17 @@ const ago = (ts: number) => agoAt(props.now, ts)
 async function load() {
   loading.value = true
   await Promise.all([
-    loadEvents(props.now).then((ev) => { cal.items = ev; cal.error = '' }, (e) => { cal.error = quiet(e, 'The calendar') }),
-    loadUnread().then((m) => { mail.unread = m.unread; mail.items = m.items; mail.error = '' }, (e) => { mail.error = quiet(e, 'Mail'); mail.unread = 0; mail.items = [] }),
-    loadChats().then((c) => { chats.items = c; chats.error = '' }, (e) => { chats.error = quiet(e, 'Chats') }),
+    may('calendar') && loadEvents(props.now).then((ev) => { cal.items = ev; cal.error = '' }, (e) => { cal.error = quiet(e, 'The calendar') }),
+    may('mail') && loadUnread().then((m) => { mail.unread = m.unread; mail.items = m.items; mail.error = '' }, (e) => { mail.error = quiet(e, 'Mail'); mail.unread = 0; mail.items = [] }),
+    may('sms') && loadChats().then((c) => { chats.items = c; chats.error = '' }, (e) => { chats.error = quiet(e, 'Chats') }),
     loadWeather(), loadFeeds(),
   ])
-  emit('unread', mail.unread)
+  emit('unread', may('mail') ? mail.unread : 0)
   loading.value = false
 }
 function go(id: string) { emit('open', id) }
 onMounted(load)
+watch(() => JSON.stringify(mine.access), load) // turned on or off while the panel is open
 </script>
 
 <style scoped>

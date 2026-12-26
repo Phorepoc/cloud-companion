@@ -10,7 +10,7 @@
             <template #append><q-icon name="sym_o_search" aria-hidden="true" /></template>
           </q-input>
           <!-- with a header (the classic bar, a desktop window) New contact is there -->
-          <q-btn v-if="!chrome.hosted" unelevated color="primary" icon="sym_o_add" aria-label="New contact" data-test="contact-new" @click="openNew" />
+          <q-btn v-if="!chrome.hosted && change" unelevated color="primary" icon="sym_o_add" aria-label="New contact" data-test="contact-new" @click="openNew" />
         </div>
         <div class="ph-contacts__wrap">
         <div ref="listEl" class="ph-scroll ph-contacts__list" :class="{ 'has-fast': fast }" @scroll.passive="onScroll">
@@ -21,8 +21,8 @@
           </q-banner>
           <HdStatusState v-if="loading && !contacts.length" state="loading" title="Loading contacts" text="This takes a moment." />
           <HdStatusState v-else-if="!loading && !contacts.length && !error" icon="person" title="No contacts yet"
-                      text="Add your first contact. It will be available on every device that syncs with your hub.">
-            <q-btn outline no-caps color="primary" label="New contact" @click="openNew" />
+                      :text="change ? 'Add your first contact. It will be available on every device that syncs with your hub.' : ''">
+            <q-btn v-if="change" outline no-caps color="primary" label="New contact" @click="openNew" />
           </HdStatusState>
           <p v-else-if="contacts.length && !shown.length" class="ph-contacts__none" data-test="contacts-none">No contact matches "{{ filter }}".</p>
 
@@ -58,8 +58,8 @@
             <div class="ph-contacts__acts">
               <q-btn v-if="current.phones && current.phones.length" unelevated no-caps color="positive" icon="sym_o_call" label="Call" :href="'tel:' + current.phones[0].value" />
               <q-btn v-if="current.emails && current.emails.length" unelevated no-caps color="primary" icon="sym_o_mail" label="Email" :href="'mailto:' + current.emails[0].value" />
-              <q-btn outline no-caps icon="sym_o_edit" label="Edit" data-test="contact-edit" @click="openEdit(current)" />
-              <q-btn flat round icon="sym_o_delete" aria-label="Delete" data-test="contact-delete" @click="remove(current)" />
+              <q-btn v-if="change" outline no-caps icon="sym_o_edit" label="Edit" data-test="contact-edit" @click="openEdit(current)" />
+              <q-btn v-if="change" flat round icon="sym_o_delete" aria-label="Delete" data-test="contact-delete" @click="remove(current)" />
             </div>
           </div>
           <template v-if="current.phones && current.phones.length">
@@ -105,7 +105,7 @@
           </q-card-section>
           <q-card-actions align="right">
             <q-btn flat label="Cancel" :disable="saving" data-test="contact-cancel" @click="editOpen = false" />
-            <q-btn unelevated color="primary" label="Save" type="submit" :loading="saving" data-test="contact-save" />
+            <q-btn unelevated color="primary" label="Save" type="submit" :loading="saving" :disable="!change" data-test="contact-save" />
           </q-card-actions>
         </form>
       </q-card>
@@ -115,6 +115,7 @@
 
 <script setup lang="ts">
 import { ref, computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { may } from '../access'
 import { hubCall, NO_HUB } from '../cloud'
 import type { Contact, Labeled } from '../proto'
 
@@ -190,7 +191,8 @@ function friendly(m: string) {
 const openView = (c: Contact) => { current.value = c; viewOpen.value = true }
 function openNew() { form.value = blank(); formError.value = ''; editOpen.value = true }
 
-const chrome = useChrome(() => ({ title: 'Contacts', tools: [{ icon: 'add', label: 'New contact' }, { icon: 'search', label: 'Search' }, { icon: 'refresh', label: 'Refresh' }] }))
+const change = computed(() => may('contacts', 'change'))
+const chrome = useChrome(() => ({ title: 'Contacts', tools: [...(change.value ? [{ icon: 'add', label: 'New contact' }] : []), { icon: 'search', label: 'Search' }, { icon: 'refresh', label: 'Refresh' }] }))
 chrome.on('tool', (l) => {
   if (l === 'New contact') openNew()
   else if (l === 'Refresh') load()

@@ -21,7 +21,7 @@ const [UP_HOST, UP_PORT] = (process.env.UPSTREAM || 'phecloud:8080').split(':')
 const CODE = process.env.CODE
 const OUT = process.env.OUT || '.'
 const BASE = 'http://localhost:8080'
-assert(CODE, 'CODE (a pairing code from `phecloud paircode --admin`) is required')
+assert(CODE, 'CODE (a pairing code from `phecloud paircode --manage`) is required')
 const t0 = Date.now()
 const step = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${s}`)
 

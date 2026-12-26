@@ -3,7 +3,7 @@
 //
 // "Sign in with Google" on the Connections page against a fake OAuth provider (started here on 127.0.0.1:9099): the provider button appears only because the
 // server is configured, the browser is redirected to the provider, comes back to /phe/oauth/callback, and the new accounts show up.
-//   BASE=http://localhost:8080 CODE=<admin code> OUT=/out node --experimental-strip-types oauth.ts
+//   BASE=http://localhost:8080 CODE=<managing code> OUT=/out node --experimental-strip-types oauth.ts
 import http from 'node:http'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'

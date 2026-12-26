@@ -22,6 +22,7 @@
             <div class="ph-muted ph-small">{{ kindText(a.kind, a.provider) }} · {{ a.last_sync ? 'last sync ' + ago(a.last_sync) : 'not synced yet' }}</div>
             <div v-if="a.last_error" class="ph-error ph-small" role="alert">{{ a.last_error }}</div>
           </div>
+          <q-select v-if="a.writes" :model-value="a.access" :options="ACCESS" emit-value map-options outlined dense options-dense class="ph-acc__access" :aria-label="'Access to ' + a.name" data-test="account-access" @update:model-value="(v: 'read' | 'change') => setAccess(a, v)" />
           <q-btn flat round icon="sym_o_sync" :aria-label="'Sync ' + a.name" :loading="syncing === a.id" data-test="account-sync" @click="sync(a)" />
           <q-btn flat round color="negative" icon="sym_o_delete" :aria-label="'Remove ' + a.name" data-test="account-remove" @click="askRemove = a" />
         </li>
@@ -257,6 +258,7 @@ import { HdThumbnail } from '@etesian-design/vue'
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiCall } from '../cloud'
+import { LEVEL_NAMES } from '../access'
 import RoutingSection from '../components/RoutingSection.vue'
 import type { CheckResult, ConnAccount, DevMergePreview, DupSuggestion, OAuthProvider } from '../proto'
 
@@ -305,6 +307,12 @@ function ago(t: number) {
 
 async function load() {
   try { const j = await apiCall('GET', '/phe/connections'); accounts.value = j.accounts; hubOn.value = j.hub } catch (e) { error.value = (e as Error).message }
+}
+// what Cloud Companion may do on the account itself: read only sends nothing through it and changes nothing on it
+const ACCESS = (['read', 'change'] as const).map((value) => ({ value, label: LEVEL_NAMES[value] }))
+async function setAccess(a: ConnAccount, v: 'read' | 'change') {
+  error.value = ''
+  try { await apiCall('PUT', '/phe/connections/' + encodeURIComponent(a.id) + '/access', { access: v }); a.access = v } catch (e) { error.value = (e as Error).message }
 }
 function openAdd() { Object.assign(f, blank()); qr.value = ''; tgReset(); ncReset(); testResult.value = null; adding.value = true }
 
@@ -459,6 +467,7 @@ watch(adding, (open) => { if (!open) { tgReset(); ncReset() } }) // a closed dia
 </script>
 
 <style scoped>
+.ph-acc__access { width: 200px; }
 .ph-section { margin-top: var(--ph-s4); display: flex; flex-direction: column; gap: var(--ph-s3); }
 .ph-section p { margin: 0; }
 .ph-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ph-s3); flex-wrap: wrap; }

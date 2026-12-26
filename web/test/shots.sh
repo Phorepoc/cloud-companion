@@ -16,7 +16,7 @@ trap 'docker compose down >/dev/null 2>&1' EXIT
 sleep 6
 NET=$(docker inspect phe-cloud --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}')
 CODES=""
-for i in 1 2 3 4; do CODES="$CODES$(docker exec phe-cloud phecloud paircode --admin 2>/dev/null),"; done
+for i in 1 2 3 4; do CODES="$CODES$(docker exec phe-cloud phecloud paircode --manage 2>/dev/null),"; done
 docker run --rm --name phe-playwright --cpus 2 --memory 2g --network "$NET" --ipc=host \
     -v "$ROOT/web/test":/t -v "$OUT":/out -w /t -e HOME=/tmp -e BASE=http://phecloud:8080 -e CODES="${CODES%,}" -e OUT=/out -e ROUTES="$ROUTES" \
     mcr.microsoft.com/playwright:v1.49.1-noble sh -c 'npm install --no-audit --no-fund --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning shots.ts'
