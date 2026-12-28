@@ -53,8 +53,8 @@ abstract class Screen : Activity(), Session.Listener {
         return true
     }
 
-    /** Builds the page: [header], the offline strip, then [content]; [bottom] is the view that keeps clear of the navigation bar and the keyboard. */
-    protected fun page(header: Ui.Header, content: View, bottom: View = content) {
+    /** Builds the page: [header], the offline strip, then [content]; [bottom] is the view that keeps clear of the navigation bar and the keyboard, a [bar] or the page itself. */
+    protected fun page(header: Ui.Header, content: View, bottom: View = content, bar: Boolean = false) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.WINDOW)
@@ -76,7 +76,7 @@ abstract class Screen : Activity(), Session.Listener {
         offlineText = t
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
-        Ui.setupWindow(this, root, header.view, bottom)
+        Ui.setupWindow(this, root, header.view, bottom, bar)
     }
 
     // A server at home that cannot be reached may be Android keeping the app off the local network (the user took the

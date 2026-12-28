@@ -165,7 +165,7 @@ class ThreadActivity : Screen() {
         only(readOnly) { session.access.known && !mayWrite }
         val foot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = EtesianToolbar.barBackground(this@ThreadActivity, false); addView(bar); addView(readOnly) }
         box.addView(foot)
-        page(header, box, foot)
+        page(header, box, foot, bar = true)
         renderHead()
     }
 

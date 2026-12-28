@@ -16,8 +16,10 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
@@ -32,6 +34,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.PathParser
 import com.bompotis.cloudcompanion.R
+import com.bompotis.etesian.toolbar.EtesianToolbar
 
 /** The N9 palette and the small view helpers every screen uses, as the other Etesian apps for Android have them. */
 object Ui {
@@ -312,9 +315,11 @@ object Ui {
 
     /**
      * Edge to edge: the header grows under the status bar (white icons on its colour), [bottom] gets the navigation
-     * bar's and the keyboard's inset.
+     * bar's and the keyboard's inset. When [bottom] is a [bar] of the page's own, it ends over the line of Android's
+     * gestures and that strip is black; with navigation buttons it goes on under them, and on an Etesian phone the
+     * system's toolbar is there.
      */
-    fun setupWindow(activity: Activity, root: View, header: View, bottom: View) {
+    fun setupWindow(activity: Activity, root: View, header: View, bottom: View, bar: Boolean = false) {
         activity.window.setDecorFitsSystemWindows(false)
         activity.window.insetsController?.setSystemBarsAppearance(
             WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
@@ -322,9 +327,19 @@ object Ui {
         )
         val hTop = header.paddingTop
         val bBottom = bottom.paddingBottom
+        val face = bottom.background
+        val ownBar = bar && !EtesianToolbar.isAvailable(activity)
         root.setOnApplyWindowInsetsListener { _, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
             header.setPadding(header.paddingLeft, hTop + bars.top, header.paddingRight, header.paddingBottom)
+            // Navigation buttons take taps; the gesture line does not.
+            val line = ownBar && insets.getInsets(WindowInsets.Type.navigationBars()).bottom > 0 &&
+                insets.getInsets(WindowInsets.Type.tappableElement()).bottom == 0
+            if (ownBar) {
+                bottom.background = if (!line) face else LayerDrawable(arrayOf(ColorDrawable(Color.BLACK), face)).apply { setLayerInsetBottom(1, bars.bottom) }
+                val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                activity.window.insetsController?.setSystemBarsAppearance(if (line && bottom.visibility == View.VISIBLE) 0 else light, light)
+            }
             bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, bBottom + bars.bottom)
             root.setPadding(bars.left, 0, bars.right, 0)
             insets

@@ -122,7 +122,7 @@ class MusicActivity : Screen() {
         }
         box.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         box.addView(nowBar(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        page(header, box, bar)
+        page(header, box, bar, bar = true)
         render()
     }
 
