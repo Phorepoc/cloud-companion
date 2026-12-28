@@ -203,6 +203,21 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # The documented install command takes install.sh from the newest release, so every release has it. When the board
+  # files changed, the job below puts it there with them.
+  installer:
+    needs: [release, board-changed]
+    if: needs.board-changed.outputs.changed == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "v${{ needs.release.outputs.version }}" deploy/board/install.sh --clobber
+
   board:
     needs: [release, board-changed]
     if: needs.board-changed.outputs.changed == 'true'
