@@ -64,7 +64,7 @@ class HomeActivity : Screen() {
     }
 
     // "Stay connected" and its notifications: this app's own setting, said with how it is set
-    private fun notifications() = NotificationsActivity.SECTION.let {
+    private fun notifications() = Sections.notifications.let {
         Section(it.id, getString(R.string.notifications), it.glyph, it.color, getString(if (CloudApp.get(this).push.on) R.string.stays_connected else R.string.connected_while_open))
     }
 

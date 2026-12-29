@@ -50,6 +50,10 @@ class RulesTest {
         // until the server has said it, the server's pages wait and nothing else is taken away
         assertEquals(plain + "android", Sections.available(Access.UNKNOWN, ServerHas()).map { it.id })
         assertTrue(Sections.built.all { id -> Sections.all.any { it.id == id } })
+        // a page closes when this device has none of what it needs: every need is a kind there is, and the app's own page has none
+        val kinds = Access.KINDS.map { it.id } + Access.MANAGE
+        assertEquals(emptyList<String>(), (Sections.all + Sections.notifications).flatMap { it.needs }.filter { it !in kinds })
+        assertTrue(Sections.notifications.needs.isEmpty())
     }
 
     private val layers = Fixtures.frame("layers").maps("list").map(Layer::of)   // fixed 0..48, sticky at 300 (top 0), scroll box at 600

@@ -34,6 +34,9 @@ object Sections {
         Section("catalogue", "Catalogue", "bag", 0xFF1C51AF.toInt(), "Apps and services", needs = MANAGE),
     )
 
+    /** This app's own page: it is about the phone, so no list of the server closes it. */
+    val notifications = Section("notifications", "Notifications", "settings", 0xFF0B5CAD.toInt(), needs = emptyList())
+
     /** The sections whose own screen this app has; the others say "Not in the app yet". */
     val built = setOf("browse", "chats", "contacts", "files", "photos", "calendar", "feeds", "devices", "mail", "music", "activity", "system", "updates", "backups", "features", "services", "ai", "connections", "catalogue")
 

@@ -17,7 +17,7 @@ import com.bompotis.cloudcompanion.Notifier
 import com.bompotis.cloudcompanion.R
 import com.bompotis.cloudcompanion.api.News
 import com.bompotis.cloudcompanion.api.Reach
-import com.bompotis.cloudcompanion.api.Section
+import com.bompotis.cloudcompanion.api.Sections
 import com.bompotis.cloudcompanion.api.Session
 
 /**
@@ -26,7 +26,7 @@ import com.bompotis.cloudcompanion.api.Session
  * the phone's own switch for each, and says whether the connection lives through the phone's standby. Android's leave
  * for notifications and for standby is asked for when the switch is turned on, not before.
  */
-class NotificationsActivity : ServerScreen(SECTION) {
+class NotificationsActivity : ServerScreen(Sections.notifications) {
     private val push get() = CloudApp.get(this).push
     private var drawn = false
 
@@ -163,7 +163,6 @@ class NotificationsActivity : ServerScreen(SECTION) {
     }
 
     companion object {
-        val SECTION = Section("notifications", "Notifications", "settings", 0xFF0B5CAD.toInt())
         private const val ASK_NOTIFICATIONS = 2
     }
 }
