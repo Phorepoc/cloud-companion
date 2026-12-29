@@ -7,7 +7,7 @@ okhttp = "4.12.0"
 junit = "4.13.2"
 json = "20240303"
 # Etesian's shared UI libraries (github.com/Etesian-design/android-ui)
-etesianUi = "0.1.0"
+etesianUi = "0.5.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -17,6 +17,7 @@ okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhtt
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 okhttp-tls = { group = "com.squareup.okhttp3", name = "okhttp-tls", version.ref = "okhttp" }
 etesian-ui-toolbar = { group = "com.bompotis.etesian", name = "ui-toolbar", version.ref = "etesianUi" }
+etesian-ui-controls = { group = "com.bompotis.etesian", name = "ui-controls", version.ref = "etesianUi" }
 etesian-ui-fastscroll = { group = "com.bompotis.etesian", name = "ui-fastscroll", version.ref = "etesianUi" }
 json = { group = "org.json", name = "json", version.ref = "json" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

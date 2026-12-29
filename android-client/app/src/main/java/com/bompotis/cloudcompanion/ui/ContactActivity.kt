@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion.ui
 
+import android.graphics.Color
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -51,10 +52,10 @@ class ContactActivity : Screen() {
         hero.addView(Ui.text(this, 34f, Ui.TEXT, Ui.light).apply { text = name; gravity = Gravity.CENTER; setPadding(0, d(14), 0, 0) })
         if (org.isNotEmpty()) hero.addView(Ui.text(this, 16f, Ui.SECONDARY).apply { text = org; gravity = Gravity.CENTER })
         val acts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, d(16), 0, 0) }
-        fun act(label: Int, bg: Int, uri: String, action: String) = acts.addView(Ui.button(this, getString(label), bg).apply { setOnClickListener { open(action, uri) } },
+        fun act(label: Int, look: Ui.Look, uri: String, action: String) = acts.addView(Ui.button(this, getString(label), look).apply { setOnClickListener { open(action, uri) } },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(d(5), 0, d(5), 0) })
-        phones.firstOrNull()?.let { act(R.string.call, R.drawable.btn_green, "tel:" + it.value, Intent.ACTION_DIAL) }
-        emails.firstOrNull()?.let { act(R.string.email, R.drawable.btn_blue, "mailto:" + it.value, Intent.ACTION_SENDTO) }
+        phones.firstOrNull()?.let { act(R.string.call, Ui.Look.GREEN, "tel:" + it.value, Intent.ACTION_DIAL) }
+        emails.firstOrNull()?.let { act(R.string.email, Ui.Look.BLUE, "mailto:" + it.value, Intent.ACTION_SENDTO) }
         if (acts.childCount > 0) hero.addView(acts)
         body.addView(hero)
 
@@ -182,7 +183,7 @@ class ContactEditActivity : Screen() {
         choiceBox.addView(choiceText)
         mine = Ui.button(this, "").apply { setOnClickListener { keepMine() } }
         choiceBox.addView(mine, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(12) })
-        theirs = Ui.button(this, "", R.drawable.btn_grey).apply { setOnClickListener { takeTheirs() } }
+        theirs = Ui.button(this, "", Ui.Look.GREY).apply { setOnClickListener { takeTheirs() } }
         choiceBox.addView(theirs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(10) })
         col.addView(choiceBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(16) })
         val scroll = ScrollView(this).apply { addView(col); clipToPadding = false }
@@ -212,7 +213,7 @@ class ContactEditActivity : Screen() {
         }
         val l = Line(entry, field, entry.type)
         val type = Ui.text(this, 16f).apply {
-            setBackgroundResource(R.drawable.search_bg)
+            background = Ui.Box(context, Color.WHITE, stroke = 0xFFBDBDBD.toInt())
             setPadding(d(12), d(10), d(12), d(10))
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true

@@ -3,7 +3,6 @@
 package com.bompotis.cloudcompanion.ui
 
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -95,7 +94,7 @@ class ContactsActivity : Screen() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            background = GradientDrawable().apply { setColor(0xFF2B2B2B.toInt()); cornerRadius = d(8).toFloat() }
+            background = Ui.Box(this@ContactsActivity, 0xFF2B2B2B.toInt())
             setPadding(d(16), d(6), d(8), d(6))
         }
         undoBar.addView(Ui.text(this, 15f, Color.WHITE).apply { setText(R.string.contact_deleted) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

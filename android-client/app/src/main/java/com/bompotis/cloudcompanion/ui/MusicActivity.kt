@@ -204,7 +204,7 @@ class MusicActivity : Screen() {
         for (t in tabViews) {
             val on = t.tag == tab
             t.setTextColor(if (on) Color.WHITE else Ui.TEXT)
-            t.background = GradientDrawable().apply { setColor(if (on) COLOR else 0x14000000); cornerRadius = Ui.dp(this@MusicActivity, 8).toFloat() }
+            t.background = Ui.Box(this@MusicActivity, if (on) COLOR else 0x14000000)
         }
         cells = when {
             a != null -> listOf(Head(a)) + a.tracks
@@ -380,7 +380,7 @@ class MusicActivity : Screen() {
                     val strip = LinearLayout(context).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        background = GradientDrawable().apply { setColor(0xFFC8008C.toInt()); cornerRadius = d(4).toFloat() }
+                        background = Ui.Box(this@MusicActivity, 0xFFC8008C.toInt())
                         setPadding(d(8), d(2), d(10), d(2))
                     }
                     strip.addView(ImageView(context).apply { setImageDrawable(Icons.drawable("play", Color.WHITE)) }, LinearLayout.LayoutParams(d(14), d(14)).apply { marginEnd = d(6) })

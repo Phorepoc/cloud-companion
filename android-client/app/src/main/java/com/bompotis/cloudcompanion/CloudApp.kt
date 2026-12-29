@@ -45,6 +45,8 @@ class CloudApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Switches, check boxes, sliders and dialog buttons as in the other Etesian apps.
+        com.bompotis.etesian.controls.EtesianControls.install(this, 0xFF1885DE.toInt())
         // the session itself asks whether the connection is still there (Session, keeping the connection)
         val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
         val store = PushStore(this)

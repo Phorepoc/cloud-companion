@@ -41,6 +41,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.etesian.ui.toolbar)
+    implementation(libs.etesian.ui.controls)
     implementation(libs.etesian.ui.fastscroll)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)

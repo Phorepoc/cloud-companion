@@ -19,7 +19,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bompotis.cloudcompanion.R
 import android.app.AlertDialog
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import com.bompotis.cloudcompanion.api.ChatList
 import com.bompotis.cloudcompanion.api.Event
 import com.bompotis.cloudcompanion.api.Talk
@@ -195,7 +194,7 @@ class ChatsActivity : Screen() {
                 minHeight = d(27)
                 includeFontPadding = false
                 setPadding(d(7), 0, d(7), 0)
-                background = GradientDrawable().apply { setColor(UNREAD); cornerRadius = d(14).toFloat() }
+                background = Ui.Box(this@ChatsActivity, UNREAD)
             }
             val middle = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             middle.addView(sub, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

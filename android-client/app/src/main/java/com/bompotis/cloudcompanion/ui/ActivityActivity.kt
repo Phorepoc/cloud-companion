@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -78,7 +77,7 @@ class ActivityActivity : Screen() {
         head.addView(problem, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = d(8) })
         fun card(title: Int, fill: LinearLayout.() -> Unit) = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = d(10).toFloat() }
+            background = Ui.Box(this@ActivityActivity, Color.WHITE, corner = 16)
             setPadding(d(14), d(12), d(14), d(12))
             addView(Ui.text(this@ActivityActivity, 16f, Ui.TEXT, Ui.bold).apply { setText(title) })
             fill()
@@ -181,7 +180,7 @@ class ActivityActivity : Screen() {
         for (t in sorts) {
             val on = t.tag == sort
             t.setTextColor(if (on) Color.WHITE else Ui.TEXT)
-            t.background = GradientDrawable().apply { setColor(if (on) COLOR else 0x14000000); cornerRadius = Ui.dp(this@ActivityActivity, 8).toFloat() }
+            t.background = Ui.Box(this@ActivityActivity, if (on) COLOR else 0x14000000)
         }
         adapter.notifyDataSetChanged()
     }

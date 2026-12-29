@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion.ui
 
+import android.graphics.Color
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
@@ -158,7 +159,7 @@ class ConnectActivity : Activity() {
             gravity = Gravity.CENTER
             letterSpacing = 0.04f
             setTextIsSelectable(true)
-            setBackgroundResource(R.drawable.search_bg)
+            background = Ui.Box(context, Color.WHITE, stroke = 0xFFBDBDBD.toInt())
             setPadding(d(12), d(16), d(12), d(16))
         }
         newCodeStep.addView(gap(newCode, 16))

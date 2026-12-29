@@ -7,7 +7,6 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.view.Gravity
@@ -167,7 +166,7 @@ class CalendarActivity : Screen() {
         header.title.text = MONTH.format(month.atDay(1))
         for ((t, on) in listOf(monthTab to !agenda, agendaTab to agenda)) {
             t.setTextColor(if (on) Color.WHITE else Ui.TEXT)
-            t.background = GradientDrawable().apply { setColor(if (on) COLOR else 0x14000000); cornerRadius = Ui.dp(this@CalendarActivity, 8).toFloat() }
+            t.background = Ui.Box(this@CalendarActivity, if (on) COLOR else 0x14000000)
         }
         val out = ArrayList<Item>()
         val today = LocalDate.now()

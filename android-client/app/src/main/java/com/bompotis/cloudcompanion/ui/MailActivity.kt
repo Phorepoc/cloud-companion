@@ -5,7 +5,6 @@ package com.bompotis.cloudcompanion.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.text.SpannableStringBuilder
@@ -129,7 +128,7 @@ class MailActivity : Screen() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            background = GradientDrawable().apply { setColor(0xFF2B2B2B.toInt()); cornerRadius = d(8).toFloat() }
+            background = Ui.Box(this@MailActivity, 0xFF2B2B2B.toInt())
             setPadding(d(16), d(6), d(8), d(6))
         }
         undoText = Ui.text(this, 15f, Color.WHITE)

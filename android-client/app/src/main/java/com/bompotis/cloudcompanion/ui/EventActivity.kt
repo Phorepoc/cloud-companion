@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bompotis.cloudcompanion.ui
 
+import android.graphics.Color
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
@@ -101,12 +102,12 @@ class EventEditActivity : Screen() {
             textSize = 16f
             setTextColor(Ui.TEXT)
             isChecked = fields.allDay
-            setPadding(d(4), d(12), 0, d(4))
+            setPadding(d(8), d(8), 0, d(8))
             setOnCheckedChangeListener { _, on -> fields = fields.copy(allDay = on); show() }
         }
         col.addView(allDay)
         fun pick(onClick: () -> Unit) = Ui.text(this, 16f).apply {
-            setBackgroundResource(R.drawable.search_bg)
+            background = Ui.Box(context, Color.WHITE, stroke = 0xFFBDBDBD.toInt())
             setPadding(d(12), d(10), d(12), d(10))
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true

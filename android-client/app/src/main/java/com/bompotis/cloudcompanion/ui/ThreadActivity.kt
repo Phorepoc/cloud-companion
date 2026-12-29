@@ -144,7 +144,7 @@ class ThreadActivity : Screen() {
             setTextColor(Color.WHITE)
             setHintTextColor(0xFF9A9A9A.toInt())
             typeface = Ui.regular
-            background = GradientDrawable().apply { setColor(0xFF222222.toInt()); cornerRadius = d(12).toFloat(); setStroke(d(1), 0x99000000.toInt()) }
+            background = Ui.Box(this@ThreadActivity, 0xFF222222.toInt(), stroke = 0x99000000.toInt())
             setPadding(d(12), d(9), d(12), d(9))
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}

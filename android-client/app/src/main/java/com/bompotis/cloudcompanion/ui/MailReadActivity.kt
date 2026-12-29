@@ -11,7 +11,6 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -129,7 +128,7 @@ class MailReadActivity : Screen() {
                 gravity = Gravity.CENTER
                 minHeight = d(36)
                 setPadding(d(14), 0, d(14), 0)
-                background = GradientDrawable().apply { setColor(if (formatted == on) MailActivity.COLOR else 0x14000000); cornerRadius = d(8).toFloat() }
+                background = Ui.Box(this@MailReadActivity, if (formatted == on) MailActivity.COLOR else 0x14000000)
                 isClickable = true
                 setOnClickListener { formatted = on; show() }
             }
@@ -159,7 +158,7 @@ class MailReadActivity : Screen() {
                 text = rendered ?: formattedText(m, 0)
                 setLinkTextColor(Ui.BLUE)
                 movementMethod = LinkMovementMethod.getInstance()
-                background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = d(10).toFloat(); setStroke(d(1), Ui.SEPARATOR) }
+                background = Ui.Box(this@MailReadActivity, Color.WHITE, corner = 16, stroke = Ui.SEPARATOR)
                 setPadding(d(14), d(12), d(14), d(12))
             } else {
                 text = m.text
@@ -362,7 +361,7 @@ class MailWriteActivity : Screen() {
                 minHeight = d(44)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(d(12), 0, d(12), 0)
-                background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = d(8).toFloat(); setStroke(d(1), Ui.SEPARATOR) }
+                background = Ui.Box(context, Color.WHITE, stroke = Ui.SEPARATOR)
                 isClickable = true
             }
             fun name(id: String) = MailStore.accounts.firstOrNull { it.id == id }?.let { "${it.name} <${it.from}>" } ?: getString(R.string.hub_address)
@@ -496,7 +495,7 @@ private fun quiet(ctx: Context, label: CharSequence, onClick: (View) -> Unit): T
     gravity = Gravity.CENTER
     minHeight = Ui.dp(ctx, 40)
     setPadding(Ui.dp(ctx, 12), 0, Ui.dp(ctx, 12), 0)
-    background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = Ui.dp(ctx, 8).toFloat(); setStroke(Ui.dp(ctx, 1), MailActivity.COLOR) }
+    background = Ui.Box(ctx, Color.TRANSPARENT, stroke = MailActivity.COLOR)
     isClickable = true
     setOnClickListener(onClick)
 }

@@ -14,5 +14,31 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:forceDarkAllowed">false</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
+        <item name="android:datePickerDialogTheme">@style/Dialog</item>
+        <item name="android:timePickerDialogTheme">@style/Dialog</item>
+        <item name="android:popupMenuStyle">@style/Menu</item>
+    </style>
+
+    <!-- Dialogs and menus have squircle corners; a date and a time are picked with wheels, as on the N9. -->
+    <style name="Dialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:fontFamily">etesian-text</item>
+        <item name="android:colorPrimary">@color/n9_blue</item>
+        <item name="android:colorAccent">@color/n9_blue</item>
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:datePickerStyle">@style/Wheels.Date</item>
+        <item name="android:timePickerStyle">@style/Wheels.Time</item>
+    </style>
+    <style name="Wheels.Date" parent="android:Widget.Material.Light.DatePicker">
+        <item name="android:datePickerMode">spinner</item>
+        <item name="android:calendarViewShown">false</item>
+        <item name="android:spinnersShown">true</item>
+    </style>
+    <style name="Wheels.Time" parent="android:Widget.Material.Light.TimePicker">
+        <item name="android:timePickerMode">spinner</item>
+    </style>
+    <style name="Menu" parent="android:Widget.Material.Light.PopupMenu">
+        <item name="android:popupBackground">@drawable/sheet</item>
     </style>
 </resources>

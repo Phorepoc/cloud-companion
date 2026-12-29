@@ -4,7 +4,6 @@ package com.bompotis.cloudcompanion.ui
 
 import android.app.AlertDialog
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -91,7 +90,7 @@ class BrowserActivity : Screen(), BrowserView.Link {
             setTextColor(Ui.TEXT)
             setHintTextColor(Ui.SECONDARY)
             typeface = Ui.regular
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = d(8).toFloat() }
+            background = Ui.Box(this@BrowserActivity, Color.WHITE)
             setPadding(d(10), d(7), d(10), d(7))
             setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_GO) { go(text.toString()); true } else false }
         }

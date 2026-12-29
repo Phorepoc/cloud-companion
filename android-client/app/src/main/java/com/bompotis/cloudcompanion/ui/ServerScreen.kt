@@ -4,7 +4,6 @@ package com.bompotis.cloudcompanion.ui
 
 import android.app.AlertDialog
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -117,7 +116,7 @@ abstract class ServerScreen(private val section: Section) : Screen() {
 
     protected fun card(fill: LinearLayout.() -> Unit): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = d(10).toFloat() }
+        background = Ui.Box(this@ServerScreen, Color.WHITE, corner = 16)
         setPadding(d(14), d(6), d(14), d(6))
         fill()
         body.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = d(10) })
@@ -172,7 +171,7 @@ abstract class ServerScreen(private val section: Section) : Screen() {
         actions.filter { it.second != null }.forEachIndexed { i, (label, action) ->
             val b = if (i == 0) Ui.button(context, label) else Ui.text(context, 15f, color).apply {
                 text = label; gravity = Gravity.CENTER; minHeight = d(40); setPadding(d(14), 0, d(14), 0)
-                background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = d(8).toFloat(); setStroke(d(1), color) }
+                background = Ui.Box(this@ServerScreen, Color.TRANSPARENT, stroke = color)
                 isClickable = true
             }
             b.isEnabled = !busy

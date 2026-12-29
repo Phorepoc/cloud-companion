@@ -4,6 +4,8 @@ package com.bompotis.cloudcompanion.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -20,8 +22,10 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.InputType
 import android.text.TextUtils
+import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -35,6 +39,7 @@ import android.widget.TextView
 import androidx.core.graphics.PathParser
 import com.bompotis.cloudcompanion.R
 import com.bompotis.etesian.toolbar.EtesianToolbar
+import org.xmlpull.v1.XmlPullParser
 
 /** The N9 palette and the small view helpers every screen uses, as the other Etesian apps for Android have them. */
 object Ui {
@@ -72,6 +77,63 @@ object Ui {
 
     fun squirclePath(size: Float, left: Float = 0f, top: Float = 0f): Path = PathParser.createPathFromPathData(SQUIRCLE).apply {
         transform(Matrix().apply { setScale(size / 100f, size / 100f); postTranslate(left, top) })
+    }
+
+    /**
+     * The shape of everything that is not an icon: a button, a field, a card. Its corners are the squircle's, [corner] dp
+     * deep and never deeper than half of it, so that a button or a badge has squircle ends.
+     */
+    class Box(density: Float, private val top: Int, private val bottom: Int, corner: Int, stroke: Int) : Drawable() {
+        constructor(ctx: Context, top: Int, bottom: Int = top, corner: Int = 20, stroke: Int = Color.TRANSPARENT) :
+            this(ctx.resources.displayMetrics.density, top, bottom, corner, stroke)
+
+        private val r = corner * density
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val edge = if (stroke == Color.TRANSPARENT) null else Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; color = stroke; strokeWidth = density
+        }
+        private val shape = Path()
+
+        override fun onBoundsChange(b: Rect) {
+            val i = (edge?.strokeWidth ?: 0f) / 2
+            val w = b.width() / 2f - i
+            val h = b.height() / 2f - i
+            val c = minOf(r, w, h).coerceAtLeast(0f)
+            shape.rewind()
+            for (k in 0 until 96) {
+                val x = kotlin.math.cos(2 * Math.PI * k / 96).toFloat()
+                val y = kotlin.math.sin(2 * Math.PI * k / 96).toFloat()
+                fun at(v: Float, half: Float) = Math.copySign(half - c + c * Math.pow(Math.abs(v).toDouble(), 2 / 2.8).toFloat(), v)
+                val px = b.exactCenterX() + at(x, w)
+                val py = b.exactCenterY() + at(y, h)
+                if (k == 0) shape.moveTo(px, py) else shape.lineTo(px, py)
+            }
+            shape.close()
+            fill.shader = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(), top, bottom, Shader.TileMode.CLAMP)
+        }
+
+        override fun draw(canvas: Canvas) {
+            canvas.drawPath(shape, fill)
+            edge?.let { canvas.drawPath(shape, it) }
+        }
+
+        override fun getOutline(outline: Outline) = outline.setPath(shape)
+        override fun setAlpha(alpha: Int) { fill.alpha = alpha; edge?.alpha = alpha }
+        override fun setColorFilter(filter: ColorFilter?) { fill.colorFilter = filter }
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
+
+    /** What stands behind a dialog or a menu (res/drawable names it, for the theme): white, with squircle corners. */
+    class Sheet : Drawable() {
+        private var box: Box? = null
+        override fun inflate(r: Resources, parser: XmlPullParser, attrs: AttributeSet, theme: Resources.Theme?) = Unit
+        private fun box() = box ?: Box(Resources.getSystem().displayMetrics.density, Color.WHITE, Color.WHITE, 24, Color.TRANSPARENT).also { box = it }
+        override fun onBoundsChange(b: Rect) { box().bounds = b }
+        override fun draw(canvas: Canvas) = box().draw(canvas)
+        override fun getOutline(outline: Outline) = box().getOutline(outline)
+        override fun setAlpha(alpha: Int) = box().setAlpha(alpha)
+        override fun setColorFilter(filter: ColorFilter?) = box().setColorFilter(filter)
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
     /**
@@ -138,15 +200,22 @@ object Ui {
 
     fun darken(color: Int, by: Float): Int = Color.rgb((Color.red(color) * (1 - by)).toInt(), (Color.green(color) * (1 - by)).toInt(), (Color.blue(color) * (1 - by)).toInt())
 
-    /** Rounded action button (blue, green and grey backgrounds). */
-    fun button(ctx: Context, label: CharSequence, background: Int = R.drawable.btn_blue): TextView = text(ctx, 15f, Color.WHITE).apply {
+    /** What an action button is for, by its colour. */
+    enum class Look(private val top: Int, private val bottom: Int) {
+        BLUE(0xFF2FBAEF.toInt(), 0xFF0091CB.toInt()), GREEN(0xFF7BBF45.toInt(), 0xFF55A32A.toInt()), GREY(0xFFC4C7C9.toInt(), 0xFFA3A7A9.toInt());
+
+        fun box(ctx: Context) = Box(ctx, top, bottom)
+    }
+
+    /** An action button with squircle ends. */
+    fun button(ctx: Context, label: CharSequence, look: Look = Look.BLUE): TextView = text(ctx, 15f, Color.WHITE).apply {
         text = label
         gravity = Gravity.CENTER
         minWidth = dp(ctx, 88)
         minHeight = dp(ctx, 40)
         setPadding(dp(ctx, 14), 0, dp(ctx, 14), 0)
         setShadowLayer(1f, 0f, -1f, 0x40000000)
-        setBackgroundResource(background)
+        this.background = RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), look.box(ctx), null)
         isClickable = true
         isFocusable = true
     }
@@ -161,7 +230,7 @@ object Ui {
         isFocusable = true
     }
 
-    /** A one-line field on the white rounded box of the other Etesian apps. */
+    /** A one-line field on the white field of the other Etesian apps. */
     fun field(ctx: Context, hint: CharSequence, type: Int = InputType.TYPE_CLASS_TEXT): EditText = EditText(ctx).apply {
         this.hint = hint
         contentDescription = hint
@@ -171,16 +240,13 @@ object Ui {
         setTextColor(TEXT)
         setHintTextColor(SECONDARY)
         typeface = regular
-        setBackgroundResource(R.drawable.search_bg)
+        background = Box(ctx, Color.WHITE, stroke = 0xFFBDBDBD.toInt())
         setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
     }
 
     /** A note across the page: what is wrong ([error]) or what to know. */
     fun banner(ctx: Context, error: Boolean = true): TextView = text(ctx, 14f, if (error) NEGATIVE else 0xFF3C4043.toInt()).apply {
-        background = GradientDrawable().apply {
-            setColor(if (error) 0xFFFDECEA.toInt() else 0xFFE4EEF7.toInt())
-            cornerRadius = dp(ctx, 8).toFloat()
-        }
+        background = Box(ctx, if (error) 0xFFFDECEA.toInt() else 0xFFE4EEF7.toInt(), corner = 14)
         setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
         setLineSpacing(0f, 1.15f)
         visibility = View.GONE
@@ -219,7 +285,7 @@ object Ui {
                 minWidth = dp(ctx, 64)
                 minHeight = dp(ctx, 40)
                 setPadding(dp(ctx, 14), 0, dp(ctx, 14), 0)
-                background = GradientDrawable().apply { setColor(0x33000000); cornerRadius = dp(ctx, 8).toFloat() }
+                background = Box(ctx, 0x33000000)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { onClick() }
