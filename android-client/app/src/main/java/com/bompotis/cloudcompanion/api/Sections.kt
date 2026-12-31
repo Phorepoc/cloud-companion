@@ -37,6 +37,9 @@ object Sections {
     /** This app's own page: it is about the phone, so no list of the server closes it. */
     val notifications = Section("notifications", "Notifications", "settings", 0xFF0B5CAD.toInt(), needs = emptyList())
 
+    /** Also about the phone; its backup lies on the server, which says with "phonebackup" that it can keep one. */
+    val phoneBackup = Section("phonebackup", "Back up this phone", "save", 0xFF0B7A75.toInt(), needs = emptyList())
+
     /** The sections whose own screen this app has; the others say "Not in the app yet". */
     val built = setOf("browse", "chats", "contacts", "files", "photos", "calendar", "feeds", "devices", "mail", "music", "activity", "system", "updates", "backups", "features", "services", "ai", "connections", "catalogue")
 

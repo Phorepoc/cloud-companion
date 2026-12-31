@@ -71,6 +71,7 @@
         <activity android:name=".ui.ServicesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.FeaturesActivity" android:exported="false" />
         <activity android:name=".ui.BackupsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.PhoneBackupActivity" android:exported="false" />
         <activity android:name=".ui.MusicActivity" android:exported="false" android:launchMode="singleTop" />
         <service android:name=".MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <activity android:name=".ui.NotificationsActivity" android:exported="false" />

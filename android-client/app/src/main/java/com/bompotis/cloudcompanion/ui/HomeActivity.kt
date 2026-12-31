@@ -59,7 +59,8 @@ class HomeActivity : Screen() {
         val first = parts.filter { it.subtitle.isEmpty() }
         val server = parts.filter { it.subtitle.isNotEmpty() }
         rows = first.map { Row.Part(it) } + (if (server.isEmpty()) emptyList() else listOf(Row.Title(getString(R.string.your_server))) + server.map { Row.Part(it) }) +
-            listOf(Row.Title(getString(R.string.this_app)), Row.Part(notifications()), Row.Disconnect)
+            listOf(Row.Title(getString(R.string.this_app)), Row.Part(notifications())) +
+            (if (session.features.contains("phonebackup")) listOf(Row.Part(Sections.phoneBackup)) else emptyList()) + Row.Disconnect
         adapter.notifyDataSetChanged()
     }
 
@@ -76,6 +77,7 @@ class HomeActivity : Screen() {
     private fun open(s: Section) {
         when (s.id) {
             "notifications" -> startActivity(Intent(this, NotificationsActivity::class.java))
+            "phonebackup" -> startActivity(Intent(this, PhoneBackupActivity::class.java))
             "contacts" -> startActivity(Intent(this, ContactsActivity::class.java))
             "chats" -> startActivity(Intent(this, ChatsActivity::class.java))
             "browse" -> startActivity(Intent(this, BrowserActivity::class.java))
