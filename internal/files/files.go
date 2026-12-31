@@ -63,12 +63,12 @@ var ErrBadPath = errors.New("that is not a path in your files")
 func Clean(p string) (string, error) {
 	p = strings.ReplaceAll(p, "\\", "/")
 	for _, seg := range strings.Split(p, "/") {
-		if seg == ".." {
+		if seg == ".." || strings.HasPrefix(seg, ".phe-") { // .phe-: Cloud Companion's own, and all that is in it
 			return "", ErrBadPath
 		}
 	}
 	c := strings.TrimPrefix(path.Clean("/"+p), "/")
-	if strings.ContainsRune(c, 0) || strings.HasPrefix(path.Base(c), ".phe-") {
+	if strings.ContainsRune(c, 0) {
 		return "", ErrBadPath
 	}
 	return c, nil
