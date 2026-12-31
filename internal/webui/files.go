@@ -230,6 +230,7 @@ func serveFile(w http.ResponseWriter, r *http.Request, fs *files.Store, p string
 func (f *filesAPI) routes(mux *router) {
 	f.photoRoutes(mux)
 	f.davRoutes(mux)
+	f.phoneBackupRoutes(mux)
 	mux.HandleFunc("GET /phe/files", func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Query().Get("path")
 		if id, rest, ok := remotePath(p); ok {

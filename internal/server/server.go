@@ -35,7 +35,8 @@ import (
 // "agents": the owner's agents and the conversations with them (GET /phe/agents, topic "agents"; docs/agents.md).
 // "newssummary": an agent sums up the feeds (GET /phe/feeds/summary, event feeds/summary; docs/feeds.md).
 // "linkcheck": whether a link's site is on a list of harmful ones (POST /phe/linkcheck/check; docs/links.md).
-var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage", "access", "agents", "newssummary", "linkcheck"}
+// "phonebackup": a phone keeps its backup here, with a login of its own (GET /phe/phone-backups, /backup/; docs/phone-backup.md).
+var Features = []string{"zoom", "tabs", "viewport", "tall", "openzoom", "mailfiles", "mailpics", "beat", "push", "chatpage", "access", "agents", "newssummary", "linkcheck", "phonebackup"}
 
 type Server struct {
 	Store   *store.Store

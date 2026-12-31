@@ -122,8 +122,15 @@ var Routes = map[string]Need{
 	"POST /phe/browser/ask":                          service,
 	"/dav":                                           login,
 	"/dav/":                                          login,
+	"/backup":                                        login, // a phone backup's own login, for its own folder
+	"/backup/":                                       login,
 
 	// a device's own things, and what is nobody's in particular
+	"GET /phe/phone-backups":              paired, // its own; all of them with Manage, the next ones too
+	"POST /phe/phone-backups":             paired.signed(),
+	"POST /phe/phone-backups/{id}/take":   paired.signed(),
+	"POST /phe/phone-backups/{id}/delete": paired.signed(),
+
 	"GET /phe/prefs":          paired, // the keys of a kind go by that kind (Pref)
 	"PUT /phe/prefs/{key}":    paired,
 	"GET /phe/weather":        paired,

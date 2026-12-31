@@ -357,15 +357,37 @@ func davLevel(method string) access.Level {
 	return access.Change
 }
 
-// davRoutes serves /dav/ to phone logins. Wrong passwords slow down: one second more for each in a row from an address, up to 30.
+// slowdown makes wrong passwords wait: one second more for each in a row from an address, up to 30.
+type slowdown struct {
+	mu    sync.Mutex
+	fails map[string]int
+}
+
+func (s *slowdown) wrong(ip string) {
+	s.mu.Lock()
+	if s.fails == nil {
+		s.fails = map[string]int{}
+	}
+	s.fails[ip]++
+	n := min(s.fails[ip], 30)
+	s.mu.Unlock()
+	time.Sleep(time.Duration(n) * time.Second)
+}
+
+func (s *slowdown) right(ip string) {
+	s.mu.Lock()
+	delete(s.fails, ip)
+	s.mu.Unlock()
+}
+
+// davRoutes serves /dav/ to phone logins.
 func (f *filesAPI) davRoutes(mux *router) {
 	h := &webdav.Handler{
 		Prefix:     davPrefix,
 		FileSystem: &davFS{f: f, local: webdav.Dir(f.fs.Dir)},
 		LockSystem: webdav.NewMemLS(),
 	}
-	var mu sync.Mutex
-	fails := map[string]int{}
+	var slow slowdown
 	serve := func(w http.ResponseWriter, r *http.Request) {
 		ip := infoOf(r).ClientIP
 		u, p, ok := r.BasicAuth()
@@ -376,19 +398,13 @@ func (f *filesAPI) davRoutes(mux *router) {
 		}
 		if !ok || ha1 == "" || subtle.ConstantTimeCompare([]byte(ha1), []byte(store.SIPHA1(u, p))) != 1 {
 			if ok {
-				mu.Lock()
-				fails[ip]++
-				n := min(fails[ip], 30)
-				mu.Unlock()
-				time.Sleep(time.Duration(n) * time.Second)
+				slow.wrong(ip)
 			}
 			w.Header().Set("WWW-Authenticate", `Basic realm="Cloud Companion", charset="UTF-8"`)
 			http.Error(w, "sign in with a phone login", http.StatusUnauthorized)
 			return
 		}
-		mu.Lock()
-		delete(fails, ip)
-		mu.Unlock()
+		slow.right(ip)
 		w, r, done, no := f.a.holdFor(w, r, access.LoginPrefix+u, func(string) (access.List, error) { return f.st.LoginAccess(u), nil },
 			func(l access.List) *access.Refusal { return l.CheckLogin(access.Files, davLevel(r.Method)) })
 		defer done()

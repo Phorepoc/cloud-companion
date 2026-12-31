@@ -250,6 +250,11 @@ var migrations = []migration{
 			`ALTER TABLE agent_msgs ADD COLUMN buttons LONGTEXT`,
 			`ALTER TABLE agent_msgs ADD COLUMN kinds TEXT`},
 	}},
+	{version: 15, name: "phone backups: a folder per phone and the login that reaches it", stmts: map[Dialect][]string{
+		SQLite:   {`CREATE TABLE IF NOT EXISTS phone_backups(id TEXT PRIMARY KEY, name TEXT, dev TEXT NOT NULL, pass TEXT NOT NULL, created INTEGER, used INTEGER)`},
+		Postgres: {`CREATE TABLE IF NOT EXISTS phone_backups(id TEXT PRIMARY KEY, name TEXT, dev TEXT NOT NULL, pass TEXT NOT NULL, created BIGINT, used BIGINT)`},
+		MySQL:    {`CREATE TABLE IF NOT EXISTS phone_backups(id VARCHAR(64) PRIMARY KEY, name VARCHAR(255), dev VARCHAR(64) NOT NULL, pass VARCHAR(64) NOT NULL, created BIGINT, used BIGINT)`},
+	}},
 }
 
 // SchemaVersion is the newest migration this build knows.

@@ -76,6 +76,7 @@ login works again after the next update. **Read only** on a connected account ha
 |---|---|---|
 | App password for a mail, calendar or contacts app | Mail, contacts and calendar: off, read only, or read and change | **Settings → Devices**, when you create the password |
 | Login for an older phone (SIP, XMPP, WebDAV) | Text messages, chats and files: off, read only, or read and change | **Settings → Connections**, on the login |
+| Login of a phone's backup | That one backup | **Back up this phone** in the Android app. See [Back up a phone](phone-backup.md) |
 | Connected mail, chat or contacts account | Read only, or read and change | **Settings → Connections**, on the account |
 
 - Which phone logins can write to an agent is chosen for each agent, under **Settings → AI**. See

@@ -130,6 +130,7 @@ signed-in users. The token is passed as a build secret and is not stored in the 
   pairing code, valid for 10 minutes, with `docker exec phe-cloud phecloud paircode --manage`.
 - **Pair a phone:** run `docker exec phe-cloud phecloud paircode` and enter the code on the phone. For Phorepoc OS phones,
   see [Use Cloud Companion from a Phorepoc phone](docs/phorepoc-phone.md).
+- **Back up a phone:** open **Back up this phone** in the Android app. See [Back up a phone](docs/phone-backup.md).
 - **Choose what a device may do:** each device has its own list, from text messages to files. See
   [What each device may do](docs/access.md).
 - **Manage devices:** `phecloud devices` lists paired devices, and `phecloud revoke <id>` signs a device out.
